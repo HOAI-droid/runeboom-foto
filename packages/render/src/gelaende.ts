@@ -22,7 +22,7 @@ export function bodenNormale(x: number, z: number, e = 0.5): [number, number, nu
  * Farbe an einer Stelle: Mittel der Spalten ringsum (an Spaltenecken vier, an Kanten zwei, in der Mitte eine),
  * dazu Flecken (groß: warm/kühl, klein: hell/dunkel), Fels an Steilhängen, Sand und Schlamm am Wasser.
  */
-function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: number, z: number) => Spalte | null, sd: number): number[] {
+export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: number, z: number) => Spalte | null, sd: number): number[] {
   const fx = wx - Math.floor(wx), fz = wz - Math.floor(wz);
   const xs = fx === 0 ? [wx - 1, wx] : [Math.floor(wx)], zs = fz === 0 ? [wz - 1, wz] : [Math.floor(wz)];
   let r = 0, g = 0, b = 0, n = 0, art = '';

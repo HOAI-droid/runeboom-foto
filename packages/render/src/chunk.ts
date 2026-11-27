@@ -2,7 +2,7 @@ import { CH, WR, PAL, spalte, deko, orte, rng, h3, seed, bodenHoehe, fbm, frei, 
 import { Grid, meshVoxels, srgbLin, type MeshDaten, type Voxel } from './voxel.ts';
 import { baum, fels, kristalle, riss, stumpf, setzling } from './modelle.ts';
 import { GLATT } from './schalter.ts';
-import { bodenNetz, beckenZellen, uebersichtNetz, okkluder, type BodenNetz } from './gelaende.ts';
+import { bodenNetz, beckenZellen, uebersichtNetz, okkluder, bodenNormale, farbeAn, type BodenNetz } from './gelaende.ts';
 
 const NAT_ART: Record<string, number> = { laub: 0, tanne: 1, herbst: 2, leucht: 3, busch: 4, tot: 5 };
 
@@ -64,12 +64,17 @@ export function bauChunk(cx: number, cz: number, aenderungen: [number, number, s
       else { const farbe = ['#e8d06a', '#d86aa8', '#8fd0ff', '#f2f0ea'][Math.floor(r() * 4)]; if (stufe >= 3) F.set(fx, Y, fz, farbe); }
     }
   }
+  /** Grünanteil der berechneten Bodenfarbe (0 = Erde, Weg, Kies, Fels; 1 = sattes Gras): Gras wächst nur dort, wo der Boden grün dargestellt wird */
+  const gruenAn = (x: number, z: number): number => {
+    const wx = x + 0.5, wz = z + 0.5, c = farbeAn(wx, wz, bodenHoehe(wx, wz), bodenNormale(wx, wz)[1], S, seed()), sum = c[0] + c[1] + c[2] + 1e-6, q = (c[1] - (c[0] + c[2]) * 0.5) / sum;
+    return Math.min(1, Math.max(0, (q - 0.06) / 0.2));
+  };
   if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // reiner Unterwuchs: Farne, Blütenbüsche, dichteres Gras (nur Darstellung, ohne Einfluss auf die Rechnung)
     const s = S(x, z); if (!s || s.a !== 'gras') continue;
     if (!frei(x, z, s)) {
       if (s.db < 24) { // Bauzone um die Feste: Gras nur in Flecken (kein Teppich auf dem Pfad), dünner als im Freien, damit Bauplätze erkennbar bleiben
         if (s.db < 9 || amPfad(x, z, 4)) continue;
-        const fleck = fbm(x, z, 0.075, seed() + 101) * 0.75 + fbm(x, z, 0.22, seed() + 102) * 0.25, teppich = Math.min(1, Math.max(0, (fleck - 0.4) / 0.14)), zahl = Math.floor(teppich * 7 + h3(x, 61, z) * 0.7);
+        const fleck = fbm(x, z, 0.075, seed() + 101) * 0.75 + fbm(x, z, 0.22, seed() + 102) * 0.25, teppich = Math.min(1, Math.max(0, (fleck - 0.4) / 0.14)), gruen = gruenAn(x, z), zahl = Math.floor((teppich * 7 + h3(x, 61, z) * 0.7) * gruen);
         for (let q = 0; q < Math.min(9, zahl); q++) { const jx = h3(x, 34 + q, z), jz = h3(x, 35 + q, z), gx = x - ox + 0.1 + jx * 0.8, gz = z - oz + 0.1 + jz * 0.8; natur.push(7, gx, bodenHoehe(ox + gx, oz + gz), gz, h3(x, 36 + q, z) * 6.283, 0.8 + h3(x, 37 + q, z) * 0.55, Math.floor(h3(x, 38 + q, z) * 6), 0); }
         continue;
       }
@@ -87,7 +92,7 @@ export function bauChunk(cx: number, cz: number, aenderungen: [number, number, s
     const rand = Math.min(1, Math.max(0, (pr - 0.2) / 1.6)) * Math.min(1, Math.max(0, (wd - 1.8 - 1.8 * fbm(x, z, 0.3, seed() + 97)) / 2.2));
     // Wiesenflecken: Gras wächst zusammenhängend in Flecken (dicht wie ein Teppich), dazwischen kaum etwas – keine einzelnen Inseln
     const fleck = fbm(x, z, 0.075, seed() + 101) * 0.75 + fbm(x, z, 0.22, seed() + 102) * 0.25, teppich = Math.min(1, Math.max(0, (fleck - 0.46) / 0.12));
-    const zahl = Math.floor(rand * (teppich * (wald > 0.52 ? 6 : 11) + (1 - teppich) * 0.25) + h3(x, 70, z)), kante = 0.38 + 0.62 * Math.min(1, rand * 1.5); // zum Weg/Ufer hin weniger und kürzere Büschel (weicher Übergang)
+    const gruen = gruenAn(x, z), zahl = Math.floor(rand * gruen * (teppich * (wald > 0.52 ? 6 : 11) + (1 - teppich) * 0.25) + h3(x, 70, z) * gruen), kante = (0.38 + 0.62 * Math.min(1, rand * 1.5)) * (0.55 + 0.45 * gruen); // zum Weg/Ufer hin weniger und kürzere Büschel (weicher Übergang)
     for (let q = 0; q < Math.min(13, zahl); q++) { const gx = lx + (h3(x, 71 + q, z) - 0.5) * 1.0, gz = lz + (h3(x, 75 + q, z) - 0.5) * 1.0; natur.push(7, gx, bodenHoehe(ox + gx, oz + gz), gz, h3(x, 79 + q, z) * 6.283, ((wald > 0.52 ? 0.75 : 0.85) + h3(x, 83 + q, z) * 0.55) * kante, Math.floor(h3(x, 87 + q, z) * 6), 0); }
     // Wegrand: trockene Büschel und Kiesel
     if (pr > -0.2 && pr < 1.4) {
