@@ -52,7 +52,7 @@ const jahreszeit = (c0: N, n: N): N => {
 
 // ---------- Materialien ----------
 const uSonne = uniform(LICHT_U.uSonne.value).onFrameUpdate(() => LICHT_U.uSonne.value), uSonneC = uniform(LICHT_U.uSonneC.value).onFrameUpdate(() => LICHT_U.uSonneC.value);
-function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0): THREE.Material {
+function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, _fade = false): THREE.Material {
   const m = new THREE.MeshStandardNodeMaterial(p as any);
   if (wind) { // Wind wie WIND_GLSL in grafik.ts: Fuß fest, nach oben stärker, eine gemeinsame langsame Welle (bei WebGPU ohne Instanzphase: alle schwanken im Gleichtakt)
     const wh = pow(clamp(positionLocal.y.mul(wind[1]), 0, 1), 1.6), wk = uv().y.mul(0.4).mul(step(uv().x, wind[2])).add(1), wt = uZeit.mul(0.9);
@@ -188,7 +188,7 @@ class NachbearbeitungGPU implements Post {
     const szene = pass(scene, camera, { samples: 4 } as never), farbe = szene.getTextureNode('output');
     this.bl = bloom(farbe, 0.3, 0.75, 0.85);
     const st = this.uStaerke;
-    const tiltR = (q: N) => smoothstep(0.22, 1, abs(q.y.sub(0.5)).mul(2)).mul(st).mul(screenSize.y).div(200);
+    const tiltR = (q: N) => smoothstep(0.36, 1, abs(q.y.sub(0.5)).mul(2)).mul(st).mul(screenSize.y).div(330);
     const blur = (tex: N, q: N, schritt: N) => {
       const c = vec3(0).toVar(); let ws = 0;
       for (let i = -4; i <= 4; i++) { const w = Math.exp(-(i * i) / 6); c.addAssign(tex.sample(q.add(schritt.mul(i))).rgb.mul(w)); ws += w; }

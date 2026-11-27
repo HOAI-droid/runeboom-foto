@@ -60,6 +60,6 @@ export function baumZahl(art: number): number { return baeumeBereit() ? MODELLE.
 export function baumNetz(art: number, v: number, fein: boolean): { holz: THREE.BufferGeometry; laub: THREE.BufferGeometry; matHolz: THREE.Material; matLaub: THREE.Material } | undefined {
   const liste = MODELLE.filter((m) => m.art === ART_NAME[art]); if (!liste.length) return undefined;
   const m = liste[v % liste.length], key = m.id + (fein ? '1' : '0'); let n = NETZE.get(key);
-  if (!n) { n = { holz: holzNetz(m, fein ? 0 : 1), laub: fein ? laubNetz(m, 1, 1.3) : laubNetz(m, 0.35, 2.1) }; NETZE.set(key, n); }
+  if (!n) { n = { holz: holzNetz(m, fein ? 0 : 1), laub: fein ? laubNetz(m, 1, 1.12) : laubNetz(m, 0.4, 1.75) }; NETZE.set(key, n); }
   return { ...n, matHolz: stoff(m.rinde, false), matLaub: stoff(m.laub, true) };
 }

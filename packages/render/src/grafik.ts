@@ -28,6 +28,12 @@ const JAHR_GLSL = `vec3 jahreszeit(vec3 c, vec3 n) {
   c = mix(c, vec3(0.86, 0.9, 0.96), oben * uWinter * 0.88);
   return c; }`;
 /** uSonne: Einheitsvektor zur Sonne (bzw. zum Mond), uSonneC: Farbe × Stärke – für das Durchleuchten von Laub gegen das Licht */
+const GRAS_FADE_GLSL = `
+#ifdef USE_INSTANCING
+{ vec3 gip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
+  float gdist = distance(gip.xz, uGrasFokus.xy), gf = 1.0 - smoothstep(uGrasFokus.z, uGrasFokus.w, gdist), gh = fract(sin(dot(gip.xz, vec2(12.9898, 78.233))) * 43758.5453);
+  transformed *= clamp((gf * 1.25 - gh) * 5.0, 0.0, 1.0); }
+#endif`;
 /** Wind: Schwanken mit der Höhe und Flattern der Karten, Phase je Instanz (gleiche Rechnung in knoten.ts) */
 const WIND_GLSL = (w: WindWerte) => `
 float wh = pow(clamp(position.y * ${w[1].toFixed(3)}, 0.0, 1.0), 1.6); // Fuß bleibt fest, nach oben biegt es stärker
@@ -76,11 +82,15 @@ export function lichtkarteSetzen(lichter: Lichtquelle[], fest = true, nacht = tr
 /** Material bekommt Licht aus der Lichtkarte, nachts */
 /** wind = [Ausschlag, Höhenfaktor (je Block Höhe), UV-Grenze rechts: Teile mit u darüber – Stämme, Kerne – schwanken nur mit der Höhe]; 0 = kein Wind */
 export type WindWerte = [number, number, number];
-export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0): T {
+/** Mittelpunkt (x, z) und Rand (voll bis r0, weg ab r1) der Grasdichte: Büschel schrumpfen mit dem Abstand zum Blickpunkt, weich und ohne Aufpoppen */
+export const GRAS_FOKUS = { value: new THREE.Vector4(0, 0, 40, 90) };
+/** fade = Büschel nach Abstand zum Blickpunkt ausdünnen (Instanzen); nur WebGL-Fassung, bei WebGPU bleibt es bei der Kachelgrenze (weltansicht.ts) */
+export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false): T {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, LICHT_U);
     Object.assign(sh.uniforms, JAHR_U); sh.uniforms.uZeit = ZEIT;
-    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (wind ? WIND_GLSL(wind) : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
+    if (fade) sh.uniforms.uGrasFokus = GRAS_FOKUS;
+    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (fade ? 'uniform vec4 uGrasFokus;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
     sh.fragmentShader = 'uniform sampler2D uLicht; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);').replace('#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
     if (maske) { // unter fertigen Kacheln ausblenden
@@ -88,7 +98,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
       sh.fragmentShader = 'uniform sampler2D uMaske;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `if (texture2D(uMaske, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r > ${schwelle.toFixed(2)}) discard;\n#include <clipping_planes_fragment>`);
     }
   };
-  mat.customProgramCacheKey = () => `lichtkarte-${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}`;
+  mat.customProgramCacheKey = () => `lichtkarte-${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}`;
   return mat;
 }
 
@@ -98,7 +108,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
  */
 export const FABRIK = {
   gpu: false,
-  licht: (p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0): THREE.Material => mitLichtkarte(new THREE.MeshStandardMaterial(p), staerke, maske, schwelle, durch, wind),
+  licht: (p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false): THREE.Material => mitLichtkarte(new THREE.MeshStandardMaterial(p), staerke, maske, schwelle, durch, wind, fade),
   wasser: (): THREE.Material => wasserGL(),
   lava: (): THREE.Material => lavaGL(),
   dampf: (lage: number): THREE.Material => dampfGL(lage),
@@ -375,7 +385,7 @@ export class Beleuchtung {
 // ================= Nachbearbeitung wie im Grafik-Zweig von overBOOM =================
 // Ablauf: Szene → Bloom → Tilt-Shift waagrecht → Abschluss (Tilt-Shift senkrecht, Farbstimmung, Vignette, Tonwerte, sRGB) in einem Durchgang
 const QUAD_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const TILT_GLSL = `float tiltR(vec2 uv, float st, vec2 res) { return smoothstep(0.22, 1.0, abs(uv.y - 0.5) * 2.0) * st * res.y / 200.0; }
+const TILT_GLSL = `float tiltR(vec2 uv, float st, vec2 res) { return smoothstep(0.36, 1.0, abs(uv.y - 0.5) * 2.0) * st * res.y / 330.0; }
   vec3 tiltBlur(sampler2D t, vec2 uv, vec2 st) { vec3 c = vec3(0.0); float ws = 0.0;
     for (int i = -4; i <= 4; i++) { float w = exp(-float(i * i) / 6.0); c += texture2D(t, uv + st * float(i)).rgb * w; ws += w; } return c / ws; }`;
 const TILT = () => new THREE.ShaderMaterial({

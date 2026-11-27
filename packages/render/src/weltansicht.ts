@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CH, WR, NZ, NN, h3 } from '@runeboom/core';
-import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK } from './grafik.ts';
+import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS } from './grafik.ts';
 import { baueNatur } from './natur.ts';
 import { bauChunk, uebersicht, type ChunkDaten, type UebersichtDaten } from './chunk.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -16,7 +16,7 @@ export class WeltAnsicht {
   uebersicht: UebersichtDaten | null = null;
   private NCH = (2 * WR) / CH;
   /** geladene Kacheln; stufe 1 = Boden ohne Pflanzen (fern), 2 = Bäume in ganzen Voxeln (mittel), 3 = alles (nah) */
-  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number }>();
+  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; gras: THREE.Object3D[] }>();
   private inArbeit = new Set<number>();
   private rechner: Worker[] = [];
   private frei: Worker[] = [];
@@ -79,11 +79,12 @@ export class WeltAnsicht {
       geo.setAttribute('position', new THREE.BufferAttribute(r.boden.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.boden.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(r.boden.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(r.boden.uv, 2)); geo.setIndex(new THREE.BufferAttribute(r.boden.i, 1));
       geo.computeBoundingSphere(); const m = new THREE.Mesh(geo, this.BODEN); m.castShadow = stufe >= 3; m.receiveShadow = true; grp.add(m);
     }
-    if (r.natur.length) for (const o of baueNatur(r.natur, stufe >= 3)) grp.add(o);
+    const gras: THREE.Object3D[] = [];
+    if (r.natur.length) for (const o of baueNatur(r.natur, stufe >= 3)) { grp.add(o); if (o.userData.gras) gras.push(o); }
     const extra: THREE.Object3D[] = [];
     if (r.wasser.length) extra.push(becken(r.wasser, WASSER)); if (r.lava.length) { extra.push(becken(r.lava, LAVA)); if (stufe >= 2 && this.detail >= 0.7) for (const [lage, hoch] of [[0, 0.55], [1, 1.5]]) { const d = becken(r.lava, (this.dampfMat ??= [FABRIK.dampf(0), FABRIK.dampf(1)])[lage]); d.position.y = hoch; d.renderOrder = 6; extra.push(d); } } // Dampf: zwei Schichten über der Lava
     for (const e of extra) this.gruppe.add(e);
-    this.gruppe.add(grp); this.geladen.set(k, { grp, extra, cx, cz, stufe });
+    this.gruppe.add(grp); this.geladen.set(k, { grp, extra, cx, cz, stufe, gras });
     this.maske[(cz + this.NCH / 2) * this.NCH + (cx + this.NCH / 2)] = stufe >= 3 ? 255 : stufe === 2 ? 210 : 128; this.maskeTex.needsUpdate = true;
   }
   private uebersichtFertig(u: UebersichtDaten): void {
@@ -152,6 +153,9 @@ export class WeltAnsicht {
   /** Kacheln um den Blickpunkt anfordern (Sichtbares zuerst), ferne freigeben */
   planen(ziel: THREE.Vector3, dist: number, kamera?: THREE.Camera): void {
     if (kamera) { this.pm.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm); }
+    // Grasdichte: voll nah am Blickpunkt, weicher Abfall bis r1 (Shader, grafik.ts); ganze Kacheln jenseits r1 gar nicht erst zeichnen
+    { const nahR = this.nahRadius(dist), r0 = 18 + 0.14 * dist, r1 = Math.min(nahR * 0.85, 40 + 0.55 * dist); GRAS_FOKUS.value.set(ziel.x, ziel.z, r0, Math.max(r0 + 20, r1));
+      for (const g of this.geladen.values()) if (g.gras.length) { const sichtbar = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < GRAS_FOKUS.value.w + CH * 0.75; for (const o of g.gras) o.visible = sichtbar; } }
     const kugel = new THREE.Sphere(new THREE.Vector3(), CH * 0.75);
     const R = dist > 420 ? 0 : THREE.MathUtils.clamp(dist * 1.15, 80, 190), NCH = this.NCH;
     const wunsch: { cx: number; cz: number; d: number; k: number; stufe: number }[] = [];
