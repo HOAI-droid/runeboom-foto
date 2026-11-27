@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FABRIK, GLOW } from './grafik.ts';
+import { baumNetz, baumArtZuordnen } from './baeume.ts';
 import { felsTex, grasTex } from './texturen.ts';
 
 /**
@@ -13,6 +14,8 @@ import { felsTex, grasTex } from './texturen.ts';
 export const NAT = { laub: 0, tanne: 1, herbst: 2, leucht: 3, busch: 4, tot: 5, fels: 6, gras: 7, blume: 8, farn: 9, bluete: 10, schilf: 11, kristall: 12 } as const;
 /** Listenaufbau je Instanz: Art, x, y, z (Kachel-Koordinaten), Drehung, Größe, Variante, Tönung (0 normal, 1 Asche) */
 export const NAT_SCHRITT = 8;
+// Arten, für die fertige Baummodelle (baeume.ts) geladen werden können; sonst bleiben die selbst gebauten Bäume
+baumArtZuordnen(NAT.laub, 'laub'); baumArtZuordnen(NAT.tanne, 'tanne'); baumArtZuordnen(NAT.herbst, 'herbst'); baumArtZuordnen(NAT.busch, 'busch'); baumArtZuordnen(NAT.leucht, 'leucht');
 
 const rz = (x: number, y: number, z: number, s: number): number => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + s * 19.3) * 43758.5453; return v - Math.floor(v); };
 /** weiches Rauschen (zwei Oktaven aus Sinus), −1…1 */
@@ -420,9 +423,7 @@ export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3
     const art = liste[i], v = liste[i + 6], key = `${art}/${v % (NV[art] ?? 2)}`; (gruppen.get(key) ?? gruppen.set(key, []).get(key)!).push(i);
   }
   const aus: THREE.Object3D[] = [], mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sk = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), farbe = new THREE.Color();
-  for (const [key, idx] of gruppen) {
-    const geo = netzFuer(schatten, key); if (!geo) continue; const art = +key.split('/')[0], klein = art === NAT.gras || art === NAT.blume || art === NAT.farn || art === NAT.schilf || art === NAT.kristall;
-    const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : klein ? M.gras : art === NAT.fels ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
+  const fuelle = (mesh: THREE.InstancedMesh, idx: number[], art: number): void => {
     idx.forEach((i, k) => {
       const X = liste[i + 1], Z = liste[i + 3], baum = art <= NAT.tot || art === NAT.leucht || art === NAT.busch;
       pos.set(X, liste[i + 2], Z); q.setFromAxisAngle(up, liste[i + 4]);
@@ -431,7 +432,15 @@ export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3
       const hell = 0.86 + 0.28 * rz(X, Z, 0, 3); farbe.setRGB(hell * (0.93 + 0.14 * rz(X, Z, 8, 4)), hell * (0.95 + 0.1 * rz(X, Z, 9, 4)), hell * (0.9 + 0.16 * rz(X, Z, 10, 4))); if (liste[i + 7] === 1) farbe.multiplyScalar(0.55); mesh.setColorAt(k, farbe);
     });
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.castShadow = schatten && !klein; mesh.receiveShadow = true; mesh.userData.geteilt = true; aus.push(mesh);
+    mesh.castShadow = schatten; mesh.receiveShadow = true; mesh.userData.geteilt = true; aus.push(mesh);
+  };
+  for (const [key, idx] of gruppen) {
+    const art = +key.split('/')[0], v = +key.split('/')[1];
+    const modell = baumNetz(art, v, schatten); // fertige Baummodelle: Holz und Laub als zwei Instanzgruppen
+    if (modell) { fuelle(new THREE.InstancedMesh(modell.holz, modell.matHolz, idx.length), idx, art); fuelle(new THREE.InstancedMesh(modell.laub, modell.matLaub, idx.length), idx, art); continue; }
+    const geo = netzFuer(schatten, key); if (!geo) continue; const klein = art === NAT.gras || art === NAT.blume || art === NAT.farn || art === NAT.schilf || art === NAT.kristall;
+    const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : klein ? M.gras : art === NAT.fels ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
+    fuelle(mesh, idx, art); mesh.castShadow = schatten && !klein;
   }
   return aus;
 }
