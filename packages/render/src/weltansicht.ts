@@ -37,6 +37,27 @@ export class WeltAnsicht {
   aenderungen: (cx: number, cz: number) => [number, number, string][] = () => [];
   /** geebnete Höhen in und um eine Kachel */
   hoehen: (cx: number, cz: number) => [number, number, number][] = () => [];
+  private trampel: number[] = []; private trampelKarte = new Map<string, { cx: number; cz: number; sig: string }>();
+  private trampelKacheln(l: number[]): Map<string, { cx: number; cz: number; sig: string }> {
+    const m = new Map<string, { cx: number; cz: number; sig: string }>();
+    for (let i = 0; i < l.length; i += 5) {
+      const sig = l.slice(i, i + 5).map((v) => Math.round(v * 10)).join(',') + ';';
+      for (let cx = Math.floor((Math.min(l[i], l[i + 2]) - 3) / CH); cx <= Math.floor((Math.max(l[i], l[i + 2]) + 3) / CH); cx++) for (let cz = Math.floor((Math.min(l[i + 1], l[i + 3]) - 3) / CH); cz <= Math.floor((Math.max(l[i + 1], l[i + 3]) + 3) / CH); cz++) { const k = cx + ',' + cz, e = m.get(k); if (e) e.sig += sig; else m.set(k, { cx, cz, sig }); }
+    }
+    return m;
+  }
+  /** Trampelpfade (trampel.ts) setzen; betroffene, schon gebaute Kacheln werden neu gebaut */
+  setzeTrampel(l: number[], neuBauen = true): void {
+    const alt = this.trampelKarte; this.trampel = l; this.trampelKarte = this.trampelKacheln(l);
+    if (!neuBauen) return;
+    for (const [k, e] of this.trampelKarte) if (alt.get(k)?.sig !== e.sig) this.kachelNeu(e.cx, e.cz);
+    for (const [k, e] of alt) if (!this.trampelKarte.has(k)) this.kachelNeu(e.cx, e.cz);
+  }
+  private pfade(cx: number, cz: number): number[] {
+    const aus: number[] = [], x0 = cx * CH - 3, x1 = (cx + 1) * CH + 3, z0 = cz * CH - 3, z1 = (cz + 1) * CH + 3, l = this.trampel;
+    for (let i = 0; i < l.length; i += 5) if (Math.max(l[i], l[i + 2]) >= x0 && Math.min(l[i], l[i + 2]) <= x1 && Math.max(l[i + 1], l[i + 3]) >= z0 && Math.min(l[i + 1], l[i + 3]) <= z1) aus.push(l[i], l[i + 1], l[i + 2], l[i + 3], l[i + 4]);
+    return aus;
+  }
   /** grober Wald: jeder Baum der Welt als einfacher Stamm + Krone, sofort sichtbar */
   /** in Bereiche zu 256 × 256 geteilt, damit nur Sichtbares gezeichnet wird; wirft keine Schatten (nah stehen die feinen Bäume) */
   private wald: { teile: { stamm: THREE.InstancedMesh; krone: THREE.InstancedMesh; matS: Float32Array; matK: Float32Array }[]; index: Map<number, [number, number]> } | null = null;
@@ -57,9 +78,9 @@ export class WeltAnsicht {
   ende(): void { for (const w of this.rechner) w.terminate(); this.gen++; weg(this.gruppe); for (const n of this.nebelSchichten) weg(n); }
 
   private auftrag(msg: { art: string; cx?: number; cz?: number; stufe?: number }): boolean {
-    const m: any = { ...msg, gen: this.gen }; if (m.art === 'chunk') { m.aend = this.aenderungen(m.cx, m.cz); m.hoehen = this.hoehen(m.cx, m.cz); }
+    const m: any = { ...msg, gen: this.gen }; if (m.art === 'chunk') { m.aend = this.aenderungen(m.cx, m.cz); m.hoehen = this.hoehen(m.cx, m.cz); m.pfade = this.pfade(m.cx, m.cz); }
     const w = this.frei.pop(); if (w) { w.postMessage(m); return true; }
-    if (!this.rechner.length) { setTimeout(() => { if (m.art === 'chunk') this.chunkFertig(m.cx!, m.cz!, bauChunk(m.cx!, m.cz!, m.aend, m.stufe ?? 3), m.stufe ?? 3); else this.uebersichtFertig(uebersicht()); }, 0); return true; }
+    if (!this.rechner.length) { setTimeout(() => { if (m.art === 'chunk') this.chunkFertig(m.cx!, m.cz!, bauChunk(m.cx!, m.cz!, m.aend, m.stufe ?? 3, m.pfade), m.stufe ?? 3); else this.uebersichtFertig(uebersicht()); }, 0); return true; }
     return false;
   }
   private antwort(w: Worker, m: any): void {

@@ -2,7 +2,7 @@ import { CH, WR, PAL, spalte, deko, orte, rng, h3, seed, bodenHoehe, fbm, frei, 
 import { Grid, meshVoxels, srgbLin, type MeshDaten, type Voxel } from './voxel.ts';
 import { baum, fels, kristalle, riss, stumpf, setzling } from './modelle.ts';
 import { GLATT } from './schalter.ts';
-import { bodenNetz, beckenZellen, uebersichtNetz, okkluder, bodenNormale, farbeAn, type BodenNetz } from './gelaende.ts';
+import { bodenNetz, beckenZellen, uebersichtNetz, okkluder, bodenNormale, farbeAn, setzeTrampel, type BodenNetz } from './gelaende.ts';
 
 const NAT_ART: Record<string, number> = { laub: 0, tanne: 1, herbst: 2, leucht: 3, busch: 4, tot: 5 };
 
@@ -13,7 +13,11 @@ export interface ChunkDaten { grob: (MeshDaten | null)[]; fein: (MeshDaten | nul
  * Detailstufen: 3 = alles in halben Voxeln (nah); 2 = Bäume, Felsen, Kristalle in ganzen Voxeln, ohne Gras und Blumen (mittel);
  * 1 = nur Boden, Kristallfelder und Risse, dort stehen die groben Bäume (fern)
  */
-export function bauChunk(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3): ChunkDaten {
+export function bauChunk(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3, pfade: number[] = []): ChunkDaten {
+  setzeTrampel(pfade);
+  try { return bauChunkIntern(cx, cz, aenderungen, stufe); } finally { setzeTrampel([]); }
+}
+function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3): ChunkDaten {
   const aend = new Map<number, string>(); for (const [x, z, a] of aenderungen) aend.set(x * 4096 + z, a);
   const ox = cx * CH, oz = cz * CH;
   const g = new Grid(), F = new Grid(); g.o = [-ox, 0, -oz, 0]; F.o = [-2 * ox, 0, -2 * oz, 0];

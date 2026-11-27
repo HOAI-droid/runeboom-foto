@@ -4,7 +4,7 @@ import {
   Spiel, t, setzeSprache, sprache, systemSprache, registriereSprache, SPRACHEN, type Sprache, DT, B, WR, CH, EBNEN_STEIN, BAUGRUPPEN, VOELKER, LEITSAETZE, OMEN, AKTE, ENDE_NACHT, RISSE, HAUPT_STUFEN, RES_NAMEN, STUFE_NAME, SCHWIERIGKEIT, runenkraft, WISSEN_NAME, TAG_DAUER as TAGD, FAEHIGKEIT_NAME, VERSCHMELZUNGEN, ZEITALTER_NAME, hoeheGeaendert, GEBAEUDE, BAULEISTE, ERFINDUNGEN, BAUSTEIN_NAME, GEGNER, TAG_DAUER, hoehe, neuerWeltcode,
   type GebTyp, type GegTyp, type Geb, type Ruine, type Res, type Schwierigkeit, type Wissen, type Volk, type Baustein, type ErfId, type Spielstand, type Befehl, SEITEN_NAME, GROSSBAU_FAEHIGKEIT
 } from '@runeboom/core';
-import { baeumeLaden, neuerRenderer, jahreszeitSetzen, FABRIK, Beleuchtung, WeltAnsicht, Objekte, lichtkarteSetzen, ZEIT, Grid, grossbau } from '@runeboom/render';
+import { baeumeLaden, trampelNetz, neuerRenderer, jahreszeitSetzen, FABRIK, Beleuchtung, WeltAnsicht, Objekte, lichtkarteSetzen, ZEIT, Grid, grossbau } from '@runeboom/render';
 import { Klang } from './klang.ts';
 import { Koop, neuerRaumcode } from './mehrspieler.ts';
 import { PROLOG, type ProlSprache, type ProlZeiten } from './prolog.ts';
@@ -124,7 +124,7 @@ function starte(code: string, stand?: Spielstand, schwierigkeit: Schwierigkeit =
   $('sieg').hidden = true;
   welt = new WeltAnsicht(scene, spiel.seed, spiel.erkundet); welt.nebelLagen = einst.grafik === 'hoch' ? 5 : 3; welt.detail = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
   const sp = spiel, wa = welt;
-  welt.aenderungen = (cx, cz) => sp.dekoAenderungen(cx, cz, CH);
+  welt.aenderungen = (cx, cz) => sp.dekoAenderungen(cx, cz, CH); trampelNacht = sp.nacht; wa.setzeTrampel(trampelNetz(sp.gebaeude, sp.nacht), false);
   welt.hoehen = (cx, cz) => { const out: [number, number, number][] = []; for (let x = cx * CH - 2; x < cx * CH + CH + 2; x++) for (let z = cz * CH - 2; z < cz * CH + CH + 2; z++) { const h = hoeheGeaendert(x, z); if (h !== undefined) out.push([x, z, h]); } return out; };
   welt.onUebersicht = () => { zeichneKartenGrund(); for (const k of [...sp.gefaellt.keys(), ...sp.abgebaut.keys()]) { const x = Math.floor(k / 2048) - 600, z = (k % 2048) - 600; wa.grobDeko(x, z, !sp.dekoZustand(x, z)); } };
   einfuehrungSchritt = einst.einfuehrung && !stand ? 0 : -1; spaeherGeschickt = false;
@@ -199,13 +199,14 @@ function schauFeste(code: string, volk: Volk): Spiel {
   s.ereignisse.length = 0;
   return s;
 }
+let trampelNacht = -1;
 function baueMenueWelt(): void {
   const code = 'NEBELKRAKE-4127';
   const s = schauFeste(code, 'sturmweber');
   spiel = s;
   welt = new WeltAnsicht(scene, s.seed, s.erkundet); welt.nebelLagen = einst.grafik === 'hoch' ? 5 : 3; welt.detail = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
   const wa = welt;
-  welt.aenderungen = (cx, cz) => s.dekoAenderungen(cx, cz, CH);
+  welt.aenderungen = (cx, cz) => s.dekoAenderungen(cx, cz, CH); trampelNacht = s.nacht; wa.setzeTrampel(trampelNetz(s.gebaeude, s.nacht), false);
   welt.hoehen = () => [];
   welt.onUebersicht = () => { void wa; };
   obj = new Objekte(scene, s); obj.tierZiel = controls.target; obj.tierMenge = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.6 : 0; obj.zeigePfeile = false;
@@ -1433,9 +1434,10 @@ renderer.setAnimationLoop(() => {
     mess.spiel += performance.now() - ts;
     // im Prolog nur Bild und Klang, keine Fenster, kein Speichern, kein Ende
     const ev = spiel.ereignisse.splice(0).filter((e) => !prolog || !(e.art === 'meldung' || e.art === 'bericht' || e.art === 'akt' || e.art === 'leitsatz' || (e.art === 'phase' && e.phase !== 'nacht')));
-    let lichtNeu = false;
+    let lichtNeu = false, trampelNeu = spiel.nacht !== trampelNacht;
     for (const e of ev) {
       if (e.art === 'gebaut' || e.art === 'weg' || e.art === 'umgebaut') lichtNeu = true;
+      if (e.art === 'gebaut' || e.art === 'weg') trampelNeu = true;
       if (e.art === 'umgebaut' && e.geb.typ !== 'mauer' && !GEBAEUDE[e.geb.typ].falle) klang.spiele('glocke', naehe(e.geb.x, e.geb.z) * 0.5);
       if (e.art === 'blitz') klang.spiele('blitz', naehe(e.punkte[0][0], e.punkte[0][2]) * 0.6);
       if (e.art === 'feuer') klang.spiele('feuer', naehe(e.x, e.z) * 0.5);
@@ -1476,6 +1478,7 @@ renderer.setAnimationLoop(() => {
     kegelZeit -= dt;
     let kegelNeu = false;
     if (!lichtNeu && kegelZeit <= 0) { kegelZeit = 0.2; kegelNeu = anzeigeDunkel > 0.3 || kegelWarAn; kegelWarAn = anzeigeDunkel > 0.3; }
+    if (trampelNeu && welt) { trampelNacht = spiel.nacht; welt.setzeTrampel(trampelNetz(spiel.gebaeude, spiel.nacht)); }
     if (lichtNeu || kegelNeu) lichtkarteSetzen(spiel.lichtquellen(), lichtNeu, anzeigeDunkel > 0.3);
     const dunkelZiel = prolog ? prologSchritt(dt) : spiel.dunkel();
     anzeigeDunkel += (dunkelZiel - anzeigeDunkel) * Math.min(1, dt * (prolog ? 0.9 : 1.5));

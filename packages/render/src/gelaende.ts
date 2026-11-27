@@ -6,6 +6,13 @@ import { lin, srgbLin } from './voxel.ts';
  * Fels an steilen Hängen und feuchtem Ufer. Wird im Hintergrund-Rechner gebaut (nur Zahlenfelder).
  * Höhen kommen aus `bodenHoehe()` (core/welt.ts), damit Bäume, Felsen und Figuren genau auf dem Boden stehen.
  */
+/** Trampelpfade der Kachel (aus trampel.ts, Teilstücke je 5 Zahlen), vor dem Bauen einer Kachel gesetzt */
+let TRAMPEL: number[] = [];
+export const setzeTrampel = (l: number[]): void => { TRAMPEL = l; };
+function segAbstand(px: number, pz: number, x0: number, z0: number, x1: number, z1: number): number {
+  const dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz, t = l2 > 0 ? Math.min(1, Math.max(0, ((px - x0) * dx + (pz - z0) * dz) / l2)) : 0;
+  return Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t));
+}
 export interface BodenNetz { p: Float32Array; n: Float32Array; c: Float32Array; i: Uint32Array; uv: Float32Array }
 
 const klemme = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -72,6 +79,11 @@ export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: n
     r += (RANDERDE[0] - r) * rand; g += (RANDERDE[1] - g) * rand; b += (RANDERDE[2] - b) * rand;
     const er = [ERDWEG[0] * k, ERDWEG[1] * k, ERDWEG[2] * k], dk = [WEGDUNKEL[0] * k, WEGDUNKEL[1] * k, WEGDUNKEL[2] * k], mix = Math.min(1, rinne + glatt(-0.2, -1.2, pr) * 0.3);
     r += (er[0] + (dk[0] - er[0]) * mix - r) * weg; g += (er[1] + (dk[1] - er[1]) * mix - g) * weg; b += (er[2] + (dk[2] - er[2]) * mix - b) * weg;
+  }
+  if (TRAMPEL.length && art !== 'w') { // festgetretene Wege zwischen Gebäuden: Erde mit dunklerer Mitte, unregelmäßiger Rand
+    let w = 0, mitte = 0;
+    for (let i = 0; i < TRAMPEL.length; i += 5) { const d = segAbstand(wx, wz, TRAMPEL[i], TRAMPEL[i + 1], TRAMPEL[i + 2], TRAMPEL[i + 3]) + (m1 - 0.5) * 0.9, k = glatt(1.55, 0.35, d) * TRAMPEL[i + 4]; if (k > w) { w = k; mitte = glatt(0.7, 0.0, d); } }
+    if (w > 0) { const k = 0.85 + 0.3 * m1, er = [ERDWEG[0] * k, ERDWEG[1] * k, ERDWEG[2] * k], dk = [WEGDUNKEL[0] * k, WEGDUNKEL[1] * k, WEGDUNKEL[2] * k]; r += (er[0] + (dk[0] - er[0]) * mitte * 0.5 - r) * w * 0.92; g += (er[1] + (dk[1] - er[1]) * mitte * 0.5 - g) * w * 0.92; b += (er[2] + (dk[2] - er[2]) * mitte * 0.5 - b) * w * 0.92; }
   }
   return [r, g, b];
 }
