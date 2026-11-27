@@ -344,11 +344,11 @@ function halme(v: number, hoehe: number, breite: number, farben: [string, string
  * Farbe je Ecke von dunklem Fuß zur hellen Spitze. Kein Alpha-Schnitt – billiger und klarere Umrisse als Karten mit Halmtextur.
  */
 function gras(v: number): THREE.BufferGeometry {
-  const R = (i: number) => rz(i, v, 1, 88), n = 6 + (v % 3), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
+  const R = (i: number) => rz(i, v, 1, 88), n = 8 + (v % 3), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
   const [f0, f1] = GRAS_FARBEN[v % GRAS_FARBEN.length], c0 = new THREE.Color(f0), c1 = new THREE.Color(f1), c = new THREE.Color(), hoch = 0.3 + 0.12 * R(1);
   for (let b = 0; b < n; b++) {
     const a = (b + R(b + 2) * 0.8) * 6.2832 / n, ra = 0.03 + 0.13 * R(b + 9), la = a + (R(b + 11) - 0.5) * 0.9, dx = Math.cos(la), dz = Math.sin(la), sx = -dz, sz = dx;
-    const hh = hoch * (0.65 + 0.7 * R(b + 20)), lehn = (0.22 + 0.5 * R(b + 30)) * hh, w0 = 0.04 + 0.03 * R(b + 40), ox = Math.cos(a) * ra, oz = Math.sin(a) * ra, ton = 0.84 + 0.32 * R(b + 50);
+    const hh = hoch * (0.65 + 0.7 * R(b + 20)), lehn = (0.22 + 0.5 * R(b + 30)) * hh, w0 = 0.055 + 0.035 * R(b + 40), ox = Math.cos(a) * ra, oz = Math.sin(a) * ra, ton = 0.84 + 0.32 * R(b + 50);
     const reihen: [number, number, number][] = [[0, 0, w0], [0.4, 0.4, w0 * 0.78], [0.75, 0.75, w0 * 0.45], [1, 1, 0]]; // Höhenanteil, Biegeanteil, halbe Breite
     const b0 = pos.length / 3;
     for (const [t, bt, w] of reihen) {
