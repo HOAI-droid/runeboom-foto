@@ -8,11 +8,11 @@ const [, , QUELLE, AUS = 'apps/web/public/baeume'] = process.argv;
 if (!QUELLE) { console.error('Quelle fehlt'); process.exit(1); }
 /** Auswahl: art = Art in natur.ts (laub, tanne, herbst, busch), hoehe in Blöcken (≈ m) */
 const MODELLE = [
-  { id: 'tanne0', datei: 'tree.glb', art: 'tanne', hoehe: 18 }, { id: 'tanne1', datei: 'tree_2.glb', art: 'tanne', hoehe: 21 }, { id: 'tanne2', datei: 'tree_3.glb', art: 'tanne', hoehe: 19 },
-  { id: 'laub0', datei: 'tree_4.glb', art: 'laub', hoehe: 14 }, { id: 'laub1', datei: 'tree_6.glb', art: 'laub', hoehe: 16 }, { id: 'laub2', datei: 'tree_8.glb', art: 'laub', hoehe: 15 },
-  { id: 'laub3', datei: 'tree_19.glb', art: 'laub', hoehe: 15 }, { id: 'laub4', datei: 'tree_22.glb', art: 'laub', hoehe: 14 },
-  { id: 'herbst0', datei: 'tree_16.glb', art: 'herbst', hoehe: 14 }, { id: 'herbst1', datei: 'tree_18.glb', art: 'herbst', hoehe: 13 }, { id: 'herbst2', datei: 'tree_11.glb', art: 'herbst', hoehe: 11 },
-  { id: 'leucht0', datei: 'tree_20.glb', art: 'leucht', hoehe: 13, laubFarbe: [0.62, 0.5, 1.0] }, { id: 'leucht1', datei: 'tree_22.glb', art: 'leucht', hoehe: 12, laubFarbe: [0.75, 0.55, 1.0] },
+  { id: 'tanne0', datei: 'tree.glb', art: 'tanne', hoehe: 11 }, { id: 'tanne1', datei: 'tree_2.glb', art: 'tanne', hoehe: 12.5 }, { id: 'tanne2', datei: 'tree_3.glb', art: 'tanne', hoehe: 11.5 },
+  { id: 'laub0', datei: 'tree_4.glb', art: 'laub', hoehe: 8.5 }, { id: 'laub1', datei: 'tree_6.glb', art: 'laub', hoehe: 10 }, { id: 'laub2', datei: 'tree_8.glb', art: 'laub', hoehe: 9 },
+  { id: 'laub3', datei: 'tree_19.glb', art: 'laub', hoehe: 9 }, { id: 'laub4', datei: 'tree_22.glb', art: 'laub', hoehe: 8.5 },
+  { id: 'herbst0', datei: 'tree_16.glb', art: 'herbst', hoehe: 8.5 }, { id: 'herbst1', datei: 'tree_18.glb', art: 'herbst', hoehe: 8 }, { id: 'herbst2', datei: 'tree_11.glb', art: 'herbst', hoehe: 7 },
+  { id: 'leucht0', datei: 'tree_20.glb', art: 'leucht', hoehe: 8, laubFarbe: [0.62, 0.5, 1.0] }, { id: 'leucht1', datei: 'tree_22.glb', art: 'leucht', hoehe: 7.5, laubFarbe: [0.75, 0.55, 1.0] },
   { id: 'busch0', datei: 'tree_9.glb', art: 'busch', hoehe: 2.8 }, { id: 'busch1', datei: 'tree_14.glb', art: 'busch', hoehe: 3.6 }, { id: 'busch2', datei: 'tree_10.glb', art: 'busch', hoehe: 2.6 }
 ];
 const BEHALTEN = { karten: 0.7, holzNah: 0.3, holzMittel: 0.07 }; // Anteil Laubkarten bzw. Holz-Eckpunkte je Stufe
@@ -59,8 +59,8 @@ for (const m of MODELLE) {
   // Maße: Fuß in den Ursprung (Mitte des Stammfußes), Höhe auf m.hoehe
   const alle = [holz, laub]; let ymin = 1e9, ymax = -1e9; for (const g of alle) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { if (g === holz) ymin = Math.min(ymin, P.getY(i)); ymax = Math.max(ymax, P.getY(i)); } } // Boden = Fuß des Holzes (Laub darf tiefer hängen)
   let fx = 0, fz = 0, fn = 0; { const P = holz.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) < ymin + 0.03 * (ymax - ymin)) { fx += P.getX(i); fz += P.getZ(i); fn++; } fx /= fn; fz /= fn; }
-  const sk = m.hoehe / (ymax - ymin), tief = 0.25;
-  for (const g of alle) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setXYZ(i, (P.getX(i) - fx) * sk, (P.getY(i) - ymin) * sk - tief, (P.getZ(i) - fz) * sk); }
+  const sk = m.hoehe / (ymax - ymin), tief = 0.25, breit = 1.3; // niedriger und breiter: Gebäude und Arbeitsplätze bleiben sichtbar
+  for (const g of alle) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setXYZ(i, (P.getX(i) - fx) * sk * breit, (P.getY(i) - ymin) * sk - tief, (P.getZ(i) - fz) * sk * breit); }
   let hoechst = 0; for (const g of alle) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) hoechst = Math.max(hoechst, Math.abs(P.getX(i)), Math.abs(P.getY(i)), Math.abs(P.getZ(i))); }
   hoechst *= 1.001;
   // Laub: Karten (4 Eckpunkte, 2 Dreiecke) mischen, nur einen Teil behalten

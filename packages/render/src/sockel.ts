@@ -43,9 +43,9 @@ export class Sockelrand {
       const t = rz(f.id, q, 1) * 2 * (f.w + f.d), seite = t < f.w ? 0 : t < f.w + f.d ? 1 : t < 2 * f.w + f.d ? 2 : 3, u = t < f.w ? t : t < f.w + f.d ? t - f.w : t < 2 * f.w + f.d ? t - f.w - f.d : t - 2 * f.w - f.d, aus = (rz(f.id, q, 2) ** 1.6) * 1.7 - 0.1;
       let px = f.x, pz = f.z; if (seite === 0) { px += u; pz += -aus; } else if (seite === 1) { px += f.w + aus; pz += u; } else if (seite === 2) { px += f.w - u; pz += f.d + aus; } else { px += -aus; pz += f.d - u; }
       const r = 0.07 + 0.3 * rz(f.id, q, 3) ** 2.4, g = new THREE.IcosahedronGeometry(1, 0), ry = rz(f.id, q, 4) * 6.283;
-      g.scale(r * (1.1 + 0.5 * rz(f.id, q, 5)), r * 0.62, r * (0.9 + 0.5 * rz(f.id, q, 6))); g.rotateY(ry); g.translate(px, bodenHoehe(px, pz) + r * 0.2, pz);
+      g.scale(r * (1.1 + 0.5 * rz(f.id, q, 5)), r * 0.62, r * (0.9 + 0.5 * rz(f.id, q, 6))); g.rotateY(ry); const y0 = bodenHoehe(px, pz) + r * 0.2; g.translate(px, y0, pz);
       const k = 0.55 + 0.55 * rz(f.id, q, 7), tint = rz(f.id, q, 8) > 0.7 ? [0.95, 1.05, 0.7] : [1, 0.97, 0.9], cs = new Float32Array(g.attributes.position.count * 3); // einzelne bemooste Steine
-      for (let v = 0; v < g.attributes.position.count; v++) { const sh = 0.8 + 0.4 * g.attributes.position.getY(v) / r; cs[3 * v] = 0.5 * k * sh * tint[0]; cs[3 * v + 1] = 0.48 * k * sh * tint[1]; cs[3 * v + 2] = 0.43 * k * sh * tint[2]; }
+      for (let v = 0; v < g.attributes.position.count; v++) { const sh = 0.8 + 0.4 * Math.min(1, Math.max(-1, (g.attributes.position.getY(v) - y0) / (r * 0.62))); cs[3 * v] = 0.36 * k * sh * tint[0]; cs[3 * v + 1] = 0.34 * k * sh * tint[1]; cs[3 * v + 2] = 0.3 * k * sh * tint[2]; }
       g.setAttribute('color', new THREE.BufferAttribute(cs, 3)); g.deleteAttribute('uv'); sp.push(g.index ? g.toNonIndexed() : g);
     }
     if (sp.length) { for (const g of sp) { g.computeVertexNormals(); } const m = new THREE.Mesh(mergeFlach(sp), stein()); m.castShadow = false; m.receiveShadow = true; grp.add(m); }
