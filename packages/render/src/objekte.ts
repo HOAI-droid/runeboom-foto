@@ -14,6 +14,7 @@ import {
 import { RISSE } from '@runeboom/core';
 import { rng, type Ruine } from '@runeboom/core';
 import { glatteBurg, glatteWachturm, GLATT } from './glatt.ts';
+import { Sockelrand } from './sockel.ts';
 import { GlattSchar, glatteWesen, type WesenArt } from './wesen.ts';
 
 // ---------- Modelle der Gebäude (halbe Voxel, Mitte bei 0) ----------
@@ -88,6 +89,7 @@ function gebModell(typ: GebTyp, stahl: boolean, zweigId?: string, stufe = 1, sch
   return m;
 }
 export function gebMitte(g: { x: number; z: number; w: number; d: number }): [number, number] { return [g.x + g.w / 2, g.z + g.d / 2]; }
+const LINIE_TYPEN = new Set<string>(['dornenfeld', 'oelgraben', 'sprengfalle', 'schlackengrund']);
 const GEB_HOEHE: Partial<Record<GebTyp, number>> = { haupt: 23, werkstatt: 9, haus: 9, hof: 7, fischer: 7, aussenposten: 18, erzmine: 5, saegewerk: 6, schmelze: 9, schleiferei: 7, tor: 6, dornenfeld: 1, oelgraben: 1, sprengfalle: 1, siegel: 11,
   lavaschleuder: 11, schlackengrund: 5, feuerschlund: 14, samenschleuder: 11, wurzelkreis: 4, sonnenbluete: 13, boeenkanone: 9, sturmauge: 11, donnerglocke: 13, w_leuchtturm: 22, w_kornkammer: 11, w_sternwarte: 14, w_kolossus: 16, w_orgel: 14, w_runenschmiede: 12, w_sternenschild: 9, w_aetherquelle: 13, aetherbogen: 16, sonnenstrahl: 15, sternkanone: 14, plasmawerfer: 14, sturmturm: 16, lichtsaeule: 18, wachturm: 18, feuertopf: 14, fackel: 10, leuchtfeuer: 10, scheinwerfer: 11, kristallfeuer: 14, mauer: 6.5, holz: 8, stein: 7, kristall: 6,
   schuetzenturm: 16, repetierer: 18, laser: 20, kanone: 12, blitzspule: 15, brandturm: 19, leuchtpfeil: 21, doppelturm: 18, glutmoerser: 13 };
@@ -401,6 +403,7 @@ const SPAENE: Record<Res, string[]> = { holz: ['#c9a36a', '#8a6340', '#b48a5a'],
 /** Alles, was sich bewegt oder gebaut wird: Gebäude, Wesen, Arbeiter, Bogenschützen, Geschosse, Teilchen, Balken, Vorschau. */
 export class Objekte {
   private gebaeude = new Map<number, THREE.Group>();
+  private sockel: Sockelrand;
   private wesen: Record<string, Schar | GlattSchar>;
   private arbeiter: Record<Res, Schar>;
   private baumeister: Schar; private schuetzen: Schar;
@@ -433,6 +436,7 @@ export class Objekte {
   /** Lichtsäule über jedem offenen Riss: nachts weithin sichtbar, hell und pulsierend, solange Wesen herauskommen */
   private rissSaeulen: { name: string; x: number; z: number; huelle: THREE.Mesh; kern: THREE.Mesh; aktiv: number }[] = [];
   constructor(private scene: THREE.Scene, private spiel: Spiel) {
+    this.sockel = new Sockelrand(scene);
     this.tiere = new Tierwelt(scene, spiel);
     const mk = (fn: (g: Grid) => void) => { const g = new Grid(); fn(g); return g; };
     const gs = (art: WesenArt, max: number, schatten = true) => new GlattSchar(glatteWesen(art), max, scene, schatten); // glatte Wesen (Foto-Look)
@@ -577,13 +581,14 @@ export class Objekte {
     const m = gebModell(g.typ, (g.typ === 'mauer' || g.typ === 'tor') && this.spiel.erfindungen.has('stahlguss'), g.zweig, g.stufe, ms, this.spiel.volk, schicht).clone();
     const [cx, cz] = gebMitte(g); m.position.set(cx, g.y, cz);
     m.userData.y = g.y; this.scene.add(m); this.gebaeude.set(g.id, m);
+    if (GLATT.an && g.typ !== 'mauer' && g.typ !== 'tor' && !GEBAEUDE[g.typ].falle && !LINIE_TYPEN.has(g.typ)) this.sockel.setze({ id: g.id, x: g.x, z: g.z, w: g.w, d: g.d }); else this.sockel.entferne(g.id);
   }
   /** Ereignisse der Simulation umsetzen */
   ereignisse(liste: Ereignis[]): void {
     const T = this.teilchen;
     for (const e of liste) {
       if (e.art === 'gebaut') { this.neuesGeb(e.geb); const [x, z] = gebMitte(e.geb); T.wurf(x, e.geb.y, z, 14, ['#b9b2a6', '#8a6340', '#7b5636'], 3); T.wurf(x, e.geb.y, z, 8, ['#d8cfc0'], 1, 2, 0.8); }
-      if (e.art === 'weg') { const m = this.gebaeude.get(e.geb.id); if (m) { this.scene.remove(m); this.gebaeude.delete(e.geb.id); } const [x, z] = gebMitte(e.geb); T.wurf(x, e.geb.y + 2, z, e.zerstoert ? 70 : 20, ['#a59f95', '#8a6340', '#5a3d24', '#3a3836'], e.zerstoert ? 6 : 3); T.wurf(x, e.geb.y + 1, z, e.zerstoert ? 16 : 6, ['#6a625a', '#8a837b'], 1, 2, 1.4); }
+      if (e.art === 'weg') { const m = this.gebaeude.get(e.geb.id); if (m) { this.scene.remove(m); this.gebaeude.delete(e.geb.id); this.sockel.entferne(e.geb.id); } const [x, z] = gebMitte(e.geb); T.wurf(x, e.geb.y + 2, z, e.zerstoert ? 70 : 20, ['#a59f95', '#8a6340', '#5a3d24', '#3a3836'], e.zerstoert ? 6 : 3); T.wurf(x, e.geb.y + 1, z, e.zerstoert ? 16 : 6, ['#6a625a', '#8a837b'], 1, 2, 1.4); }
       if (e.art === 'schaden' && e.geb.typ === 'mauer' && mauerStufe(e.geb) !== this.mauerStufen.get(e.geb.id) && this.gebaeude.has(e.geb.id)) { this.neuesGeb(e.geb); T.wurf(e.geb.x + 0.5, e.geb.y + 4, e.geb.z + 0.5, 10, ['#a59f95', '#8a837b'], 3); }
       if (e.art === 'schaden') { this.wackeln.set(e.geb.id, 0.25); const [x, z] = gebMitte(e.geb); T.wurf(x + (Math.random() - 0.5) * e.geb.w, e.geb.y + 1 + Math.random() * 3, z + (Math.random() - 0.5) * e.geb.d, 4, ['#a59f95', '#8a6340'], 2.5); }
       if (e.art === 'tod' && this.spiel.erkundetAn(e.x, e.z)) { T.wurf(e.x, e.y + 1, e.z, e.typ === 'troll' ? 44 : 20, FARBEN[e.typ], e.typ === 'troll' ? 5 : 4); T.wurf(e.x, e.y + 1, e.z, 6, ['#ffe2a0'], 3, 1, 0.15); }
@@ -878,6 +883,7 @@ export class Objekte {
     const def = GEBAEUDE[g.typ]; this.ringe(cx, g.y, cz, def.kampf?.reichweite || def.arbeit?.radius || 0, def.licht);
   }
   ende(): void {
+    this.sockel.alle();
     for (const m of this.gebaeude.values()) this.scene.remove(m);
     for (const m of this.ruinen.values()) this.scene.remove(m);
     for (const k of this.kegel) weg(k); weg(this.schild);

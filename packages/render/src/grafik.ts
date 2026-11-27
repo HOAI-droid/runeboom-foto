@@ -32,7 +32,8 @@ const GRAS_FADE_GLSL = `
 #ifdef USE_INSTANCING
 { vec3 gip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
   float gdist = distance(gip.xz, uGrasFokus.xy), gf = 1.0 - smoothstep(uGrasFokus.z, uGrasFokus.w, gdist), gh = fract(sin(dot(gip.xz, vec2(12.9898, 78.233))) * 43758.5453);
-  transformed *= clamp((gf * 1.25 - gh) * 5.0, 0.0, 1.0); }
+  float gbm = texture2D(uBauMaske, (gip.xz + 512.0) / 1024.0).r;
+  transformed *= clamp((gf * 1.25 - gh) * 5.0, 0.0, 1.0) * (1.0 - smoothstep(0.15, 0.85, gbm)); }
 #endif`;
 /** Wind: Schwanken mit der Höhe und Flattern der Karten, Phase je Instanz (gleiche Rechnung in knoten.ts) */
 const WIND_GLSL = (w: WindWerte) => `
@@ -84,13 +85,18 @@ export function lichtkarteSetzen(lichter: Lichtquelle[], fest = true, nacht = tr
 export type WindWerte = [number, number, number];
 /** Mittelpunkt (x, z) und Rand (voll bis r0, weg ab r1) der Grasdichte: Büschel schrumpfen mit dem Abstand zum Blickpunkt, weich und ohne Aufpoppen */
 export const GRAS_FOKUS = { value: new THREE.Vector4(0, 0, 40, 90) };
+/** Weltkarte (1 Texel = 1 Block) der Graslücken um Gebäude: 255 = kein Gras (geschrieben von sockel.ts) */
+export const BAU_MASKE_DATEN = new Uint8Array(1024 * 1024);
+export const BAU_MASKE_TEX = new THREE.DataTexture(BAU_MASKE_DATEN, 1024, 1024, THREE.RedFormat, THREE.UnsignedByteType);
+BAU_MASKE_TEX.magFilter = THREE.LinearFilter; BAU_MASKE_TEX.minFilter = THREE.LinearFilter; BAU_MASKE_TEX.needsUpdate = true;
+const BAU_MASKE = { value: BAU_MASKE_TEX };
 /** fade = Büschel nach Abstand zum Blickpunkt ausdünnen (Instanzen); nur WebGL-Fassung, bei WebGPU bleibt es bei der Kachelgrenze (weltansicht.ts) */
 export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false): T {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, LICHT_U);
     Object.assign(sh.uniforms, JAHR_U); sh.uniforms.uZeit = ZEIT;
-    if (fade) sh.uniforms.uGrasFokus = GRAS_FOKUS;
-    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (fade ? 'uniform vec4 uGrasFokus;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
+    if (fade) { sh.uniforms.uGrasFokus = GRAS_FOKUS; sh.uniforms.uBauMaske = BAU_MASKE; }
+    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
     sh.fragmentShader = 'uniform sampler2D uLicht; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);').replace('#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
     if (maske) { // unter fertigen Kacheln ausblenden
