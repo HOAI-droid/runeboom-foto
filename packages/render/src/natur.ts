@@ -344,8 +344,8 @@ function halme(v: number, hoehe: number, breite: number, farben: [string, string
  * Farbe je Ecke von dunklem Fuß zur hellen Spitze. Kein Alpha-Schnitt – billiger und klarere Umrisse als Karten mit Halmtextur.
  */
 function gras(v: number): THREE.BufferGeometry {
-  const R = (i: number) => rz(i, v, 1, 88), n = 5 + (v % 3), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
-  const [f0, f1] = GRAS_FARBEN[v % GRAS_FARBEN.length], c0 = new THREE.Color(f0), c1 = new THREE.Color(f1), c = new THREE.Color(), hoch = 0.52 + 0.22 * R(1);
+  const R = (i: number) => rz(i, v, 1, 88), n = 6 + (v % 3), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
+  const [f0, f1] = GRAS_FARBEN[v % GRAS_FARBEN.length], c0 = new THREE.Color(f0), c1 = new THREE.Color(f1), c = new THREE.Color(), hoch = 0.3 + 0.12 * R(1);
   for (let b = 0; b < n; b++) {
     const a = (b + R(b + 2) * 0.8) * 6.2832 / n, ra = 0.03 + 0.13 * R(b + 9), la = a + (R(b + 11) - 0.5) * 0.9, dx = Math.cos(la), dz = Math.sin(la), sx = -dz, sz = dx;
     const hh = hoch * (0.65 + 0.7 * R(b + 20)), lehn = (0.22 + 0.5 * R(b + 30)) * hh, w0 = 0.04 + 0.03 * R(b + 40), ox = Math.cos(a) * ra, oz = Math.sin(a) * ra, ton = 0.84 + 0.32 * R(b + 50);
@@ -353,7 +353,7 @@ function gras(v: number): THREE.BufferGeometry {
     const b0 = pos.length / 3;
     for (const [t, bt, w] of reihen) {
       const hx = ox + dx * lehn * bt * bt, hz = oz + dz * lehn * bt * bt, y = hh * t - (t === 1 ? 0.05 * hh : 0);
-      c.copy(c0).lerp(c1, 0.1 + 0.9 * Math.pow(t, 0.8)).multiplyScalar(2.0 * (0.62 + 0.55 * t) * ton);
+      c.copy(c0).lerp(c1, 0.08 + 0.6 * Math.pow(t, 0.9)).multiplyScalar(1.05 * (0.62 + 0.42 * t) * ton); // gedämpft: Tag satt grün, nachts kein Leuchten
       const nx = dx * 0.55, ny = 0.85, nz = dz * 0.55, nl = Math.hypot(nx, ny, nz);
       for (const side of w > 0 ? [-1, 1] : [0]) { pos.push(hx + sx * side * w, y, hz + sz * side * w); nor.push(nx / nl, ny / nl, nz / nl); col.push(c.r, c.g, c.b); uv.push(side < 0 ? 0 : 1, t); }
     }
@@ -437,7 +437,7 @@ function netzFuer(fein: boolean, key: string): THREE.BufferGeometry | undefined 
 function material(): { fest: THREE.Material; gras: THREE.Material; halm: THREE.Material; laub: THREE.Material; nadel: THREE.Material } {
   return MAT ??= {
     // Halmbüschel: kaum Wind (kleine Büschel), Ausdünnen mit dem Abstand (fade)
-    halm: FABRIK.licht({ vertexColors: true, roughness: 0.9, metalness: 0 }, 1.2, undefined, 0.5, 0.5, [0.022, 2.4, 5], true),
+    halm: FABRIK.licht({ vertexColors: true, roughness: 0.92, metalness: 0 }, 0.6, undefined, 0.5, 0.1, [0.022, 2.4, 5], true),
     fest: FABRIK.licht({ vertexColors: true, map: felsTex(), roughness: 0.9, metalness: 0 }, 1.2), gras: FABRIK.licht({ vertexColors: true, map: grasTex(), alphaTest: 0.4, alphaToCoverage: true, roughness: 0.85, metalness: 0 }, 1.2, undefined, 0.5, 0.7, [0.05, 2.0, 0.94]),
     laub: FABRIK.licht({ vertexColors: true, map: laubTex(), alphaTest: 0.5, alphaToCoverage: true, roughness: 0.85, metalness: 0 }, 1.2, undefined, 0.5, 1.1, [0.028, 0.04, 0.87]),
     nadel: FABRIK.licht({ vertexColors: true, map: nadelTex(), alphaTest: 0.45, alphaToCoverage: true, roughness: 0.85, metalness: 0 }, 1.2, undefined, 0.5, 0.8, [0.02, 0.04, 0.94])
