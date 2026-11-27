@@ -73,12 +73,33 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     const wx = x + 0.5, wz = z + 0.5, c = farbeAn(wx, wz, bodenHoehe(wx, wz), bodenNormale(wx, wz)[1], S, seed()), sum = c[0] + c[1] + c[2] + 1e-6, q = (c[1] - (c[0] + c[2]) * 0.5) / sum;
     return Math.min(1, Math.max(0, (q - 0.015) / 0.17));
   };
+  // Grasdichte stetig statt je Block: Werte an den Gitterpunkten (Blockecken) berechnen und zwischen ihnen mischen; jedes Büschel wird zufällig im Block gesetzt
+  // und nach der gemischten Dichte angenommen. So gibt es keine Stufen an den Blockgrenzen (kein „Raster“), und Dichte und Höhe folgen der Bodenfarbe.
+  const GN = CH + 1, gE = new Float32Array(GN * GN).fill(-1), gH = new Float32Array(GN * GN), gD = new Float32Array(GN * GN);
+  const eckeGras = (i: number, j: number): void => {
+    const k = i * GN + j; if (gE[k] >= 0) return; const wx = ox + i, wz = oz + j, sp = S(wx, wz);
+    if (!sp || sp.a !== 'gras') { gE[k] = 0; gH[k] = 0.6; gD[k] = 0; return; }
+    const c = farbeAn(wx, wz, bodenHoehe(wx, wz), bodenNormale(wx, wz)[1], S, seed()), sum = c[0] + c[1] + c[2] + 1e-6, gruen = Math.min(1, Math.max(0, ((c[1] - (c[0] + c[2]) * 0.5) / sum - 0.015) / 0.17));
+    const pr = pfadRand(wx, wz); let wd = 9; for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) { const q = S(wx + dx, wz + dz); if (q && q.a === 'w') wd = Math.min(wd, Math.hypot(dx, dz)); }
+    const ra = Math.min(1, Math.max(0, (pr + 0.3) / 0.9)) * Math.min(1, Math.max(0, (wd - 0.9 - 0.9 * fbm(wx, wz, 0.3, seed() + 97)) / 1.6));
+    const fl = fbm(wx, wz, 0.075, seed() + 101) * 0.75 + fbm(wx, wz, 0.22, seed() + 102) * 0.25, tp = Math.min(1, Math.max(0, (fl - 0.42) / 0.16)), wa = fbm(wx, wz, 0.045, seed() + 20) > 0.52;
+    const dorf = Math.min(1, Math.max(0, (sp.db - 9) / 28)), D = gruen < 0.08 ? 0 : Math.pow(ra, 0.6) * Math.pow(gruen, 0.7);
+    gD[k] = D; gE[k] = D * (tp * (wa ? 12 : 20) + (wa ? 4 : 7)) * (0.12 + 0.88 * dorf * dorf * (3 - 2 * dorf)); gH[k] = (0.55 + 0.45 * Math.min(1, D * 1.5)) * (wa ? 0.75 : 0.85) * (0.7 + 0.3 * dorf);
+  };
+  const mische = (g: Float32Array, px: number, pz: number): number => { const i = Math.min(CH - 1, Math.floor(px)), j = Math.min(CH - 1, Math.floor(pz)), fx = px - i, fz = pz - j; for (const [a, b] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) eckeGras(a, b); return (g[i * GN + j] * (1 - fx) + g[(i + 1) * GN + j] * fx) * (1 - fz) + (g[i * GN + j + 1] * (1 - fx) + g[(i + 1) * GN + j + 1] * fx) * fz; };
+  /** Büschel eines Blocks: 36 Kandidaten an Zufallsstellen, angenommen nach gemischter Dichte; liefert die Dichte in der Blockmitte */
+  const grasBlock = (x: number, z: number): number => {
+    for (let q = 0; q < 36; q++) {
+      const px = x - ox + h3(x, 71 + q, z), pz = z - oz + h3(x, 75 + q, z), E = mische(gE, px, pz);
+      if (h3(x, 79 + q, z) * 36 < E) natur.push(7, px, bodenHoehe(ox + px, oz + pz), pz, h3(x, 83 + q, z) * 6.283, (0.85 + h3(x, 87 + q, z) * 0.55) * mische(gH, px, pz), Math.floor(h3(x, 90 + q, z) * 6), 0);
+    }
+    return mische(gD, x - ox + 0.5, z - oz + 0.5);
+  };
   if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // reiner Unterwuchs: Farne, Blütenbüsche, dichteres Gras (nur Darstellung, ohne Einfluss auf die Rechnung)
     const s = S(x, z); if (!s || s.a !== 'gras') continue;
     if (!frei(x, z, s)) {
       if (s.db < 24) { // Bauzone um die Feste: Gras nur in Flecken (kein Teppich auf dem Pfad), dünner als im Freien, damit Bauplätze erkennbar bleiben
-        const fleck = fbm(x, z, 0.075, seed() + 101) * 0.75 + fbm(x, z, 0.22, seed() + 102) * 0.25, teppich = Math.min(1, Math.max(0, (fleck - 0.4) / 0.14)), gruen = gruenAn(x, z), zahl = gruen < 0.1 ? 0 : Math.floor((teppich * 12 + 6 * gruen + h3(x, 61, z) * 0.9) * Math.pow(gruen, 0.7));
-        for (let q = 0; q < Math.min(20, zahl); q++) { const jx = h3(x, 34 + q, z), jz = h3(x, 35 + q, z), gx = x - ox + 0.1 + jx * 0.8, gz = z - oz + 0.1 + jz * 0.8; natur.push(7, gx, bodenHoehe(ox + gx, oz + gz), gz, h3(x, 36 + q, z) * 6.283, 0.8 + h3(x, 37 + q, z) * 0.55, Math.floor(h3(x, 38 + q, z) * 6), 0); }
+        grasBlock(x, z);
         continue;
       }
       if (!amPfad(x, z, 5)) continue; // außerhalb der Bauzone nur der Wegrand bekommt Bewuchs, die übrigen gesperrten Stellen (Risse, Kristalle) nicht
@@ -92,14 +113,10 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     // Gras: Dichte nach Abstand zu Weg und Wasser, im Wald kürzer; mehrere Büschel je Block mit Versatz
     const pr = pfadRand(x + 0.5, z + 0.5);
     let wd = 9; for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) { const q = S(x + dx, z + dz); if (q && q.a === 'w') wd = Math.min(wd, Math.hypot(dx, dz)); }
-    const rand = Math.min(1, Math.max(0, (pr + 0.3) / 0.9)) * Math.min(1, Math.max(0, (wd - 0.9 - 0.9 * fbm(x, z, 0.3, seed() + 97)) / 1.6)); // nur der Weg selbst und das Wasser sperren; Weichheit kommt vom Grünanteil der Bodenfarbe
-    // Wiesenflecken: Gras wächst zusammenhängend in Flecken (dicht wie ein Teppich), dazwischen kaum etwas – keine einzelnen Inseln
-    const fleck = fbm(x, z, 0.075, seed() + 101) * 0.75 + fbm(x, z, 0.22, seed() + 102) * 0.25, teppich = Math.min(1, Math.max(0, (fleck - 0.46) / 0.12));
-    const gruen = gruenAn(x, z), zahl = gruen < 0.1 ? 0 : Math.floor(Math.pow(rand, 0.6) * Math.pow(gruen, 0.7) * (teppich * (wald > 0.52 ? 12 : 22) + (wald > 0.52 ? 5 : 9) * gruen) + h3(x, 70, z) * gruen), kante = (0.55 + 0.45 * Math.min(1, rand * 1.5)) * (0.68 + 0.32 * gruen); // Übergänge: kürzer, aber mit vielen Büscheln, nicht einzelne Halme // zum Weg/Ufer hin weniger und kürzere Büschel (weicher Übergang)
-    for (let q = 0; q < Math.min(32, zahl); q++) { const gx = lx + (h3(x, 71 + q, z) - 0.5) * 1.0, gz = lz + (h3(x, 75 + q, z) - 0.5) * 1.0; natur.push(7, gx, bodenHoehe(ox + gx, oz + gz), gz, h3(x, 79 + q, z) * 6.283, ((wald > 0.52 ? 0.75 : 0.85) + h3(x, 83 + q, z) * 0.55) * kante, Math.floor(h3(x, 87 + q, z) * 6), 0); }
+    const dc = grasBlock(x, z); // Gras: stetige Dichte nach Bodenfarbe, Weg und Wasser (siehe oben)
     // Wegrand: trockene Büschel und Kiesel
     if (pr > -0.2 && pr < 1.4) {
-      if (gruen > 0.3 && h3(x, 91, z) < 0.55) natur.push(7, lx, y, lz, h3(x, 36, z) * 6.283, 0.55 + h3(x, 37, z) * 0.4, 3, 0);
+      if (dc > 0.3 && h3(x, 91, z) < 0.55) natur.push(7, lx, y, lz, h3(x, 36, z) * 6.283, 0.55 + h3(x, 37, z) * 0.4, 3, 0);
       if (h3(x, 92, z) < 0.22) natur.push(6, lx, y - 0.02, lz, h3(x, 36, z) * 6.283, 0.1 + h3(x, 93, z) * 0.2, Math.floor(h3(x, 94, z) * 6), 0);
     }
     // Wasserkante: Steine im Gras

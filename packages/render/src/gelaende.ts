@@ -32,8 +32,8 @@ export function bodenNormale(x: number, z: number, e = 0.5): [number, number, nu
 export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: number, z: number) => Spalte | null, sd: number): number[] {
   const fx = wx - Math.floor(wx), fz = wz - Math.floor(wz);
   const xs = fx === 0 ? [wx - 1, wx] : [Math.floor(wx)], zs = fz === 0 ? [wz - 1, wz] : [Math.floor(wz)];
-  let r = 0, g = 0, b = 0, n = 0, art = '';
-  for (const x of xs) for (const z of zs) { const s = S(x, z); if (!s) continue; const c = lin(s.col); r += c[0]; g += c[1]; b += c[2]; n++; art = s.a; }
+  let r = 0, g = 0, b = 0, n = 0, art = '', db = 99;
+  for (const x of xs) for (const z of zs) { const s = S(x, z); if (!s) continue; const c = lin(s.col); r += c[0]; g += c[1]; b += c[2]; n++; art = s.a; db = Math.min(db, s.db); }
   if (!n) return RAND;
   r /= n; g /= n; b /= n;
   const m1 = fbm(wx, wz, 0.55, sd + 31), m2 = fbm(wx, wz, 0.06, sd + 32), m3 = fbm(wx, wz, 0.18, sd + 33);
@@ -47,6 +47,8 @@ export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: n
     }
     const warm = (m2 - 0.5) * 2.2; // große Flecken: sonnengelbes Gras gegen dunkles, kühles
     r *= 1 + warm * 0.8; g *= 1 + warm * 0.2; b *= 1 - warm * 0.45;
+    const dorf = (1 - glatt(10, 40, db)) * 0.5; // in der Siedlung ist der Boden stärker betreten: weniger Rasen, mehr Erde
+    r += (ERDE[0] - r) * dorf; g += (ERDE[1] - g) * dorf; b += (ERDE[2] - b) * dorf;
     const erde = glatt(0.5, 0.72, m3); // kahle und trockene Stellen
     r += (ERDE[0] - r) * erde * 0.65; g += (ERDE[1] - g) * erde * 0.65; b += (ERDE[2] - b) * erde * 0.65;
   }
