@@ -51,6 +51,16 @@ const klang = new Klang(); klang.setzeLautstaerke(einst.musik, einst.effekte);
 const aufl = { faktor: 1, zeit: 0, bilder: 0, sperre: 0, voll: 0, begrenzt: 0 };
 const basisPixel = () => (einst.grafik === 'hoch' ? Math.min(devicePixelRatio || 1, 1.6) : 1);
 function auflSetzen(f: number): void { aufl.faktor = f; renderer.setPixelRatio(basisPixel() * f); groesse(); }
+/** Detailstufe der Welt nach Bildrate: unter 28 Bildern/s Radius für feine Kacheln, Bäume und Gras schrittweise verkleinern, bei guter Bildrate wieder bis zur eingestellten Stufe erhöhen */
+const dq = { zeit: 0, bilder: 0, sperre: 0 };
+function detailSchritt(roh: number): void {
+  if (!welt || !einst.autoAufl || roh > 0.25 || enth.aktiv || imMenue) { dq.zeit = 0; dq.bilder = 0; return; }
+  dq.zeit += roh; dq.bilder++; dq.sperre -= roh; if (dq.zeit < 3) return;
+  const fps = dq.bilder / dq.zeit; dq.zeit = 0; dq.bilder = 0;
+  const basis = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
+  if (fps < 28 && welt.detail > 0.45 && dq.sperre <= 0) { welt.detail = Math.max(0.45, welt.detail - 0.1); dq.sperre = 6; }
+  else if (fps > 52 && welt.detail < basis && dq.sperre <= 0) { welt.detail = Math.min(basis, welt.detail + 0.05); dq.sperre = 12; }
+}
 function auflSchritt(roh: number): void {
   if (!einst.autoAufl) { if (aufl.faktor !== 1) auflSetzen(1); return; }
   if (roh > 0.25 || enth.aktiv) { aufl.zeit = 0; aufl.bilder = 0; return; } // Hintergrund oder Laden: nicht werten
@@ -385,7 +395,7 @@ $('zummenue').onclick = zeigeStart;
 $('nochmal').onclick = () => { const c = $('weltcode').textContent || neuerWeltcode(); starte(c, undefined, spiel?.schwierigkeit); };
 $('menue').onclick = () => (panelArt === 'einst' ? schliessePanel() : zeigeEinstellungen());
 // für Tests und Neugierige in der Konsole
-(window as unknown as { runeboom: unknown }).runeboom = { klang, skizze: (id: ErfId) => zeigeSkizze(id), bauwerkzeug: (typ: GebTyp) => werkzeugSetzen({ art: 'bau', typ }), leistung: () => ({ ...mess.letzt, aufl: aufl.faktor, weg: gpuWeg() }), get spiel() { return spiel; }, get obj() { return obj; }, get koop() { return koop; }, grossbauSkizze: (typ: string, stufe = 1) => grossbauSkizze(typ, 360, 300, stufe), grossbauVoxel: (typ: string, stufe = 1) => { const g = new Grid(); grossbau(g, typ, stufe); return [...g.m.values()].map((v) => [v.x, v.y, v.z, v.r, v.g, v.b, v.e]); }, get bewohner() { return [...bewohner].map(([id, i]) => ({ id, name: BEWOHNER[i] })); }, bewohnerAn: (x: number, z: number) => bewohnerAn(x, z), get prolog() { return prolog ? { t: prolog.t, vonTon: prolog.vonTon, art: prolog.art } : null; }, befehl: (b: Befehl) => befehl(b), camera, controls, get menueZeit() { return menueZeit; }, set menueZeit(v: number) { menueZeit = v; }, menueStopp: false };
+(window as unknown as { runeboom: unknown }).runeboom = { klang, skizze: (id: ErfId) => zeigeSkizze(id), bauwerkzeug: (typ: GebTyp) => werkzeugSetzen({ art: 'bau', typ }), leistung: () => ({ ...mess.letzt, aufl: aufl.faktor, weg: gpuWeg() }), get spiel() { return spiel; }, get obj() { return obj; }, get szene() { return scene; }, get koop() { return koop; }, grossbauSkizze: (typ: string, stufe = 1) => grossbauSkizze(typ, 360, 300, stufe), grossbauVoxel: (typ: string, stufe = 1) => { const g = new Grid(); grossbau(g, typ, stufe); return [...g.m.values()].map((v) => [v.x, v.y, v.z, v.r, v.g, v.b, v.e]); }, get bewohner() { return [...bewohner].map(([id, i]) => ({ id, name: BEWOHNER[i] })); }, bewohnerAn: (x: number, z: number) => bewohnerAn(x, z), get prolog() { return prolog ? { t: prolog.t, vonTon: prolog.vonTon, art: prolog.art } : null; }, befehl: (b: Befehl) => befehl(b), camera, controls, get menueZeit() { return menueZeit; }, set menueZeit(v: number) { menueZeit = v; }, menueStopp: false };
 
 // ================= Bauleiste =================
 let gruppeOffen: string | null = null;
@@ -1391,7 +1401,7 @@ function zeichnen(): void {
 }
 renderer.setAnimationLoop(() => {
   const jetzt = performance.now(), roh = (jetzt - letzte) / 1000, dt = Math.min(0.1, roh); letzte = jetzt;
-  messAnzeige(roh); renderer.info.reset(); auflSchritt(roh);
+  messAnzeige(roh); renderer.info.reset(); auflSchritt(roh); detailSchritt(roh);
   try { padSchritt(dt); } catch (err) { console.error(err); }
   ZEIT.value += dt;
   if (spiel && welt && obj) {

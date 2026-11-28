@@ -13,7 +13,7 @@ import {
 } from './modelle.ts';
 import { RISSE } from '@runeboom/core';
 import { rng, type Ruine } from '@runeboom/core';
-import { glatteBurg, glatteWachturm, GLATT } from './glatt.ts';
+import { glatteBurg, glatteWachturm, glatteHaus, GLATT } from './glatt.ts';
 import { Sockelrand } from './sockel.ts';
 import { GlattSchar, glatteWesen, type WesenArt } from './wesen.ts';
 
@@ -70,9 +70,9 @@ export function gebGrid(typ: GebTyp, stahl = false, zweigId?: string, stufe = 1,
     Grid.tausch = null;
   return g;
 }
-function gebModell(typ: GebTyp, stahl: boolean, zweigId?: string, stufe = 1, schaden = 0, volk = '', schicht = 0): THREE.Group {
+function gebModell(typ: GebTyp, stahl: boolean, zweigId?: string, stufe = 1, schaden = 0, volk = '', schicht = 0, variante = 0): THREE.Group {
   const zw = GEBAEUDE[typ].zweige?.findIndex((z) => z.id === zweigId) ?? -1;
-  const key = typ + (stahl ? '+' : '') + zw + '/' + stufe + '/' + schaden + '/' + volk + (schicht ? '/bau' + schicht : '');
+  const key = typ + (stahl ? '+' : '') + zw + '/' + stufe + '/' + schaden + '/' + volk + (schicht ? '/bau' + schicht : '') + (typ === 'haus' ? '/v' + variante : '');
   let m = modellCache.get(key);
   if (!m) {
     const g = gebGrid(typ, stahl, zweigId, stufe, schaden, volk), def = GEBAEUDE[typ];
@@ -83,7 +83,7 @@ function gebModell(typ: GebTyp, stahl: boolean, zweigId?: string, stufe = 1, sch
       const gr = new Grid(); geruest(gr, def.w, def.d);
       for (const [k, v] of gr.m) if (!g.m.has(k) && v.y <= grenze + 3) g.m.set(k, v);
     }
-    m = (typ === 'haupt' && !schicht && GLATT.an) ? glatteBurg(stufe) : (typ === 'wachturm' && !schicht && GLATT.an) ? glatteWachturm(stufe, volk) : gridZuGruppe(g, 0.5);
+    m = (typ === 'haupt' && !schicht && GLATT.an) ? glatteBurg(stufe) : (typ === 'wachturm' && !schicht && GLATT.an) ? glatteWachturm(stufe, volk) : (typ === 'haus' && !schicht && GLATT.an) ? glatteHaus(stufe, volk, variante) : gridZuGruppe(g, 0.5);
     modellCache.set(key, m);
   }
   return m;
@@ -578,7 +578,7 @@ export class Objekte {
     const alt = this.gebaeude.get(g.id); if (alt) this.scene.remove(alt);
     const ms = g.typ === 'mauer' ? mauerStufe(g) : 0; this.mauerStufen.set(g.id, ms);
     const schicht = this.bauSchicht(g); this.bauSchichten.set(g.id, schicht);
-    const m = gebModell(g.typ, (g.typ === 'mauer' || g.typ === 'tor') && this.spiel.erfindungen.has('stahlguss'), g.zweig, g.stufe, ms, this.spiel.volk, schicht).clone();
+    const m = gebModell(g.typ, (g.typ === 'mauer' || g.typ === 'tor') && this.spiel.erfindungen.has('stahlguss'), g.zweig, g.stufe, ms, this.spiel.volk, schicht, g.id % 3).clone();
     const [cx, cz] = gebMitte(g); m.position.set(cx, g.y, cz);
     m.userData.y = g.y; this.scene.add(m); this.gebaeude.set(g.id, m);
     if (GLATT.an && g.typ !== 'mauer' && g.typ !== 'tor' && !GEBAEUDE[g.typ].falle && !LINIE_TYPEN.has(g.typ)) this.sockel.setze({ id: g.id, x: g.x, z: g.z, w: g.w, d: g.d }); else this.sockel.entferne(g.id);

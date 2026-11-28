@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FABRIK, GLOW } from './grafik.ts';
-import { baumNetz, baumArtZuordnen } from './baeume.ts';
+import { baumNetz, baumArtZuordnen, baumZahl } from './baeume.ts';
 import { felsTex, grasTex } from './texturen.ts';
 
 /**
@@ -344,12 +344,12 @@ function halme(v: number, hoehe: number, breite: number, farben: [string, string
  * Farbe je Ecke von dunklem Fuß zur hellen Spitze. Kein Alpha-Schnitt – billiger und klarere Umrisse als Karten mit Halmtextur.
  */
 function gras(v: number): THREE.BufferGeometry {
-  const R = (i: number) => rz(i, v, 1, 88), n = 8 + (v % 3), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
+  const R = (i: number) => rz(i, v, 1, 88), n = 6 + (v % 2), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
   const [f0, f1] = GRAS_FARBEN[v % GRAS_FARBEN.length], c0 = new THREE.Color(f0), c1 = new THREE.Color(f1), c = new THREE.Color(), hoch = 0.3 + 0.12 * R(1);
   for (let b = 0; b < n; b++) {
     const a = (b + R(b + 2) * 0.8) * 6.2832 / n, ra = 0.03 + 0.13 * R(b + 9), la = a + (R(b + 11) - 0.5) * 0.9, dx = Math.cos(la), dz = Math.sin(la), sx = -dz, sz = dx;
-    const hh = hoch * (0.65 + 0.7 * R(b + 20)), lehn = (0.22 + 0.5 * R(b + 30)) * hh, w0 = 0.055 + 0.035 * R(b + 40), ox = Math.cos(a) * ra, oz = Math.sin(a) * ra, ton = 0.84 + 0.32 * R(b + 50);
-    const reihen: [number, number, number][] = [[0, 0, w0], [0.4, 0.4, w0 * 0.78], [0.75, 0.75, w0 * 0.45], [1, 1, 0]]; // Höhenanteil, Biegeanteil, halbe Breite
+    const hh = hoch * (0.65 + 0.7 * R(b + 20)), lehn = (0.22 + 0.5 * R(b + 30)) * hh, w0 = 0.075 + 0.04 * R(b + 40), ox = Math.cos(a) * ra, oz = Math.sin(a) * ra, ton = 0.84 + 0.32 * R(b + 50);
+    const reihen: [number, number, number][] = [[0, 0, w0], [0.5, 0.5, w0 * 0.7], [1, 1, 0]]; // Höhenanteil, Biegeanteil, halbe Breite (zwei Paare und Spitze: wenige Dreiecke)
     const b0 = pos.length / 3;
     for (const [t, bt, w] of reihen) {
       const hx = ox + dx * lehn * bt * bt, hz = oz + dz * lehn * bt * bt, y = hh * t - (t === 1 ? 0.05 * hh : 0);
@@ -361,8 +361,8 @@ function gras(v: number): THREE.BufferGeometry {
       const P = (q: number) => [pos[3 * q], pos[3 * q + 1], pos[3 * q + 2]], A = P(i), B = P(j), C = P(k), ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
       const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx; if (fx * dx + fy * 0.8 + fz * dz >= 0) idx.push(i, j, k); else idx.push(i, k, j);
     };
-    for (let r = 0; r < 2; r++) { const i = b0 + r * 2; tri(i, i + 1, i + 3); tri(i, i + 3, i + 2); }
-    tri(b0 + 4, b0 + 5, b0 + 6);
+    tri(b0, b0 + 1, b0 + 3); tri(b0, b0 + 3, b0 + 2);
+    tri(b0 + 2, b0 + 3, b0 + 4);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
 }
@@ -412,7 +412,8 @@ const NETZE: (Map<string, THREE.BufferGeometry> | null)[] = [null, null];
 let MAT: { fest: THREE.Material; gras: THREE.Material; halm: THREE.Material; laub: THREE.Material; nadel: THREE.Material } | null = null;
 /** Netze je Detailstufe (1 = nah, fein; 0 = mittlere Entfernung, wenige Dreiecke); einmal je Art, geteilt von allen Kacheln */
 /** Zahl der Varianten je Art (prozedural erzeugt, Instanzen wählen eine aus) */
-const NV: Record<number, number> = { [NAT.laub]: 16, [NAT.tanne]: 12, [NAT.herbst]: 16, [NAT.leucht]: 8, [NAT.busch]: 5, [NAT.tot]: 3, [NAT.fels]: 6, [NAT.gras]: 6, [NAT.blume]: 4, [NAT.farn]: 3, [NAT.bluete]: 4, [NAT.schilf]: 3, [NAT.kristall]: 6 };
+// weniger Varianten = weniger Zeichenaufrufe (jede Variante je Kachel ist ein eigener Aufruf, bei WebGPU doppelt durch den Schattendurchgang)
+const NV: Record<number, number> = { [NAT.laub]: 16, [NAT.tanne]: 12, [NAT.herbst]: 16, [NAT.leucht]: 8, [NAT.busch]: 5, [NAT.tot]: 2, [NAT.fels]: 3, [NAT.gras]: 3, [NAT.blume]: 2, [NAT.farn]: 2, [NAT.bluete]: 2, [NAT.schilf]: 2, [NAT.kristall]: 3 };
 /** Netz einer Art und Variante, erst beim ersten Bedarf gebaut (die Baumgerüste kosten etwas Rechenzeit) */
 function netzFuer(fein: boolean, key: string): THREE.BufferGeometry | undefined {
   const L = fein ? 1 : 0, cache = (NETZE[L] ??= new Map<string, THREE.BufferGeometry>()); let g = cache.get(key); if (g) return g;
@@ -448,7 +449,7 @@ function material(): { fest: THREE.Material; gras: THREE.Material; halm: THREE.M
 export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3D[] {
   const M = material(), gruppen = new Map<string, number[]>();
   for (let i = 0; i < liste.length; i += NAT_SCHRITT) {
-    const art = liste[i], v = liste[i + 6], key = `${art}/${v % (NV[art] ?? 2)}`; (gruppen.get(key) ?? gruppen.set(key, []).get(key)!).push(i);
+    const art = liste[i], v = liste[i + 6], key = `${art}/${v % (baumZahl(art) || (NV[art] ?? 2))}`; (gruppen.get(key) ?? gruppen.set(key, []).get(key)!).push(i);
   }
   const aus: THREE.Object3D[] = [], mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sk = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), farbe = new THREE.Color();
   const fuelle = (mesh: THREE.InstancedMesh, idx: number[], art: number): void => {
@@ -464,8 +465,17 @@ export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3
   };
   for (const [key, idx] of gruppen) {
     const art = +key.split('/')[0], v = +key.split('/')[1];
-    const modell = baumNetz(art, v, schatten); // fertige Baummodelle: Holz und Laub als zwei Instanzgruppen
-    if (modell) { fuelle(new THREE.InstancedMesh(modell.holz, modell.matHolz, idx.length), idx, art); fuelle(new THREE.InstancedMesh(modell.laub, modell.matLaub, idx.length), idx, art); continue; }
+    const modell = baumNetz(art, v, schatten ? true : 'weit'); // fertige Baummodelle: Holz und Laub als zwei Instanzgruppen
+    if (modell) {
+      const lod = (m: { holz: THREE.BufferGeometry; laub: THREE.BufferGeometry; matHolz: THREE.Material; matLaub: THREE.Material }, fern: boolean): void => {
+        for (const [geo, mat] of [[m.holz, m.matHolz], [m.laub, m.matLaub]] as [THREE.BufferGeometry, THREE.Material][]) {
+          const mesh = new THREE.InstancedMesh(geo, mat, idx.length); fuelle(mesh, idx, art); mesh.userData.lod = fern ? 'fern' : 'nah'; if (fern) { mesh.castShadow = false; mesh.visible = false; }
+        }
+      };
+      lod(modell, false);
+      if (schatten) { const f = baumNetz(art, v, false); if (f) lod(f, true); } // mittlere Stufe // zusätzlich die grobe Fassung für Bäume weit vom Blickpunkt (wird in weltansicht.ts umgeschaltet)
+      continue;
+    }
     const geo = netzFuer(schatten, key); if (!geo) continue; const klein = art === NAT.gras || art === NAT.blume || art === NAT.farn || art === NAT.schilf || art === NAT.kristall;
     const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : art === NAT.gras ? M.halm : klein ? M.gras : art === NAT.fels ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
     fuelle(mesh, idx, art); mesh.castShadow = schatten && !klein; if (art === NAT.gras) { mesh.userData.gras = true; mesh.frustumCulled = true; }

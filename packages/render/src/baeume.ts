@@ -57,9 +57,9 @@ export function baumArtZuordnen(art: number, name: string): void { ART_NAME[art]
 /** Anzahl Modelle einer Art (0 = keine, dann selbst gebauter Baum) */
 export function baumZahl(art: number): number { return baeumeBereit() ? MODELLE.filter((m) => m.art === ART_NAME[art]).length : 0; }
 /** Holz und Laub einer Art und Variante; fein = nahe Stufe, sonst mittlere Entfernung */
-export function baumNetz(art: number, v: number, fein: boolean): { holz: THREE.BufferGeometry; laub: THREE.BufferGeometry; matHolz: THREE.Material; matLaub: THREE.Material } | undefined {
+export function baumNetz(art: number, v: number, fein: boolean | 'weit'): { holz: THREE.BufferGeometry; laub: THREE.BufferGeometry; matHolz: THREE.Material; matLaub: THREE.Material } | undefined {
   const liste = MODELLE.filter((m) => m.art === ART_NAME[art]); if (!liste.length) return undefined;
-  const m = liste[v % liste.length], key = m.id + (fein ? '1' : '0'); let n = NETZE.get(key);
-  if (!n) { n = { holz: holzNetz(m, fein ? 0 : 1), laub: fein ? laubNetz(m, 1, 1.12) : laubNetz(m, 0.4, 1.75) }; NETZE.set(key, n); }
+  const m = liste[v % liste.length], key = m.id + (fein === 'weit' ? 'w' : fein ? '1' : '0'); let n = NETZE.get(key);
+  if (!n) { n = { holz: holzNetz(m, fein === true ? 0 : 1), laub: fein === true ? laubNetz(m, 0.55, 1.22) : fein === 'weit' ? laubNetz(m, 0.07, 3.2) : laubNetz(m, 0.16, 2.2) }; NETZE.set(key, n); }
   return { ...n, matHolz: stoff(m.rinde, false), matLaub: stoff(m.laub, true) };
 }

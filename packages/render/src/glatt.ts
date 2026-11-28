@@ -319,3 +319,40 @@ export function glatteWachturm(stufe: number, volk = ''): THREE.Group {
   if (stufe >= 3) { kristall(g, 2.1, 10.3, 2.0, 0.4, -0.6, 0.6); kristall(g, -2.1, 10.3, 2.0, 0.4, 0.6, 0.6); teil(g, new THREE.SphereGeometry(0.18, 8, 6), matGold(), 0, 15.2, 0, false); }
   return verschmelzen(g);
 }
+
+/**
+ * Wohnhaus im Stil des Konzeptbilds, 3 Ausbaustufen, je Instanz eine von drei Varianten (Dachfarbe, Dachrichtung, Tür- und Schornsteinseite, Beiwerk):
+ * I Bruchsteinfuß mit einem Fachwerkgeschoss, II zwei Fachwerkgeschosse (oben auskragend), III Steinhaus mit Fachwerkobergeschoss, Kreuzdach, Eckspitze und Laternen.
+ * Grundriss ≈ 4 × 4 Blöcke, Eingang nach +z.
+ */
+export function glatteHaus(stufe: number, volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), seed = 20 + v * 5 + n;
+  const dach = DACH_VOLK[volk] ?? (n >= 3 ? '#3a4660' : ['#8a3a2c', '#6c4a36', '#4a5a72'][v % 3]), ry = v % 2 ? Math.PI / 2 : 0, dx = (v - 1) * 0.75;
+  teil(g, quader(4.3, 0.3, 4.3), matSteinMoos(), 0, 0.15, 0);
+  const stein = n >= 3 ? 3.0 : 1.9, B = n >= 3 ? 3.8 : 3.6, face = B / 2;
+  bruchstein(g, 0, 0, B, B, 0.3, stein, seed);
+  // Eingang: Rundbogen mit Holztür, Eisenbändern, Laterne
+  teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matStein(), dx, 0.3, face - 0.15);
+  teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.0, 1.7), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matHolzD(), dx, 0.3, face - 0.05);
+  for (const yy of [0.7, 1.5]) teil(g, quader(1.0, 0.1, 0.06), matEisen(), dx, yy, face + 0.15, false);
+  const lx = dx + (v === 1 ? -1.0 : 1.0);
+  teil(g, quader(0.05, 0.55, 0.05), matEisen(), lx, 1.4, face + 0.1); teil(g, new THREE.BoxGeometry(0.2, 0.26, 0.2), matFenster(), lx, 2.0, face + 0.15, false); teil(g, quader(0.28, 0.06, 0.28), matEisen(), lx, 2.28, face + 0.15);
+  // Steinfenster im Fuß
+  fenster(g, dx + (v === 1 ? 1.2 : -1.2), 1.1, face, 0, 0.5, 0.85, v !== 0);
+  fenster(g, face, 1.15, 0.2 * (v - 1), Math.PI / 2, 0.5, 0.85, true); fenster(g, -face, 1.15, -0.2 * (v - 1), -Math.PI / 2, 0.5, 0.85, v === 2);
+  let y = 0.3 + stein, rw = B;
+  if (n === 1) { obergeschoss(g, 0, y, 0, 3.5, 3.5, 1.7, [0.9]); y += 1.7; rw = 3.5; }
+  else if (n === 2) { obergeschoss(g, 0, y, 0, 3.5, 3.5, 2.0, [1.0]); y += 2.0; obergeschoss(g, 0, y, 0, 3.9, 3.9, 1.8, [0.9]); y += 1.8; rw = 3.9; }
+  else { obergeschoss(g, 0, y, 0, 4.2, 4.2, 2.4, [1.1]); y += 2.4; rw = 4.2; fenster(g, -1.1, 2.0, face, 0, 0.5, 0.9, true); }
+  const h = n === 1 ? 1.9 : n === 2 ? 2.2 : 2.9;
+  satteldach(g, 0, y, 0, rw, rw, h, ry, dach);
+  if (n >= 3) satteldach(g, 0, y, 0, rw, rw, h, ry + Math.PI / 2, dach);
+  // Schornstein auf dem First
+  { const cx = ry === 0 ? 1.1 : 0, cz = ry === 0 ? 0 : 1.1; teil(g, quader(0.75, h + 1.3, 0.75), matStein(), cx, y - 0.2 + (h + 1.3) / 2, cz); teil(g, quader(0.95, 0.2, 0.95), matStein(), cx, y + h + 1.1, cz); teil(g, quader(0.55, 0.05, 0.55), matSchatten(), cx, y + h + 1.32, cz, false); }
+  // Beiwerk je Variante
+  if (v === 0) { teil(g, new THREE.CylinderGeometry(0.34, 0.34, 0.8, 10), matHolzD(), face * -0.6, 0.7, face + 0.55); teil(g, new THREE.CylinderGeometry(0.36, 0.36, 0.06, 10), matEisen(), face * -0.6, 0.45, face + 0.55); }
+  else if (v === 1) { teil(g, quader(0.6, 0.55, 0.6), matHolzD(), face * 0.6, 0.57, face + 0.5); teil(g, quader(0.5, 0.45, 0.5), matHolzD(), face * 0.6 + 0.1, 1.07, face + 0.45).rotation.y = 0.5; }
+  else { for (let i = 0; i < 3; i++) teil(g, new THREE.CylinderGeometry(0.15, 0.15, 1.2, 8), matHolzD(), -face * 0.55 + i * 0.3, 0.6, face + 0.4).rotation.z = Math.PI / 2; }
+  if (n >= 3) { kristall(g, face + 0.05, 2.2, 1.0, 0, -1.0, 0.6); teil(g, new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), matGold(), 0, y + h + 0.5, 0, false); teil(g, new THREE.ConeGeometry(0.16, 0.4, 6), matGold(), 0, y + h + 1.1, 0, false); }
+  return verschmelzen(g);
+}

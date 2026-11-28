@@ -84,14 +84,14 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     const ra = Math.min(1, Math.max(0, (pr + 0.3) / 0.9)) * Math.min(1, Math.max(0, (wd - 0.9 - 0.9 * fbm(wx, wz, 0.3, seed() + 97)) / 1.6));
     const fl = fbm(wx, wz, 0.075, seed() + 101) * 0.75 + fbm(wx, wz, 0.22, seed() + 102) * 0.25, tp = Math.min(1, Math.max(0, (fl - 0.42) / 0.16)), wa = fbm(wx, wz, 0.045, seed() + 20) > 0.52;
     const dorf = Math.min(1, Math.max(0, (sp.db - 9) / 28)), D = gruen < 0.08 ? 0 : Math.pow(ra, 0.6) * Math.pow(gruen, 0.7);
-    gD[k] = D; gE[k] = D * (tp * (wa ? 12 : 20) + (wa ? 4 : 7)) * (0.12 + 0.88 * dorf * dorf * (3 - 2 * dorf)); gH[k] = (0.55 + 0.45 * Math.min(1, D * 1.5)) * (wa ? 0.75 : 0.85) * (0.7 + 0.3 * dorf);
+    gD[k] = D; gE[k] = D * (tp * (wa ? 10 : 16) + (wa ? 3 : 6)) * (0.12 + 0.88 * dorf * dorf * (3 - 2 * dorf)); gH[k] = (0.55 + 0.45 * Math.min(1, D * 1.5)) * (wa ? 0.75 : 0.85) * (0.7 + 0.3 * dorf);
   };
   const mische = (g: Float32Array, px: number, pz: number): number => { const i = Math.min(CH - 1, Math.floor(px)), j = Math.min(CH - 1, Math.floor(pz)), fx = px - i, fz = pz - j; for (const [a, b] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) eckeGras(a, b); return (g[i * GN + j] * (1 - fx) + g[(i + 1) * GN + j] * fx) * (1 - fz) + (g[i * GN + j + 1] * (1 - fx) + g[(i + 1) * GN + j + 1] * fx) * fz; };
   /** Büschel eines Blocks: 36 Kandidaten an Zufallsstellen, angenommen nach gemischter Dichte; liefert die Dichte in der Blockmitte */
   const grasBlock = (x: number, z: number): number => {
-    for (let q = 0; q < 36; q++) {
+    for (let q = 0; q < 28; q++) {
       const px = x - ox + h3(x, 71 + q, z), pz = z - oz + h3(x, 75 + q, z), E = mische(gE, px, pz);
-      if (h3(x, 79 + q, z) * 36 < E) natur.push(7, px, bodenHoehe(ox + px, oz + pz), pz, h3(x, 83 + q, z) * 6.283, (0.85 + h3(x, 87 + q, z) * 0.55) * mische(gH, px, pz), Math.floor(h3(x, 90 + q, z) * 6), 0);
+      if (h3(x, 79 + q, z) * 28 < E) natur.push(7, px, bodenHoehe(ox + px, oz + pz), pz, h3(x, 83 + q, z) * 6.283, (0.85 + h3(x, 87 + q, z) * 0.55) * mische(gH, px, pz), Math.floor(h3(x, 90 + q, z) * 6), 0);
     }
     return mische(gD, x - ox + 0.5, z - oz + 0.5);
   };

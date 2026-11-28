@@ -15,7 +15,7 @@ const MODELLE = [
   { id: 'leucht0', datei: 'tree_20.glb', art: 'leucht', hoehe: 8, laubFarbe: [0.62, 0.5, 1.0] }, { id: 'leucht1', datei: 'tree_22.glb', art: 'leucht', hoehe: 7.5, laubFarbe: [0.75, 0.55, 1.0] },
   { id: 'busch0', datei: 'tree_9.glb', art: 'busch', hoehe: 2.8 }, { id: 'busch1', datei: 'tree_14.glb', art: 'busch', hoehe: 3.6 }, { id: 'busch2', datei: 'tree_10.glb', art: 'busch', hoehe: 2.6 }
 ];
-const BEHALTEN = { karten: 0.7, holzNah: 0.3, holzMittel: 0.07 }; // Anteil Laubkarten bzw. Holz-Eckpunkte je Stufe
+const BEHALTEN = { karten: 0.7, holzNah: 0.17, holzMittel: 0.05 }; // Anteil Laubkarten bzw. Holz-Eckpunkte je Stufe
 fs.mkdirSync(AUS, { recursive: true }); fs.mkdirSync(path.join(AUS, 'roh'), { recursive: true });
 const dateien = fs.readdirSync(QUELLE);
 const zufall = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
