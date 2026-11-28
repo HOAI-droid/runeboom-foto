@@ -635,7 +635,6 @@ export function glatteMauer(stahl: boolean, schaden: number, v = 0): THREE.Group
   if (stahl) { teil(g, quader(1.04, 0.14, 1.04), matEisen(), 0, 2.4, 0); teil(g, quader(1.04, 0.1, 1.04), matEisen(), 0, 0.9, 0); for (const [x, z] of [[-0.3, 0.52], [0.3, 0.52], [-0.3, -0.52], [0.3, -0.52]]) teil(g, new THREE.SphereGeometry(0.05, 6, 5), matEisen(), x, 2.4, z, false); }
   if (schaden >= 1) for (let i = 0; i < 2 + schaden * 2; i++) { const b = teil(g, quader(0.3 + (i % 3) * 0.1, 0.22, 0.26), st, -0.7 + (i % 4) * 0.45, 0.6 + (i > 3 ? 0.2 : 0), 0.62 + (i % 2) * 0.12); b.rotation.set(0.3 * i, i, 0.2 * i); }
   if (schaden >= 2) { const riss = teil(g, quader(0.5, 0.7, 0.04), matSchatten(), 0.1, 2.2, 0.51, false); riss.rotation.z = 0.5; }
-  if (schaden === 0) { const bm = teil(g, quader(0.5, 0.35, 0.05), matSteinMoos(), -0.2 + (v - 1) * 0.2, 1.0, 0.52, false); void bm; }
   return verschmelzen(g);
 }
 /**
@@ -672,5 +671,101 @@ export function glatterAussenposten(volk = '', v = 0): THREE.Group {
   for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, s = teil(g, quader(0.5, 0.14, 0.14), matHolz(), Math.cos(a) * 0.35, 0.18, 0.8 + Math.sin(a) * 0.35); s.rotation.y = -a; } teil(g, new THREE.ConeGeometry(0.28, 0.6, 8), matOfenglut(), 0, 0.5, 0.8, false);
   for (let i = 0; i < 3; i++) { const k = teil(g, quader(0.5, 0.45, 0.5), matHolzD(), -1.6 + i * 0.1, 0.4 + i * 0.4, 1.4 - i * 0.05); k.rotation.y = 0.4 * i; }
   teil(g, new THREE.CylinderGeometry(0.06, 0.06, 3.4, 6), matHolz(), 1.7, 1.7, 1.3, false); teil(g, new THREE.PlaneGeometry(1.0, 0.7), matFahne(), 2.2, 2.9, 1.3, false); kristall(g, 2.0, 0.2, 1.8, 0, -0.6, 0.45);
+  return verschmelzen(g);
+}
+
+// ---------- Türme: Schützenturm, Feuertopf-Schleuder, Fackelmast ----------
+const ZWEIG_BANNER = ['#3f5f9a', '#9c2f2f'];
+/** Banner am Turm: Farbe zeigt den gewählten Zweig (zw < 0: keiner) */
+function turmBanner(g: THREE.Group, x: number, y: number, z: number, zw: number): void {
+  if (zw < 0) return;
+  teil(g, quader(0.08, 0.08, 1.1), matEisen(), x, y + 2.2, z, false);
+  const b = teil(g, new THREE.PlaneGeometry(0.7, 2.0), matFarbe(ZWEIG_BANNER[zw] ?? '#555'), x, y + 1.2, z + 0.2, false); b.rotation.y = Math.PI / 2;
+  teil(g, new THREE.BoxGeometry(0.1, 0.18, 0.1), matGold(), x, y + 0.1, z + 0.2, false);
+}
+/**
+ * Schützenturm (Glut & Alchemie): breiter Bruchsteinturm mit steinernem Sockel, Holzgalerie mit Schießscharten und Zinnen, steiles Dach, Runenstein.
+ * Stufe 1–3: höherer Schaft, zweite Galerie, Kristalle und Gold. zw = Zweig (Banner).
+ */
+export function glatterSchuetzenturm(stufe: number, zw = -1, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), dach = DACH_VOLK[volk] ?? '#4a3a58';
+  teil(g, quader(6.4, 0.35, 6.2), matSteinMoos(), 0, 0.175, 0);
+  const H = 7.2 + n * 0.9;
+  bruchstein(g, 0, 0, 5.3, 5.3, 0.3, H, 21);
+  for (const [x, z] of [[-2.2, 0.2], [2.2, -0.2]]) strebe(g, x * 1.25, z * 0 + (x < 0 ? -2.7 : 2.7), 3.0, x < 0 ? 0 : Math.PI);
+  for (const [x, y, z, r] of [[-2.65, 3.6, 1.2, -Math.PI / 2], [2.65, 4.4, -1.0, Math.PI / 2], [1.0, 3.4, -2.65, Math.PI]] as number[][]) scharte(g, x, y, z, r);
+  teil(g, rahmen(1.1, 1.8, 0.22, 0.45), matStein(), 0, 0.3, 2.5); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.1, 1.8), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matHolzD(), 0, 0.3, 2.6);
+  for (const yy of [0.8, 1.6]) teil(g, quader(1.1, 0.1, 0.06), matEisen(), 0, yy, 2.75, false);
+  laterneStab(g, 1.3, 2.75, 1.9);
+  // Holzgalerie (auskragend) mit Scharten und Zinnen, darüber Dach
+  const y0 = 0.3 + H;
+  gesims(g, 5.3, 5.3, y0 + 0.1, 0.3, 0.3);
+  obergeschoss(g, 0, y0 + 0.25, 0, 5.9, 5.9, 2.3, [1.1]);
+  const dy = y0 + 2.55;
+  teil(g, quader(6.2, 0.2, 6.2), matHolzD(), 0, dy + 0.1, 0);
+  if (n >= 2) { obergeschoss(g, 0, dy + 0.2, 0, 4.4, 4.4, 1.9, [0.9]); teil(g, quader(4.8, 0.18, 4.8), matHolzD(), 0, dy + 2.2, 0); }
+  const top = n >= 2 ? dy + 2.3 : dy + 0.2;
+  teil(g, pyramide(n >= 2 ? 6.2 : 7.2, 5.6), matDach(dach), 0, top + 2.8, 0);
+  teil(g, new THREE.CylinderGeometry(0.07, 0.07, 3.0, 6), matGold(), 0, top + 6.9, 0, false);
+  if (n >= 3) { const k = teil(g, new THREE.OctahedronGeometry(1, 0), matKristall(), 0, top + 8.6, 0, false); k.scale.set(0.45, 1.1, 0.45); kristall(g, 2.4, y0 - 2.0, 1.5, 0.3, -0.8, 0.6); kristall(g, -2.4, top - 0.4, 2.6, 0.4, 0.7, 0.5); }
+  else teil(g, new THREE.PlaneGeometry(1.3, 0.8), matFahne(), 0.65, top + 7.6, 0, false);
+  teil(g, quader(1.4, 3.1, 0.5), matStein(), -2.3, 1.55, 3.4).rotation.y = 0.1; teil(g, quader(1.6, 0.3, 0.7), matSteinMoos(), -2.3, 0.15, 3.4);
+  for (const [x, y] of [[-0.3, 1.0], [-0.1, 1.9], [0.1, 2.4]] as number[][]) teil(g, new THREE.BoxGeometry(0.14, 0.32, 0.05), matRune(), -2.3 + x * 1.2, y + 0.3, 3.7, false);
+  turmBanner(g, 3.1, y0 + 0.4, 0, zw);
+  return verschmelzen(g);
+}
+/**
+ * Feuertopf-Schleuder (Glut & Alchemie): runder Steinturm mit Kupferbändern, oben ein Kessel mit grün glühender Brühe, Wurfarm mit Korb, Fässer und Rohre.
+ * Stufe 1–3: höherer Turm, zweiter Kessel, Kristall. zw = Zweig (Banner).
+ */
+export function glatterFeuertopf(stufe: number, zw = -1, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.3, 0.35, 6.1), matSteinMoos(), 0, 0.175, 0);
+  const H = 6.6 + n * 0.9, r = 2.3;
+  teil(g, new THREE.CylinderGeometry(r * 1.2, r * 1.28, 0.9, 24), matStein(), 0, 0.5, 0); teil(g, zyl(r, H), matStein(), 0, H / 2 + 0.2, 0);
+  for (const f of [0.28, 0.62, 0.95]) teil(g, new THREE.CylinderGeometry(r * 1.07, r * 1.07, 0.28, 24), matKupfer(), 0, H * f + 0.2, 0);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3; teil(g, quader(0.3, H * 0.8, 0.3), matKupfer(), Math.cos(a) * (r + 0.08), H * 0.45, Math.sin(a) * (r + 0.08)).rotation.y = -a; }
+  for (const [x, y, z, ry] of [[-r + 0.05, 3.2, 0.5, -Math.PI / 2], [r - 0.05, 4.2, -0.6, Math.PI / 2]] as number[][]) scharte(g, x, y, z, ry);
+  teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matStein(), 0, 0.3, r + 0.1); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.0, 1.7), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matHolzD(), 0, 0.3, r + 0.2);
+  const y0 = H + 0.4;
+  teil(g, new THREE.CylinderGeometry(r * 1.25, r * 1.25, 0.4, 24), matStein(), 0, y0, 0);
+  for (let i = 0; i < 12; i++) if (i % 3 !== 1) { const a = i / 12 * Math.PI * 2; teil(g, quader(0.4, 0.6, 0.4), matStein(), Math.cos(a) * r * 1.15, y0 + 0.5, Math.sin(a) * r * 1.15).rotation.y = -a; }
+  // Kessel mit grünem Sud
+  teil(g, new THREE.CylinderGeometry(1.5, 1.2, 1.3, 20), matKupfer(), 0, y0 + 0.85, 0); teil(g, new THREE.TorusGeometry(1.5, 0.12, 6, 20).rotateX(Math.PI / 2), matKupfer(), 0, y0 + 1.5, 0, false);
+  teil(g, new THREE.CylinderGeometry(1.35, 1.35, 0.06, 20), matFarbe('#7dff6a'), 0, y0 + 1.42, 0, false);
+  if (n >= 2) teil(g, new THREE.SphereGeometry(0.75, 12, 8), matKupfer(), 1.6, y0 + 0.9, -1.0);
+  // Wurfarm mit Korb auf Pfosten
+  teil(g, quader(0.3, 2.4, 0.3), matHolzD(), -1.8, y0 + 1.4, 0.4); teil(g, quader(0.3, 2.4, 0.3), matHolzD(), -1.8, y0 + 1.4, -0.4);
+  const arm = teil(g, quader(0.22, 0.22, 4.6), matHolz(), -1.8, y0 + 2.5, 0.8); arm.rotation.x = 0.35;
+  teil(g, new THREE.CylinderGeometry(0.55, 0.38, 0.5, 10), matEisen(), -1.8, y0 + 3.1, 2.8); teil(g, new THREE.SphereGeometry(0.3, 8, 6), matOfenglut(), -1.8, y0 + 3.45, 2.8, false);
+  teil(g, quader(0.2, 0.2, 1.4), matHolz(), -1.8, y0 + 2.2, -1.6).rotation.x = 0.35; teil(g, new THREE.SphereGeometry(0.5, 8, 6), matStein(), -1.8, y0 + 1.7, -2.0);
+  // Fässer und Rohre am Fuß
+  for (const [x, z, s] of [[-2.7, 2.7, 1], [-3.3, 1.9, 0.9], [2.9, 2.6, 1.1]] as number[][]) { teil(g, new THREE.CylinderGeometry(0.42 * s, 0.42 * s, 0.9 * s, 10), matHolzD(), x, 0.45 * s + 0.3, z); teil(g, new THREE.TorusGeometry(0.42 * s, 0.04, 4, 10).rotateX(Math.PI / 2), matEisen(), x, 0.45 * s + 0.3, z, false); }
+  teil(g, quader(0.2, 4.2, 0.2), matKupfer(), r + 0.5, 2.1, -0.2); teil(g, quader(0.2, 0.2, 0.9), matKupfer(), r + 0.1, 4.2, -0.2);
+  teil(g, new THREE.SphereGeometry(0.12, 8, 6), matFarbe('#7dff6a'), r + 0.5, 4.4, -0.2, false);
+  if (n >= 3) { const k = teil(g, new THREE.OctahedronGeometry(1, 0), matKristall(), 1.0, y0 + 2.3, 1.0, false); k.scale.set(0.45, 1.0, 0.45); kristall(g, 2.1, 1.4, -1.4, 0.3, -0.7, 0.6); }
+  turmBanner(g, 3.0, 1.2, 0.2, zw);
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Fackelmast (2 × 2): Steinfuß, schiefer Holzmast mit Querbalken, Feuerschale, flackernde Flamme (leuchtend), Eisenbänder.
+ * Stufe 1–3: höher, zweite Schale und Banner, Kristalllaterne.
+ */
+export function glatterFackelmast(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(2.4, 0.3, 2.4), matSteinMoos(), 0, 0.15, 0);
+  for (let i = 0; i < 5; i++) { const a = i * 1.26 + 0.3, r = 0.8 + (i % 2) * 0.15; teil(g, quader(0.55 + (i % 3) * 0.1, 0.35 + (i % 2) * 0.15, 0.5), matSteinMoos(), Math.cos(a) * r, 0.4, Math.sin(a) * r).rotation.y = a; }
+  const H = 4.6 + n * 0.9;
+  const mast = teil(g, new THREE.CylinderGeometry(0.16, 0.24, H, 8), matHolzD(), 0, H / 2 + 0.3, 0); mast.rotation.z = 0.03;
+  for (const yy of [1.2, 2.4]) teil(g, new THREE.CylinderGeometry(0.27, 0.27, 0.12, 8), matEisen(), 0, yy, 0, false);
+  const y = H + 0.3;
+  teil(g, quader(1.8, 0.14, 0.14), matHolz(), 0, y - 0.9, 0);
+  teil(g, new THREE.CylinderGeometry(0.62, 0.3, 0.5, 10), matEisen(), 0, y, 0); teil(g, new THREE.TorusGeometry(0.62, 0.05, 4, 10).rotateX(Math.PI / 2), matEisen(), 0, y + 0.25, 0, false);
+  const f = teil(g, new THREE.ConeGeometry(0.42, 1.1, 8), matOfenglut(), 0, y + 0.75, 0, false); f.scale.set(1, 1, 0.9);
+  teil(g, new THREE.ConeGeometry(0.2, 0.7, 6), matFarbe('#ffe9a8'), 0.05, y + 0.65, 0, false);
+  if (n >= 2) { for (const s of [-1, 1]) { teil(g, quader(0.05, 0.6, 0.05), matEisen(), s * 0.85, y - 0.55, 0, false); teil(g, new THREE.BoxGeometry(0.22, 0.3, 0.22), matFenster(), s * 0.85, y - 0.1, 0, false); } }
+  if (n >= 3) { teil(g, new THREE.PlaneGeometry(0.7, 1.4), matFahne(), 0.45, y - 1.8, 0.2, false); kristall(g, 1.0, 0.3, 0.8, 0.3, -0.5, 0.45); }
+  void volk;
   return verschmelzen(g);
 }
