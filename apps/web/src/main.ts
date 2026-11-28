@@ -699,8 +699,11 @@ function baumZeichnen(neu = false): void {
   const e = ERFINDUNGEN[baumWahl], st = erfStatus(baumWahl);
   const grund = st === 'fertig' ? '' : st === 'geheim' ? t('Ein geheimes Rezept. Es zeigt sich, sobald die richtigen Bausteine beisammen sind.') : s.vorwissenFehlt(baumWahl) || (st === 'fehlt' ? t('Es fehlen noch Bausteine oder Kristall.') : '');
   const dhtml = `${st === 'geheim' ? '' : `<div class="detail-skizze sk-papier">${skizze(erfGebaeude(baumWahl), 300, 150, 2, s.volk)}</div>`}<h3>${st === 'geheim' ? '???' : t(e.name)}</h3><div class="baum-za">${t(WISSEN_NAME[e.wissen])} · ${t(ZA_NAMEN[e.ab])}${e.zeitalter ? ` · ${t('Schlüssel zu {a}', { a: t(ZA_NAMEN[e.zeitalter]) })}` : ''}</div>${st === 'geheim' ? '' : `<p>${t(e.wirkung)}</p>`}${grund ? `<p class="grund">${grund}</p>` : ''}${st === 'fertig' ? '<p>Erfunden.</p>' : st === 'geheim' ? '' : `<button type="button" class="aktion" id="erfinden" ${st === 'kann' ? '' : 'disabled'}>${t('Erfinden')}</button>`}`;
+  // Karte auf die Seite gegenüber der gewählten Erfindung legen, damit sie den Baum an dieser Stelle nicht verdeckt
+  { const knopf = $('baum-inhalt').querySelector<HTMLElement>(`[data-erf="${baumWahl}"]`), r = knopf?.getBoundingClientRect(); d.classList.toggle('links', !!r && r.left + r.width / 2 > window.innerWidth / 2); }
   if (d.dataset.html !== dhtml || d.hidden) {
-    d.dataset.html = dhtml; d.innerHTML = dhtml; d.hidden = false;
+    d.dataset.html = dhtml; d.innerHTML = `<button class="baum-detail-zu" id="baum-detail-zu" title="${t('Schließen')}">×</button>` + dhtml; d.hidden = false;
+    $('baum-detail-zu').onclick = () => { baumWahl = null; d.hidden = true; baumZeichnen(true); };
     const k = document.getElementById('erfinden'); if (k) k.onclick = () => { const id = baumWahl!; if (befehl({ art: 'erfinden', erf: id })) { klang.spiele('glocke', 0.8); baumZeichnen(true); leisteAktualisieren(); if (ERFINDUNGEN[id].zeitalter || ERFINDUNGEN[id].geheim) zeigeSkizze(id); } };
   }
 }

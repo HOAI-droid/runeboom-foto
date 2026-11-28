@@ -206,24 +206,29 @@ export class WeltAnsicht {
   planen(ziel0: THREE.Vector3, dist: number, kamera?: THREE.Camera): void {
     const ziel = this.vorausschau(ziel0);
     if (kamera) { this.pm.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm); }
-    // Grasdichte: voll nah am Blickpunkt, weicher Abfall bis r1 (Shader, grafik.ts); ganze Kacheln jenseits r1 gar nicht erst zeichnen
-    { const nahR = this.nahRadius(dist), r0 = 12 + 0.1 * dist, r1 = Math.min(nahR * 0.7, 30 + 0.4 * dist); GRAS_FOKUS.value.set(ziel.x, ziel.z, r0, Math.max(r0 + 20, r1));
-      const rb = Math.min(80, 34 + 0.3 * dist) * Math.min(1, this.detail); // Bäume: nah feine Fassung, weiter weg die grobe (spart viele Dreiecke)
-      for (const g of this.geladen.values()) if (g.lodNah.length) { const nah = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < rb + CH * 0.5; for (const o of g.lodNah) o.visible = nah; for (const o of g.lodFern) o.visible = !nah; }
-      for (const g of this.geladen.values()) if (g.gras.length) { const sichtbar = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < GRAS_FOKUS.value.w + CH * 0.75; const dF = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < 22 + 0.08 * dist; for (const o of g.gras) o.visible = sichtbar && (o.userData.grasFein ? dF : !dF); } }
+    // Feste Zoomstufen mit Puffer: nah Gras + feine Bäume, weiter weg kein Gras, dafür Bäume (Fernbilder) in größerem Umkreis.
+    // Die Radien hängen nur an der Stufe, nicht am stufenlosen Zoom – so wird beim Zoomen nichts ständig neu gebaut oder umgeschaltet.
+    const s = this.zoomStufe(dist), Z = WeltAnsicht.ZR, det = Math.min(1, this.detail);
+    { const grasAn = s === 0, nahR = Z.nah[0] * det, r0 = 12 + 0.1 * dist, r1 = Math.min(nahR * 0.7, 30 + 0.4 * dist); GRAS_FOKUS.value.set(ziel.x, ziel.z, r0, Math.max(r0 + 20, r1));
+      const rb = Z.baum[s] * det; // feine Baumfassung nur nah am Blickpunkt, mit Puffer je Kachel
+      for (const g of this.geladen.values()) if (g.lodNah.length) {
+        const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), e = g as typeof g & { nah?: boolean };
+        const nah = e.nah ? d < rb + CH * 0.5 + 10 : d < rb + CH * 0.5; if (nah !== e.nah) { e.nah = nah; for (const o of g.lodNah) o.visible = nah; for (const o of g.lodFern) o.visible = !nah; }
+      }
+      for (const g of this.geladen.values()) if (g.gras.length) { const dd = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), sichtbar = grasAn && dd < GRAS_FOKUS.value.w + CH * 0.75, dF = dd < 22 + 0.08 * dist; for (const o of g.gras) o.visible = sichtbar && (o.userData.grasFein ? dF : !dF); } }
     const kugel = new THREE.Sphere(new THREE.Vector3(), CH * 0.75);
-    const R = dist > 480 ? 0 : THREE.MathUtils.clamp(dist * 1.4, 120, 250), NCH = this.NCH;
+    const R = Z.laden[s] * Math.max(0.8, det), NCH = this.NCH;
     const wunsch: { cx: number; cz: number; d: number; k: number; stufe: number }[] = [];
-    // nah alles, weiter weg nur Boden (mit etwas Spielraum, damit Kacheln am Rand nicht hin- und herwechseln)
-    const NAH = this.nahRadius(dist);
+    const NAH = Z.nah[s] * det, MITTEL = Z.mittel[s] * Math.max(0.8, det);
+    // Herabstufen nur weit draußen (feste Grenzen, unabhängig vom Zoom): einmal fein gebaute Kacheln bleiben, bis man wegfährt
+    const BLEIB3 = Z.nah[0] * det + 45, BLEIB2 = Z.mittel[2] + 30;
     const c0x = Math.floor(ziel.x / CH), c0z = Math.floor(ziel.z / CH), n = Math.ceil(R / CH) + 1;
     for (let cx = c0x - n; cx <= c0x + n; cx++) for (let cz = c0z - n; cz <= c0z + n; cz++) {
       if (cx < -NCH / 2 || cz < -NCH / 2 || cx >= NCH / 2 || cz >= NCH / 2) continue;
       const d = Math.hypot((cx + 0.5) * CH - ziel.x, (cz + 0.5) * CH - ziel.z); if (d > R) continue;
       const k = cx * 1000 + cz; if (this.inArbeit.has(k)) continue;
-      const MITTEL = this.mittelRadius(dist), soll = d <= NAH ? 3 : d <= MITTEL ? 2 : 1, da = this.geladen.get(k);
-      // mit Spielraum, damit Kacheln am Rand nicht hin- und herwechseln
-      if (da && (da.stufe === soll || (da.stufe > soll && d <= (da.stufe === 3 ? NAH : MITTEL) + 24))) continue;
+      const soll = d <= NAH ? 3 : d <= MITTEL ? 2 : 1, da = this.geladen.get(k);
+      if (da && (da.stufe === soll || (da.stufe > soll && d <= (da.stufe === 3 ? BLEIB3 : BLEIB2)))) continue;
       kugel.center.set((cx + 0.5) * CH, 8, (cz + 0.5) * CH);
       // fehlende Kacheln zuerst, Detailwechsel danach
       wunsch.push({ cx, cz, d: (kamera && !this.frustum.intersectsSphere(kugel) ? d * 2.5 + 60 : d) + (da ? 400 : 0), k, stufe: soll });
@@ -247,9 +252,14 @@ export class WeltAnsicht {
     for (const g of this.geladen.values()) { g.grp.visible = kacheln; for (const e of g.extra) e.visible = kacheln; }
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
-  nahRadius(dist: number): number { return THREE.MathUtils.clamp(dist * 0.9, 70, 130) * this.detail; }
+  /** Radien je Zoomstufe (nah, mittel, weit, sehr weit): feine Kacheln, Kacheln mit Fernbild-Bäumen, Ladegrenze, feine Baumfassung */
+  private static ZR = { nah: [70, 54, 0, 0], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [52, 36, 0, 0] };
+  private zoom = 0;
+  /** Zoomstufe mit 10 % Puffer an jeder Grenze, damit nichts beim leichten Zoomen hin- und herspringt */
+  private zoomStufe(dist: number): number { const G = [85, 180, 420]; let s = this.zoom; while (s < 3 && dist > G[s] * 1.1) s++; while (s > 0 && dist < G[s - 1] * 0.9) s--; this.zoom = s; return s; }
+  nahRadius(dist: number): number { return WeltAnsicht.ZR.nah[this.zoomStufe(dist)] * this.detail; }
   /** bis hierhin Bäume in ganzen Voxeln, danach der grobe Wald */
-  mittelRadius(dist: number): number { return this.nahRadius(dist) + 90 * this.detail; }
+  mittelRadius(dist: number): number { return WeltAnsicht.ZR.mittel[this.zoomStufe(dist)] * Math.max(0.8, this.detail); }
   /** Detailfaktor (hoch 1, mittel 0,8, niedrig 0,6) */
   detail = 1;
   /** Ist alles Sichtbare fertig gebaut? (Übersicht da, keine fehlende Kachel im Blickfeld) */
@@ -257,7 +267,7 @@ export class WeltAnsicht {
     if (!this.uebersicht) return false;
     this.pm.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm);
     const kugel = new THREE.Sphere(new THREE.Vector3(), CH * 0.75), NCH = this.NCH;
-    const R = dist > 480 ? 0 : THREE.MathUtils.clamp(dist * 1.4, 120, 250);
+    const R = WeltAnsicht.ZR.laden[this.zoomStufe(dist)] * Math.max(0.8, Math.min(1, this.detail));
     const c0x = Math.floor(ziel.x / CH), c0z = Math.floor(ziel.z / CH), n = Math.ceil(R / CH) + 1;
     for (let cx = c0x - n; cx <= c0x + n; cx++) for (let cz = c0z - n; cz <= c0z + n; cz++) {
       if (cx < -NCH / 2 || cz < -NCH / 2 || cx >= NCH / 2 || cz >= NCH / 2) continue;

@@ -235,6 +235,10 @@
   .ekarte[aria-pressed="true"] { outline: 2px solid var(--frost); }
   .baum-detail { position: fixed; right: 18px; bottom: 18px; width: min(380px, calc(100% - 36px)); padding: 14px 16px; display: grid; gap: 8px; z-index: 6; }
   .baum-detail h3 { margin: 0; font-family: var(--display); color: var(--ember); }
+  .baum-detail.links { right: auto; left: 18px; }
+  .baum-detail-zu { position: absolute; top: 6px; right: 8px; background: none; border: 0; color: #d9d1c0; font-size: 22px; line-height: 1; cursor: pointer; padding: 2px 6px; z-index: 1; }
+  .baum-detail-zu:hover { color: var(--ember); }
+  .baum-detail { position: fixed; }
   .baum-detail p { margin: 0; color: #d9d1c0; font-size: 14px; line-height: 1.45; }
   .baum-detail .grund { color: var(--rot); font-size: 13px; }
   .baum-detail button.aktion { background: var(--ember); color: #1a1208; border: 0; border-radius: 4px; padding: 8px 12px; font-weight: 700; }
