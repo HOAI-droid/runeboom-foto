@@ -1141,3 +1141,68 @@ export function glatterSturmturm(stufe: number, volk = ''): THREE.Group {
   void volk;
   return verschmelzen(g);
 }
+
+// ---------- Großbauten der Glutborn: Lavaschleuder, Schlackengrund, Feuerschlund ----------
+const matBasalt = () => stoff('basalt', () => FABRIK.licht({ map: steinTex(), color: '#6a625c', roughness: 0.9, metalness: 0 }, 1.2));
+/**
+ * Lavaschleuder: Basaltsockel mit Kupferbändern, darauf ein Trebuchet aus dunklem Holz und Eisen – Wurfarm mit glühendem Lavakorb, Gegengewicht aus Basaltblöcken, Zugseile und Glutbehälter.
+ * Stufe 1–3: längerer Arm, zweiter Gegengewichtskasten, Kristall.
+ */
+export function glatteLavaschleuder(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.6, 0.35, 6.4), matSteinMoos(), 0, 0.175, 0);
+  teil(g, quader(5.6, 1.2, 4.2), matBasalt(), 0, 0.95, 0); teil(g, quader(5.8, 0.18, 4.4), matKupfer(), 0, 1.66, 0);
+  for (const sx of [-1, 1]) { const b = teil(g, quader(0.4, 6.0, 0.4), matHolzD(), sx * 1.9, 4.5, 0); b.rotation.z = -sx * 0.22; const b2 = teil(g, quader(0.4, 6.0, 0.4), matHolzD(), sx * 1.9, 4.5, 0); b2.rotation.x = 0; }
+  teil(g, quader(4.4, 0.3, 0.3), matEisen(), 0, 7.2, 0); for (const sx of [-1, 1]) teil(g, quader(0.3, 0.3, 4.2), matHolzD(), sx * 1.6, 1.9, 0);
+  const L = 7.0 + n * 0.8, arm = new THREE.Group(); arm.position.set(0, 7.2, 0); arm.rotation.x = -0.55; g.add(arm);
+  teil(arm, quader(0.34, 0.34, L), matHolz(), 0, 0, L * 0.3 - 1.0);
+  teil(arm, new THREE.CylinderGeometry(0.7, 0.45, 0.8, 10), matEisen(), 0, 0.3, L * 0.8 - 1.0); teil(arm, new THREE.SphereGeometry(0.5, 10, 8), matOfenglut(), 0, 0.85, L * 0.8 - 1.0, false);
+  teil(arm, quader(1.8, 1.6, 1.4), matBasalt(), 0, -1.2, -L * 0.2 - 0.6); teil(arm, quader(1.9, 0.2, 1.5), matEisen(), 0, -0.4, -L * 0.2 - 0.6);
+  if (n >= 2) teil(arm, quader(1.6, 1.2, 1.2), matBasalt(), 0, -2.6, -L * 0.2 - 0.6);
+  for (let i = 0; i < 3; i++) teil(g, new THREE.CylinderGeometry(0.36, 0.36, 0.7, 8), matKupfer(), -2.2 + i * 0.5, 2.2, 1.6 + (i % 2) * 0.2);
+  for (const [x, z] of [[2.3, 1.7], [2.3, -1.7]]) { teil(g, new THREE.CylinderGeometry(0.5, 0.45, 0.8, 10), matEisen(), x, 2.1, z); teil(g, new THREE.CylinderGeometry(0.42, 0.42, 0.05, 10), matOfenglut(), x, 2.52, z, false); }
+  teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matBasalt(), 0, 0.3, 2.15); teil(g, quader(0.9, 1.5, 0.1), matEisen(), 0, 1.0, 2.3);
+  if (n >= 3) { kristall(g, -2.4, 1.8, 1.6, 0.3, 0.8, 0.6); kristall(g, 2.6, 1.8, -1.2, 0.2, -0.8, 0.55); }
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Schlackengrund: kreisrunder Basaltring um einen großen Kupferkessel mit glühender Schlacke, glühende Rinnen im Boden, Schornsteine, Kupferrohre zum Kessel.
+ * Stufe 1–3: größerer Kessel, mehr Schornsteine, Zahnräder.
+ */
+export function glatterSchlackengrund(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.6, 0.3, 6.4), matSteinMoos(), 0, 0.15, 0);
+  teil(g, new THREE.CylinderGeometry(2.9, 3.0, 0.5, 20), matBasalt(), 0, 0.5, 0); teil(g, new THREE.CylinderGeometry(2.5, 2.5, 0.06, 20), matOfenglut(), 0, 0.78, 0, false);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; teil(g, quader(0.9, 0.18, 0.14), matOfenglut(), Math.cos(a) * 2.0, 0.84, Math.sin(a) * 2.0, false).rotation.y = -a; }
+  const R = 1.4 + n * 0.15;
+  teil(g, new THREE.CylinderGeometry(R * 0.7, R, 1.8, 18), matKupfer(), 0, 1.8, 0); teil(g, new THREE.TorusGeometry(R * 0.7, 0.13, 6, 20).rotateX(Math.PI / 2), matKupfer(), 0, 2.72, 0, false);
+  teil(g, new THREE.CylinderGeometry(R * 0.62, R * 0.62, 0.05, 18), matOfenglut(), 0, 2.62, 0, false);
+  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.4; teil(g, quader(0.2, 1.2, 0.2), matEisen(), Math.cos(a) * (R + 0.2), 1.2, Math.sin(a) * (R + 0.2)); }
+  for (let i = 0; i < 2 + n; i++) { const a = i / (2 + n) * Math.PI * 2 + 0.9, h = 4.2 + (i % 2) * 1.2; teil(g, new THREE.CylinderGeometry(0.4, 0.55, h, 8), matBasalt(), Math.cos(a) * 2.7, h / 2, Math.sin(a) * 2.7); teil(g, new THREE.CylinderGeometry(0.5, 0.4, 0.3, 8), matEisen(), Math.cos(a) * 2.7, h, Math.sin(a) * 2.7); teil(g, new THREE.CylinderGeometry(0.28, 0.28, 0.06, 8), matOfenglut(), Math.cos(a) * 2.7, h + 0.16, Math.sin(a) * 2.7, false); teil(g, new THREE.CylinderGeometry(0.1, 0.1, 2.0, 6), matKupfer(), Math.cos(a) * 1.9, 2.2, Math.sin(a) * 1.9).rotation.z = 0.7; }
+  if (n >= 2) zahnrad(g, 0, 1.6, 3.0, 0.9, matKupfer());
+  teil(g, rahmen(1.0, 1.4, 0.2, 0.4), matBasalt(), -1.6, 0.3, 2.9); teil(g, quader(0.9, 1.2, 0.1), matEisen(), -1.6, 0.9, 3.0);
+  if (n >= 3) kristall(g, 2.6, 0.8, 2.4, 0.2, -0.6, 0.55);
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Feuerschlund: hoher, schlanker Basaltschlot (Vulkankegel), oben offene, glühende Mündung mit Kupferkrone, Glutadern am Hang, Flammen aus dampf.ts.
+ * Stufe 1–3: höher, breitere Mündung, Kristalle am Rand.
+ */
+export function glatterFeuerschlund(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.6, 0.3, 6.4), matSteinMoos(), 0, 0.15, 0);
+  const H = 8.0 + n * 1.0;
+  teil(g, new THREE.CylinderGeometry(1.6 + n * 0.2, 3.0, H, 12, 3), matBasalt(), 0, H / 2 + 0.3, 0);
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + 0.2, f = 0.25 + (i % 3) * 0.22; teil(g, new THREE.BoxGeometry(0.12, H * 0.38, 0.06), matOfenglut(), Math.cos(a) * (3.0 - 1.4 * f) * 0.96, H * f + 0.5, Math.sin(a) * (3.0 - 1.4 * f) * 0.96, false).rotation.set(0, -a, 0.2); }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, b = teil(g, new THREE.DodecahedronGeometry(0.7 + (i % 2) * 0.3, 0), matBasalt(), Math.cos(a) * 3.1, 0.7, Math.sin(a) * 3.1); b.rotation.set(i, i * 2, 0); }
+  const y = H + 0.3, rm = 1.6 + n * 0.2;
+  teil(g, new THREE.TorusGeometry(rm, 0.4, 8, 18).rotateX(Math.PI / 2), matKupfer(), 0, y, 0);
+  teil(g, new THREE.CylinderGeometry(rm - 0.1, rm - 0.1, 0.06, 18), matOfenglut(), 0, y - 0.05, 0, false);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, k = teil(g, new THREE.ConeGeometry(0.22, 1.2, 5), matKupfer(), Math.cos(a) * (rm + 0.15), y + 0.6, Math.sin(a) * (rm + 0.15)); k.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25); }
+  teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matBasalt(), 0, 0.3, 2.8); teil(g, quader(0.9, 1.5, 0.1), matEisen(), 0, 1.0, 2.95);
+  if (n >= 3) { kristall(g, 2.0, y - 0.2, 1.4, 0.3, -0.8, 0.55); kristall(g, -2.0, y - 0.2, -1.2, 0.2, 0.8, 0.5); }
+  void volk;
+  return verschmelzen(g);
+}
