@@ -13,7 +13,7 @@ import {
 } from './modelle.ts';
 import { RISSE } from '@runeboom/core';
 import { rng, type Ruine } from '@runeboom/core';
-import { glatteBurg, glatteWachturm, glatteHaus, glatterHof, glatteFischerhuette, glatterHolzfaeller, glatterSteinbruch, glatteKristallmine, glatteErzmine, glatteSaegewerk, glatteWerkstatt, glatteSchmelze, glatteSchleiferei, glatteMauer, glatterTor, glatterAussenposten, glatterSchuetzenturm, glatterFeuertopf, glatterFackelmast, glatterRepetierer, glatterKanone, glatteLeuchtfeuer, glatterLaser, glatteBlitzspule, glatterScheinwerfer, glatteKristallfeuer, glatterBrandturm, glatterLeuchtpfeil, glatterDoppelturm, glatterGlutmoerser, glatterAetherbogen, glatteSternkanone, glatteLichtsaeule, glatterSonnenstrahl, glatterPlasmawerfer, glatterSturmturm, glatteLavaschleuder, glatterSchlackengrund, glatterFeuerschlund, GLATT } from './glatt.ts';
+import { glatteBurg, glatteWachturm, glatteHaus, glatterHof, glatteFischerhuette, glatterHolzfaeller, glatterSteinbruch, glatteKristallmine, glatteErzmine, glatteSaegewerk, glatteWerkstatt, glatteSchmelze, glatteSchleiferei, glatteMauer, glatterTor, glatterAussenposten, glatterSchuetzenturm, glatterFeuertopf, glatterFackelmast, glatterRepetierer, glatterKanone, glatteLeuchtfeuer, glatterLaser, glatteBlitzspule, glatterScheinwerfer, glatteKristallfeuer, glatterBrandturm, glatterLeuchtpfeil, glatterDoppelturm, glatterGlutmoerser, glatterAetherbogen, glatteSternkanone, glatteLichtsaeule, glatterSonnenstrahl, glatterPlasmawerfer, glatterSturmturm, glatteLavaschleuder, glatterSchlackengrund, glatterFeuerschlund, glatteSamenschleuder, glatterWurzelkreis, glatteSonnenbluete, glatteBoeenkanone, glatteSturmauge, glatteDonnerglocke, WUNDER_BAU, glatteDornen, glatterOelgraben, glatteSprengfalle, glatterSiegelstein, glatteRuine, baustelle, GLATT } from './glatt.ts';
 import { Sockelrand } from './sockel.ts';
 import { Dampf, type Quelle } from './dampf.ts';
 import { GlattSchar, glatteWesen, glatterMensch, type WesenArt, type MenschOpt } from './wesen.ts';
@@ -73,21 +73,80 @@ export function gebGrid(typ: GebTyp, stahl = false, zweigId?: string, stufe = 1,
     Grid.tausch = null;
   return g;
 }
-const GLATT_VAR = new Set<string>(['haus', 'hof', 'fischer', 'holz', 'stein', 'kristall', 'erzmine', 'saegewerk', 'werkstatt', 'schmelze', 'schleiferei', 'mauer', 'tor', 'aussenposten']);
+const GLATT_VAR = new Set<string>(['haus', 'hof', 'fischer', 'holz', 'stein', 'kristall', 'erzmine', 'saegewerk', 'werkstatt', 'schmelze', 'schleiferei', 'mauer', 'tor', 'aussenposten', 'dornenfeld']);
+/** Foto-Look-Modell eines Gebäudes (null: noch Voxel) */
+function glattModell(typ: GebTyp, stahl: boolean, zw: number, stufe: number, schaden: number, volk: string, variante: number): THREE.Group | null {
+  if (!GLATT.an) return null;
+  if (typ === 'haupt') return glatteBurg(stufe);
+  if (typ === 'wachturm') return glatteWachturm(stufe, volk);
+  if (typ === 'haus') return glatteHaus(stufe, volk, variante);
+  if (typ === 'hof') return glatterHof(stufe, volk, variante);
+  if (typ === 'fischer') return glatteFischerhuette(stufe, volk, variante);
+  if (typ === 'holz') return glatterHolzfaeller(stufe, volk, variante);
+  if (typ === 'stein') return glatterSteinbruch(stufe, volk, variante);
+  if (typ === 'kristall') return glatteKristallmine(stufe, volk, variante);
+  if (typ === 'erzmine') return glatteErzmine(stufe, volk, variante);
+  if (typ === 'saegewerk') return glatteSaegewerk(stufe, volk, variante);
+  if (typ === 'werkstatt') return glatteWerkstatt(volk, variante);
+  if (typ === 'schmelze') return glatteSchmelze(stufe, volk, variante);
+  if (typ === 'schleiferei') return glatteSchleiferei(stufe, volk, variante);
+  if (typ === 'mauer') return glatteMauer(stahl, schaden, variante);
+  if (typ === 'tor') return glatterTor(stahl, variante);
+  if (typ === 'aussenposten') return glatterAussenposten(volk, variante);
+  if (typ === 'schuetzenturm') return glatterSchuetzenturm(stufe, zw, volk);
+  if (typ === 'feuertopf') return glatterFeuertopf(stufe, zw, volk);
+  if (typ === 'fackel') return glatterFackelmast(stufe, volk);
+  if (typ === 'repetierer') return glatterRepetierer(stufe, zw, volk);
+  if (typ === 'kanone') return glatterKanone(stufe, zw, volk);
+  if (typ === 'leuchtfeuer') return glatteLeuchtfeuer(stufe, volk);
+  if (typ === 'laser') return glatterLaser(stufe, zw, volk);
+  if (typ === 'blitzspule') return glatteBlitzspule(stufe, zw, volk);
+  if (typ === 'scheinwerfer') return glatterScheinwerfer(stufe, volk);
+  if (typ === 'kristallfeuer') return glatteKristallfeuer(stufe, volk);
+  if (typ === 'brandturm') return glatterBrandturm(stufe, volk);
+  if (typ === 'leuchtpfeil') return glatterLeuchtpfeil(stufe, volk);
+  if (typ === 'doppelturm') return glatterDoppelturm(stufe, volk);
+  if (typ === 'glutmoerser') return glatterGlutmoerser(stufe, volk);
+  if (typ === 'aetherbogen') return glatterAetherbogen(stufe, volk);
+  if (typ === 'sternkanone') return glatteSternkanone(stufe, volk);
+  if (typ === 'lichtsaeule') return glatteLichtsaeule(stufe, volk);
+  if (typ === 'sonnenstrahl') return glatterSonnenstrahl(stufe, volk);
+  if (typ === 'plasmawerfer') return glatterPlasmawerfer(stufe, volk);
+  if (typ === 'sturmturm') return glatterSturmturm(stufe, volk);
+  if (typ === 'lavaschleuder') return glatteLavaschleuder(stufe, volk);
+  if (typ === 'schlackengrund') return glatterSchlackengrund(stufe, volk);
+  if (typ === 'feuerschlund') return glatterFeuerschlund(stufe, volk);
+  if (typ === 'dornenfeld') return glatteDornen(variante);
+  if (typ === 'oelgraben') return glatterOelgraben();
+  if (typ === 'sprengfalle') return glatteSprengfalle();
+  if (typ === 'siegel') return glatterSiegelstein(true);
+  if (typ === 'samenschleuder') return glatteSamenschleuder(stufe, volk);
+  if (typ === 'wurzelkreis') return glatterWurzelkreis(stufe, volk);
+  if (typ === 'sonnenbluete') return glatteSonnenbluete(stufe, volk);
+  if (typ === 'boeenkanone') return glatteBoeenkanone(stufe, volk);
+  if (typ === 'sturmauge') return glatteSturmauge(stufe, volk);
+  if (typ === 'donnerglocke') return glatteDonnerglocke(stufe, volk);
+  if (WUNDER_BAU[typ]) return WUNDER_BAU[typ]();
+  return null;
+}
 function gebModell(typ: GebTyp, stahl: boolean, zweigId?: string, stufe = 1, schaden = 0, volk = '', schicht = 0, variante = 0): THREE.Group {
   const zw = GEBAEUDE[typ].zweige?.findIndex((z) => z.id === zweigId) ?? -1;
   const key = typ + (stahl ? '+' : '') + zw + '/' + stufe + '/' + schaden + '/' + volk + (schicht ? '/bau' + schicht : '') + (typ === 'haus' || GLATT_VAR.has(typ) ? '/v' + variante : '');
   let m = modellCache.get(key);
   if (!m) {
-    const g = gebGrid(typ, stahl, zweigId, stufe, schaden, volk), def = GEBAEUDE[typ];
-    if (schicht) { // im Bau: oberhalb der Schicht nichts, ringsum ein Gerüst
-      let hoch = 0; for (const v of g.m.values()) hoch = Math.max(hoch, v.y);
-      const grenze = Math.ceil(((hoch + 1) * schicht) / 6) - 1;
-      for (const [k, v] of g.m) if (v.y > grenze) g.m.delete(k);
-      const gr = new Grid(); geruest(gr, def.w, def.d);
-      for (const [k, v] of gr.m) if (!g.m.has(k) && v.y <= grenze + 3) g.m.set(k, v);
+    const def = GEBAEUDE[typ], gl = glattModell(typ, stahl, zw, stufe, schaden, volk, variante);
+    if (gl) m = schicht ? baustelle(gl, def.w, def.d, schicht) : gl;
+    else {
+      const g = gebGrid(typ, stahl, zweigId, stufe, schaden, volk);
+      if (schicht) { // im Bau: oberhalb der Schicht nichts, ringsum ein Gerüst
+        let hoch = 0; for (const v of g.m.values()) hoch = Math.max(hoch, v.y);
+        const grenze = Math.ceil(((hoch + 1) * schicht) / 6) - 1;
+        for (const [k, v] of g.m) if (v.y > grenze) g.m.delete(k);
+        const gr = new Grid(); geruest(gr, def.w, def.d);
+        for (const [k, v] of gr.m) if (!g.m.has(k) && v.y <= grenze + 3) g.m.set(k, v);
+      }
+      m = gridZuGruppe(g, 0.5);
     }
-    m = (typ === 'haupt' && !schicht && GLATT.an) ? glatteBurg(stufe) : (typ === 'wachturm' && !schicht && GLATT.an) ? glatteWachturm(stufe, volk) : (typ === 'haus' && !schicht && GLATT.an) ? glatteHaus(stufe, volk, variante) : (typ === 'hof' && !schicht && GLATT.an) ? glatterHof(stufe, volk, variante) : (typ === 'fischer' && !schicht && GLATT.an) ? glatteFischerhuette(stufe, volk, variante) : (typ === 'holz' && !schicht && GLATT.an) ? glatterHolzfaeller(stufe, volk, variante) : (typ === 'stein' && !schicht && GLATT.an) ? glatterSteinbruch(stufe, volk, variante) : (typ === 'kristall' && !schicht && GLATT.an) ? glatteKristallmine(stufe, volk, variante) : (typ === 'erzmine' && !schicht && GLATT.an) ? glatteErzmine(stufe, volk, variante) : (typ === 'saegewerk' && !schicht && GLATT.an) ? glatteSaegewerk(stufe, volk, variante) : (typ === 'werkstatt' && !schicht && GLATT.an) ? glatteWerkstatt(volk, variante) : (typ === 'schmelze' && !schicht && GLATT.an) ? glatteSchmelze(stufe, volk, variante) : (typ === 'schleiferei' && !schicht && GLATT.an) ? glatteSchleiferei(stufe, volk, variante) : (typ === 'mauer' && !schicht && GLATT.an) ? glatteMauer(stahl, schaden, variante) : (typ === 'tor' && !schicht && GLATT.an) ? glatterTor(stahl, variante) : (typ === 'aussenposten' && !schicht && GLATT.an) ? glatterAussenposten(volk, variante) : (typ === 'schuetzenturm' && !schicht && GLATT.an) ? glatterSchuetzenturm(stufe, zw, volk) : (typ === 'feuertopf' && !schicht && GLATT.an) ? glatterFeuertopf(stufe, zw, volk) : (typ === 'fackel' && !schicht && GLATT.an) ? glatterFackelmast(stufe, volk) : (typ === 'repetierer' && !schicht && GLATT.an) ? glatterRepetierer(stufe, zw, volk) : (typ === 'kanone' && !schicht && GLATT.an) ? glatterKanone(stufe, zw, volk) : (typ === 'leuchtfeuer' && !schicht && GLATT.an) ? glatteLeuchtfeuer(stufe, volk) : (typ === 'laser' && !schicht && GLATT.an) ? glatterLaser(stufe, zw, volk) : (typ === 'blitzspule' && !schicht && GLATT.an) ? glatteBlitzspule(stufe, zw, volk) : (typ === 'scheinwerfer' && !schicht && GLATT.an) ? glatterScheinwerfer(stufe, volk) : (typ === 'kristallfeuer' && !schicht && GLATT.an) ? glatteKristallfeuer(stufe, volk) : (typ === 'brandturm' && !schicht && GLATT.an) ? glatterBrandturm(stufe, volk) : (typ === 'leuchtpfeil' && !schicht && GLATT.an) ? glatterLeuchtpfeil(stufe, volk) : (typ === 'doppelturm' && !schicht && GLATT.an) ? glatterDoppelturm(stufe, volk) : (typ === 'glutmoerser' && !schicht && GLATT.an) ? glatterGlutmoerser(stufe, volk) : (typ === 'aetherbogen' && !schicht && GLATT.an) ? glatterAetherbogen(stufe, volk) : (typ === 'sternkanone' && !schicht && GLATT.an) ? glatteSternkanone(stufe, volk) : (typ === 'lichtsaeule' && !schicht && GLATT.an) ? glatteLichtsaeule(stufe, volk) : (typ === 'sonnenstrahl' && !schicht && GLATT.an) ? glatterSonnenstrahl(stufe, volk) : (typ === 'plasmawerfer' && !schicht && GLATT.an) ? glatterPlasmawerfer(stufe, volk) : (typ === 'sturmturm' && !schicht && GLATT.an) ? glatterSturmturm(stufe, volk) : (typ === 'lavaschleuder' && !schicht && GLATT.an) ? glatteLavaschleuder(stufe, volk) : (typ === 'schlackengrund' && !schicht && GLATT.an) ? glatterSchlackengrund(stufe, volk) : (typ === 'feuerschlund' && !schicht && GLATT.an) ? glatterFeuerschlund(stufe, volk) : gridZuGruppe(g, 0.5);
     modellCache.set(key, m);
   }
   return m;
@@ -541,7 +600,7 @@ export class Objekte {
   /** versiegelter Riss: großer Siegelstein mitten im Riss */
   private siegelAnRiss(name: string, neu: boolean): void {
     const q = RISSE.find((o) => o.name === name); if (!q) return;
-    const g = new Grid(); siegelstein(g, false); const m = gridZuGruppe(g, 1.1); m.position.set(q.x, hoehe(q.x, q.z), q.z); this.scene.add(m); this.ruinen.set(-1 - RISSE.indexOf(q), m);
+    const m = GLATT.an ? glatterSiegelstein(false) : (() => { const g = new Grid(); siegelstein(g, false); return gridZuGruppe(g, 1.1); })(); m.position.set(q.x, hoehe(q.x, q.z), q.z); this.scene.add(m); this.ruinen.set(-1 - RISSE.indexOf(q), m);
     if (neu) this.teilchen.wurf(q.x, hoehe(q.x, q.z) + 8, q.z, 60, ['#efe2ff', '#b07cff', '#d4a640'], 7, 1, 0.3);
   }
   /** Fall der Feste: die Burg bebt, neigt sich, sinkt ruckweise ein, Brocken und Staub; am Ende bleibt ein Trümmerhaufen */
@@ -571,14 +630,14 @@ export class Objekte {
       T.wurf(S.x + (Math.random() - 0.5) * S.w * 1.2, S.y0 + 0.5, S.z + (Math.random() - 0.5) * S.d * 1.2, 3, ['#8a837b', '#a59f95', '#6a625a'], 1.6, 2, 2.4);
     }
     if (t > 3.6 && !S.haufen) { // Trümmerhaufen bleibt
-      S.haufen = true; const g = new Grid(); ruine(g, S.w, S.d, rng(97));
-      const r = gridZuGruppe(g, 0.5); r.position.set(S.x, S.y0, S.z); this.scene.add(r);
+      S.haufen = true; const g = new Grid(); if (!GLATT.an) ruine(g, S.w, S.d, rng(97));
+      const r = GLATT.an ? glatteRuine(S.w, S.d, 97) : gridZuGruppe(g, 0.5); r.position.set(S.x, S.y0, S.z); this.scene.add(r);
       T.wurf(S.x, S.y0 + 2, S.z, 90, steine, 7, 0, 0.5); T.wurf(S.x, S.y0 + 1, S.z, 30, ['#8a837b', '#6a625a'], 2, 2, 3);
     }
   }
   private neueRuine(ru: Ruine): void {
-    const g = new Grid(); ruine(g, ru.w, ru.d, rng(ru.id * 7 + 3));
-    const m = gridZuGruppe(g, 0.5); m.position.set(ru.x + ru.w / 2, ru.y, ru.z + ru.d / 2);
+    const g = new Grid(); if (!GLATT.an) ruine(g, ru.w, ru.d, rng(ru.id * 7 + 3));
+    const m = GLATT.an ? glatteRuine(ru.w, ru.d, ru.id * 7 + 3) : gridZuGruppe(g, 0.5); m.position.set(ru.x + ru.w / 2, ru.y, ru.z + ru.d / 2);
     this.scene.add(m); this.ruinen.set(ru.id, m);
   }
   /** feiner Lichtkegel eines Scheinwerfers (nur ein Hauch) */
@@ -849,6 +908,7 @@ export class Objekte {
       else if (g.typ === 'feuerschlund') { const H = 8 + n; q.push({ x: cx, y: y + H + 0.8, z: cz, art: 'feuer', rate: 14, s: 1.6, breite: 1.6 }, { x: cx, y: y + H + 3.5, z: cz, art: 'rauch', rate: 4, s: 2.2 }); }
       else if (g.typ === 'schlackengrund') q.push({ x: cx, y: y + 3.0, z: cz, art: 'dampf', rate: 4, s: 1.2, tint: 1 }, { x: cx + 2.7, y: y + 5.2, z: cz, art: 'rauch', rate: 2.5, s: 0.9 });
       else if (g.typ === 'lavaschleuder') q.push({ x: cx + 2.3, y: y + 3.0, z: cz + 1.7, art: 'rauch', rate: 1.5, s: 0.6 }, { x: cx + 2.3, y: y + 3.0, z: cz - 1.7, art: 'rauch', rate: 1.5, s: 0.6 });
+      else if (g.typ === 'sturmauge') q.push({ x: cx, y: y + 11 + n * 0.5, z: cz, art: 'rauch', rate: 3, s: 2.2, breite: 3 });
       else if (g.typ === 'fackel') q.push({ x: cx, y: y + 4.6 + 0.9 * n + 0.3 + 1.6, z: cz, art: 'rauch', rate: 1.2, s: 0.4 });
     }
     return q;
