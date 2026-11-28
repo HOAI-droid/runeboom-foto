@@ -122,6 +122,15 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     // Wasserkante: Steine im Gras
     if (wd < 2.2 && wd > 0.9 && h3(x, 95, z) < 0.16) natur.push(6, lx, y - 0.04, lz, h3(x, 36, z) * 6.283, 0.2 + h3(x, 96, z) * 0.4, Math.floor(h3(x, 97, z) * 6), 0);
   }
+  if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Berge: Felsbrocken in Gruppen, damit Fels- und Gebirgsflächen (Bergwerke) gut zu erkennen sind
+    const s = S(x, z); if (!s || (s.a !== 'fels' && s.a !== 'schnee')) continue;
+    const hoch = Math.min(1, Math.max(0, (s.h - 10) / 10)), grosse = s.a === 'fels' ? 0.22 : 0.07;
+    if (h3(x, 201, z) < grosse) {
+      const lx = x - ox + 0.15 + h3(x, 202, z) * 0.7, lz = z - oz + 0.15 + h3(x, 203, z) * 0.7, y = bodenHoehe(ox + lx, oz + lz), g = 1.1 + h3(x, 204, z) * 1.7 + hoch * 0.9, v = Math.floor(h3(x, 205, z) * 6);
+      natur.push(6, lx, y - 0.2, lz, h3(x, 206, z) * 6.283, g, v, 2);
+      for (let q = 0; q < 3; q++) if (h3(x, 210 + q, z) < 0.65) { const fx = lx + (h3(x, 214 + q, z) - 0.5) * 3.2 * g, fz = lz + (h3(x, 218 + q, z) - 0.5) * 3.2 * g; if (fx > 0 && fx < CH && fz > 0 && fz < CH) natur.push(6, fx, bodenHoehe(ox + fx, oz + fz) - 0.1, fz, h3(x, 222 + q, z) * 6.283, 0.4 + h3(x, 226 + q, z) * 0.7, Math.floor(h3(x, 230 + q, z) * 6), 2); }
+    }
+  }
   if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Ufer: Schilf und Kiesel an Land und im flachen Wasser, nur Darstellung
     const s = S(x, z); if (!s || (s.a !== 'gras' && s.a !== 'w')) continue;
     let nah = false, breit = false; for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { const q = S(x + dx, z + dz); if (q && (s.a === 'w' ? q.a !== 'w' : q.a === 'w')) { breit = true; if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) nah = true; } }

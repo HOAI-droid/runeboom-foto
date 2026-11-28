@@ -543,3 +543,78 @@ export function glatteSaegewerk(stufe: number, volk = '', v = 0): THREE.Group {
   if (n >= 3) { teil(g, quader(0.6, 2.8, 0.6), matStein(), 0.8, 2.0, 1.4); teil(g, quader(0.8, 0.16, 0.8), matStein(), 0.8, 3.45, 1.4); laterneStab(g, -0.2, 1.8); kristall(g, 2.2, 0.3, -1.9, 0, 0.7, 0.5); }
   return verschmelzen(g);
 }
+
+// ---------- Werkstatt, Schmelze, Schleiferei ----------
+const matOfenglut = () => stoff('ofenglut', () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff7a2a').multiplyScalar(1.5), toneMapped: false }));
+const matKupfer = () => stoff('kupfer', () => FABRIK.licht({ color: '#b3703c', roughness: 0.45, metalness: 0.7 }, 1.2));
+/** Zahnrad: Ring, Speichen und Zähne, senkrecht an einer Wand (Blick +z) */
+function zahnrad(g: THREE.Group, x: number, y: number, z: number, r: number, mat: THREE.Material = matEisen()): void {
+  teil(g, new THREE.TorusGeometry(r, r * 0.12, 6, 20), mat, x, y, z);
+  for (let k = 0; k < 4; k++) { const sp = teil(g, quader(r * 0.1, r * 2, r * 0.1), mat, x, y, z); sp.rotation.z = k * Math.PI / 4; }
+  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, zh = teil(g, quader(r * 0.26, r * 0.3, r * 0.14), mat, x + Math.cos(a) * (r + r * 0.12), y + Math.sin(a) * (r + r * 0.12), z); zh.rotation.z = a; }
+  teil(g, new THREE.CylinderGeometry(r * 0.18, r * 0.18, r * 0.3, 8), mat, x, y, z).rotation.x = Math.PI / 2;
+}
+/**
+ * Erfinderwerkstatt (7 × 6): Steinsockel mit großem Rundbogentor, Fachwerkobergeschoss, Kreuzdach, Schornstein, Zahnrad und Kupferrohre an der Fassade, Kran mit Seil, Werkbank im Freien, Kristalllaternen.
+ */
+export function glatteWerkstatt(volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), dach = DACH_VOLK[volk] ?? ['#3a4660', '#5a4a36', '#4a3a52'][v % 3];
+  teil(g, quader(7.2, 0.3, 6.2), matSteinMoos(), 0, 0.15, 0);
+  bruchstein(g, -0.4, -0.4, 5.2, 4.4, 0.3, 2.6, 120 + v);
+  // Großes Werkstatttor: Bogen mit zwei Flügeln und Eisenbändern
+  teil(g, rahmen(1.7, 2.1, 0.22, 0.5), matStein(), -0.4 + (v - 1) * 0.6, 0.3, 1.65); for (const sg of [-1, 1]) { teil(g, quader(0.84, 2.0, 0.1), matHolzD(), -0.4 + (v - 1) * 0.6 + sg * 0.43, 1.3, 1.85); for (const yy of [0.8, 1.6]) teil(g, quader(0.84, 0.08, 0.06), matEisen(), -0.4 + (v - 1) * 0.6 + sg * 0.43, yy + 0.3, 1.92); }
+  fenster(g, -2.0, 1.6, 1.8, 0, 0.5, 0.9, true); fenster(g, 1.4, 1.6, 1.8, 0, 0.5, 0.9, true); fenster(g, 2.2, 1.7, -0.4, Math.PI / 2, 0.5, 0.9, true); fenster(g, -3.0, 1.7, -0.4, -Math.PI / 2, 0.5, 0.9, false);
+  obergeschoss(g, -0.4, 2.9, -0.4, 5.4, 4.6, 2.3, [1.1]);
+  satteldach(g, -0.4, 5.2, -0.4, 5.4, 4.6, 2.5, 0, dach); satteldach(g, -0.4, 5.2, -0.4, 4.6, 4.6, 2.1, Math.PI / 2, dach, false);
+  teil(g, quader(0.9, 3.4, 0.9), matStein(), 1.4, 6.6, -1.6); teil(g, quader(1.1, 0.2, 1.1), matStein(), 1.4, 8.4, -1.6); teil(g, quader(0.7, 0.05, 0.7), matSchatten(), 1.4, 8.62, -1.6, false);
+  zahnrad(g, -2.7, 4.0, 1.95, 0.7, matKupfer()); zahnrad(g, -1.7, 3.5, 1.95, 0.42, matEisen());
+  for (const yy of [3.1, 3.4]) { const r = teil(g, new THREE.CylinderGeometry(0.07, 0.07, 3.0, 8), matKupfer(), 0.8, yy, 2.05); r.rotation.z = Math.PI / 2; } teil(g, new THREE.CylinderGeometry(0.09, 0.09, 1.4, 8), matKupfer(), 2.2, 3.2, 2.05);
+  // Kran an der rechten Seite
+  teil(g, quader(0.16, 3.2, 0.16), matHolz(), 3.4, 1.6, 1.0); teil(g, quader(1.8, 0.14, 0.14), matHolz(), 2.6, 3.2, 1.0); teil(g, new THREE.CylinderGeometry(0.03, 0.03, 1.3, 6), matFarbe('#8a7a5a'), 1.8, 2.55, 1.0, false); teil(g, quader(0.4, 0.3, 0.4), matKupfer(), 1.8, 1.8, 1.0);
+  // Werkbank, Fässer, Laternen
+  teil(g, quader(1.6, 0.1, 0.7), matHolzD(), -2.9, 0.85, 2.7); for (const sx of [-0.7, 0.7]) teil(g, quader(0.1, 0.55, 0.6), matHolz(), -2.9 + sx, 0.55, 2.7); teil(g, new THREE.CylinderGeometry(0.3, 0.3, 0.7, 10), matHolzD(), 2.3, 0.65, 2.7);
+  laterneStab(g, -1.6, 2.3, 1.8); laterneStab(g, 0.8 + (v - 1) * 0.6, 2.3, 1.8); kristall(g, 3.0, 0.3, 2.6, 0, -0.9, 0.6);
+  return verschmelzen(g);
+}
+/**
+ * Schmelze (4 × 4): Steinofen mit glühender Öffnung, hoher Schornstein, Amboss, Blasebalg, Erz- und Barrenstapel; II: zweiter Schornstein und Dach über dem Hof; III: Hochofenturm mit Glutschlitzen und Rohrgerüst.
+ */
+export function glatteSchmelze(stufe: number, volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), dach = DACH_VOLK[volk] ?? '#4a4a52';
+  teil(g, quader(4.4, 0.3, 4.4), matSteinMoos(), 0, 0.15, 0);
+  bruchstein(g, -0.4, -0.7, 3.0, 2.6, 0.3, 1.9, 130 + v);
+  teil(g, rahmen(1.0, 1.1, 0.22, 0.4), matStein(), -0.4, 0.3, 0.55); teil(g, new THREE.ShapeGeometry(bogen(1.0, 1.1), 10), matOfenglut(), -0.4, 0.3, 0.6, false); teil(g, quader(1.4, 0.1, 0.5), matEisen(), -0.4, 0.3, 0.85);
+  satteldach(g, -0.4, 2.2, -0.7, 3.0, 2.6, 1.2, 0, dach, false);
+  const hoch = n >= 3 ? 5.8 : 4.2;
+  teil(g, quader(0.9, hoch, 0.9), matStein(), 0.5, 1.9 + hoch / 2, -1.3); teil(g, quader(1.15, 0.2, 1.15), matStein(), 0.5, 1.9 + hoch, -1.3); teil(g, quader(0.65, 0.05, 0.65), matSchatten(), 0.5, 2.02 + hoch, -1.3, false);
+  if (n >= 2) { teil(g, quader(0.7, hoch - 1.2, 0.7), matStein(), -1.7, 2.2 + (hoch - 1.2) / 2, -1.5); teil(g, quader(0.9, 0.18, 0.9), matStein(), -1.7, 2.2 + hoch - 1.2, -1.5); for (const sx of [-1, 1]) teil(g, quader(0.16, 1.8, 0.16), matHolz(), 1.2 + sx * 0.7, 0.9, 1.6); teil(g, new THREE.BoxGeometry(2.0, 0.12, 1.4), matDach(dach), 1.2, 1.9, 1.5).rotation.z = 0.12; }
+  if (n >= 3) { for (const y of [2.8, 3.6, 4.4]) teil(g, quader(1.0, 0.2, 0.06), matOfenglut(), 0.5, y, -0.82, false); for (const yy of [2.5, 3.3, 4.1]) { const r = teil(g, new THREE.CylinderGeometry(0.06, 0.06, 1.8, 8), matKupfer(), -0.6, yy, -0.2); r.rotation.z = Math.PI / 2; } laterneStab(g, 1.9, 0.6); kristall(g, -2.0, 0.3, 1.5, 0, 0.8, 0.5); }
+  // Amboss, Blasebalg, Erz und Barren
+  teil(g, quader(0.5, 0.3, 0.3), matEisen(), 0.9, 0.7, 1.3); teil(g, quader(0.35, 0.4, 0.35), matHolz(), 0.9, 0.35, 1.3); teil(g, quader(0.8, 0.12, 0.4), matEisen(), 0.9, 0.9, 1.3);
+  const bb = teil(g, new THREE.BoxGeometry(0.9, 0.3, 0.5), matFarbe('#6a4a30'), -1.9, 0.7, 0.4); bb.rotation.z = 0.2; teil(g, quader(0.7, 0.08, 0.08), matEisen(), -1.4, 0.8, 0.4);
+  for (let i = 0; i < 6; i++) teil(g, new THREE.DodecahedronGeometry(0.2 + (i % 3) * 0.05, 0), matErz(), 1.5 + (i % 3) * 0.35 - 0.2, 0.3 + Math.floor(i / 3) * 0.22, -1.9 + (i % 2) * 0.3).rotation.set(i, i * 2, 0);
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 3 - r; i++) teil(g, quader(0.5, 0.14, 0.24), matFarbe('#b8b8c0', 0.4), -1.8 + i * 0.52 + r * 0.26, 0.4 + r * 0.15, 1.7);
+  return verschmelzen(g);
+}
+/**
+ * Schleiferei (4 × 4): Werkhütte mit großem Schleifstein im Gestell, Wassertrog, Werkbank mit Kristallsplittern, Oberlicht; II: zweiter Stein und Schaukasten; III: Steinhaus mit Linsenkuppel und Kristallleuchte.
+ */
+export function glatteSchleiferei(stufe: number, volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), dach = DACH_VOLK[volk] ?? ['#3a5a7a', '#5a4a36', '#4a5a4a'][v % 3];
+  teil(g, quader(4.4, 0.3, 4.4), matSteinMoos(), 0, 0.15, 0);
+  bruchstein(g, -0.4, -0.7, 3.2, 2.6, 0.3, n >= 3 ? 2.2 : 1.1, 140 + v);
+  if (n < 3) obergeschoss(g, -0.4, 1.4, -0.7, 3.0, 2.4, 1.5, [0.8]);
+  satteldach(g, -0.4, n >= 3 ? 2.5 : 2.9, -0.7, n >= 3 ? 3.2 : 3.0, 2.6, 1.4, v % 2 ? Math.PI / 2 : 0, dach);
+  teil(g, rahmen(0.9, 1.4, 0.18, 0.4), matStein(), -0.4 + (v - 1) * 0.4, 0.3, 0.55); teil(g, quader(0.9, 1.4, 0.1), matHolzD(), -0.4 + (v - 1) * 0.4, 0.3 + 0.7, 0.72);
+  fenster(g, 0.7, 1.0, 0.6, 0, 0.5, 0.7, true);
+  // Schleifstein: Gestell, Rad, Kurbel, Wassertrog
+  const sx = 1.3, sz = 1.2;
+  for (const sg of [-1, 1]) teil(g, quader(0.12, 1.0, 0.12), matHolz(), sx + sg * 0.5, 0.8, sz); teil(g, quader(1.2, 0.1, 0.1), matHolz(), sx, 1.3, sz);
+  { const st = teil(g, new THREE.CylinderGeometry(0.5, 0.5, 0.3, 22), matSteinHell(), sx, 1.0, sz); st.rotation.z = Math.PI / 2; const nb = teil(g, new THREE.CylinderGeometry(0.1, 0.1, 1.1, 8), matEisen(), sx, 1.0, sz); nb.rotation.z = Math.PI / 2; teil(g, quader(0.08, 0.08, 0.4), matHolz(), sx + 0.7, 1.15, sz); }
+  teil(g, quader(0.9, 0.3, 0.45), matHolzD(), sx, 0.35, sz + 0.25); teil(g, quader(0.8, 0.04, 0.35), matFarbe('#3f7f9f', 0.3), sx, 0.5, sz + 0.25, false);
+  // Werkbank mit Kristallsplittern
+  teil(g, quader(1.5, 0.1, 0.6), matHolzD(), -1.6, 0.85, 1.2); for (const q of [-0.6, 0.6]) teil(g, quader(0.1, 0.55, 0.5), matHolz(), -1.6 + q, 0.55, 1.2); for (let i = 0; i < 4; i++) { const k = teil(g, new THREE.OctahedronGeometry(0.14, 0), matKristallGlut(), -2.0 + i * 0.28, 1.05, 1.2, false); k.scale.y = 1.6; k.rotation.set(0, i, 0.3 * i); }
+  if (n >= 2) { const st2 = teil(g, new THREE.CylinderGeometry(0.36, 0.36, 0.22, 20), matSteinHell(), 1.9, 0.7, 0.2); st2.rotation.z = Math.PI / 2; teil(g, quader(0.9, 1.0, 0.5), matHolzD(), -2.0, 0.8, -0.8); for (let i = 0; i < 3; i++) teil(g, new THREE.OctahedronGeometry(0.16, 0), matKristallGlut(), -2.2 + i * 0.22, 1.5, -0.65, false).scale.y = 1.8; }
+  if (n >= 3) { const kuppel = teil(g, new THREE.SphereGeometry(0.7, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), matKristallGlut(), -0.4, 3.9, -0.7, false); kuppel.scale.set(1, 0.8, 1); laterneStab(g, -1.9, 0.5); kristall(g, 1.9, 0.3, -1.5, 0, -0.6, 0.7); }
+  return verschmelzen(g);
+}

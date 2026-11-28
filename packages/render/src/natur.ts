@@ -473,6 +473,7 @@ function imposterNetz(liste: Float32Array, items: { art: number; v: number; i: n
   IMP_MAT ??= FABRIK.licht({ map: ATLAS!, vertexColors: true, alphaTest: 0.45, alphaToCoverage: true, roughness: 0.95, metalness: 0 }, 1.2, undefined, 0.5, 0.5);
   const m = new THREE.Mesh(geo, IMP_MAT); m.receiveShadow = true; m.userData.geteilt = false; return m;
 }
+const GEBIRGE = new THREE.Color(0.98, 0.7, 0.96);
 const IMP_ARTEN = new Set<number>([NAT.laub, NAT.tanne, NAT.herbst, NAT.leucht]);
 /** Instanzliste einer Kachel in Netze verwandeln; Rückgabe gehört der Kachel (`userData.geteilt`: Netze nicht freigeben) */
 export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3D[] {
@@ -487,7 +488,7 @@ export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3
       pos.set(X, liste[i + 2], Z); q.setFromAxisAngle(up, liste[i + 4]);
       if (baum) { q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((rz(X, Z, 1, 4) - 0.5) * 0.09, 0, (rz(X, Z, 2, 4) - 0.5) * 0.09))); } // leichte Schieflage
       const g = liste[i + 5], br = 0.82 + 0.4 * rz(X, Z, 5, 4), ho = 0.88 + 0.28 * rz(X, Z, 6, 4); sk.set(g * br, g * ho, g * br * (0.9 + 0.2 * rz(X, Z, 7, 4))); mat4.compose(pos, q, sk); mesh.setMatrixAt(k, mat4);
-      const hell = 0.86 + 0.28 * rz(X, Z, 0, 3); farbe.setRGB(hell * (0.93 + 0.14 * rz(X, Z, 8, 4)), hell * (0.95 + 0.1 * rz(X, Z, 9, 4)), hell * (0.9 + 0.16 * rz(X, Z, 10, 4))); if (liste[i + 7] === 1) farbe.multiplyScalar(0.55); mesh.setColorAt(k, farbe);
+      const hell = 0.86 + 0.28 * rz(X, Z, 0, 3); farbe.setRGB(hell * (0.93 + 0.14 * rz(X, Z, 8, 4)), hell * (0.95 + 0.1 * rz(X, Z, 9, 4)), hell * (0.9 + 0.16 * rz(X, Z, 10, 4))); if (liste[i + 7] === 1) farbe.multiplyScalar(0.55); else if (liste[i + 7] === 2) farbe.multiply(GEBIRGE); mesh.setColorAt(k, farbe); // 2 = Gebirge: kaum Moos, graues Gestein
     });
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.castShadow = schatten; mesh.receiveShadow = true; mesh.userData.geteilt = true; aus.push(mesh);
