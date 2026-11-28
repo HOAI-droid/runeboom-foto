@@ -20,7 +20,7 @@ export async function tiereLaden(basis = new URL('tiere/', document.baseURI).hre
 export const tiereBereit = (): boolean => !!BIN && TIERE.length > 0;
 export const tierMass = (name: string): { hoehe: number; laenge: number } | null => { const t = TIERE.find((x) => x.name === name); return t ? { hoehe: t.hoehe, laenge: t.laenge } : null; };
 
-const LINEAR: number[] = []; for (let i = 0; i < 256; i++) LINEAR.push(new THREE.Color().setRGB(i / 255, i / 255, i / 255, THREE.SRGBColorSpace).r * 0.85);
+const LINEAR: number[] = []; for (let i = 0; i < 256; i++) { const l = new THREE.Color().setRGB(i / 255, i / 255, i / 255, THREE.SRGBColorSpace).r, k = Math.min(1, Math.max(0, (l - 0.25) / 0.6)); LINEAR.push(l * (1 - 0.62 * k * k * (3 - 2 * k))); } // helle Töne stark abgedämpft: Weiß darf nicht strahlen (Bloom)
 /** Teile eines Tiers (Name wie `fox`, `deer_1`, `owl`); null, wenn nicht geladen */
 export function tierTeile(name: string): Teil[] | null {
   const t = TIERE.find((x) => x.name === name); if (!t || !BIN) return null;
