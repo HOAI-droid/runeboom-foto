@@ -13,8 +13,9 @@ import {
 } from './modelle.ts';
 import { RISSE } from '@runeboom/core';
 import { rng, type Ruine } from '@runeboom/core';
-import { glatteBurg, glatteWachturm, glatteHaus, glatterHof, glatteFischerhuette, glatterHolzfaeller, glatterSteinbruch, glatteKristallmine, glatteErzmine, glatteSaegewerk, glatteWerkstatt, glatteSchmelze, glatteSchleiferei, glatteMauer, glatterTor, glatterAussenposten, glatterSchuetzenturm, glatterFeuertopf, glatterFackelmast, glatterRepetierer, glatterKanone, glatteLeuchtfeuer, GLATT } from './glatt.ts';
+import { glatteBurg, glatteWachturm, glatteHaus, glatterHof, glatteFischerhuette, glatterHolzfaeller, glatterSteinbruch, glatteKristallmine, glatteErzmine, glatteSaegewerk, glatteWerkstatt, glatteSchmelze, glatteSchleiferei, glatteMauer, glatterTor, glatterAussenposten, glatterSchuetzenturm, glatterFeuertopf, glatterFackelmast, glatterRepetierer, glatterKanone, glatteLeuchtfeuer, glatterLaser, glatteBlitzspule, glatterScheinwerfer, glatteKristallfeuer, GLATT } from './glatt.ts';
 import { Sockelrand } from './sockel.ts';
+import { Dampf, type Quelle } from './dampf.ts';
 import { GlattSchar, glatteWesen, type WesenArt } from './wesen.ts';
 
 // ---------- Modelle der Gebäude (halbe Voxel, Mitte bei 0) ----------
@@ -84,7 +85,7 @@ function gebModell(typ: GebTyp, stahl: boolean, zweigId?: string, stufe = 1, sch
       const gr = new Grid(); geruest(gr, def.w, def.d);
       for (const [k, v] of gr.m) if (!g.m.has(k) && v.y <= grenze + 3) g.m.set(k, v);
     }
-    m = (typ === 'haupt' && !schicht && GLATT.an) ? glatteBurg(stufe) : (typ === 'wachturm' && !schicht && GLATT.an) ? glatteWachturm(stufe, volk) : (typ === 'haus' && !schicht && GLATT.an) ? glatteHaus(stufe, volk, variante) : (typ === 'hof' && !schicht && GLATT.an) ? glatterHof(stufe, volk, variante) : (typ === 'fischer' && !schicht && GLATT.an) ? glatteFischerhuette(stufe, volk, variante) : (typ === 'holz' && !schicht && GLATT.an) ? glatterHolzfaeller(stufe, volk, variante) : (typ === 'stein' && !schicht && GLATT.an) ? glatterSteinbruch(stufe, volk, variante) : (typ === 'kristall' && !schicht && GLATT.an) ? glatteKristallmine(stufe, volk, variante) : (typ === 'erzmine' && !schicht && GLATT.an) ? glatteErzmine(stufe, volk, variante) : (typ === 'saegewerk' && !schicht && GLATT.an) ? glatteSaegewerk(stufe, volk, variante) : (typ === 'werkstatt' && !schicht && GLATT.an) ? glatteWerkstatt(volk, variante) : (typ === 'schmelze' && !schicht && GLATT.an) ? glatteSchmelze(stufe, volk, variante) : (typ === 'schleiferei' && !schicht && GLATT.an) ? glatteSchleiferei(stufe, volk, variante) : (typ === 'mauer' && !schicht && GLATT.an) ? glatteMauer(stahl, schaden, variante) : (typ === 'tor' && !schicht && GLATT.an) ? glatterTor(stahl, variante) : (typ === 'aussenposten' && !schicht && GLATT.an) ? glatterAussenposten(volk, variante) : (typ === 'schuetzenturm' && !schicht && GLATT.an) ? glatterSchuetzenturm(stufe, zw, volk) : (typ === 'feuertopf' && !schicht && GLATT.an) ? glatterFeuertopf(stufe, zw, volk) : (typ === 'fackel' && !schicht && GLATT.an) ? glatterFackelmast(stufe, volk) : (typ === 'repetierer' && !schicht && GLATT.an) ? glatterRepetierer(stufe, zw, volk) : (typ === 'kanone' && !schicht && GLATT.an) ? glatterKanone(stufe, zw, volk) : (typ === 'leuchtfeuer' && !schicht && GLATT.an) ? glatteLeuchtfeuer(stufe, volk) : gridZuGruppe(g, 0.5);
+    m = (typ === 'haupt' && !schicht && GLATT.an) ? glatteBurg(stufe) : (typ === 'wachturm' && !schicht && GLATT.an) ? glatteWachturm(stufe, volk) : (typ === 'haus' && !schicht && GLATT.an) ? glatteHaus(stufe, volk, variante) : (typ === 'hof' && !schicht && GLATT.an) ? glatterHof(stufe, volk, variante) : (typ === 'fischer' && !schicht && GLATT.an) ? glatteFischerhuette(stufe, volk, variante) : (typ === 'holz' && !schicht && GLATT.an) ? glatterHolzfaeller(stufe, volk, variante) : (typ === 'stein' && !schicht && GLATT.an) ? glatterSteinbruch(stufe, volk, variante) : (typ === 'kristall' && !schicht && GLATT.an) ? glatteKristallmine(stufe, volk, variante) : (typ === 'erzmine' && !schicht && GLATT.an) ? glatteErzmine(stufe, volk, variante) : (typ === 'saegewerk' && !schicht && GLATT.an) ? glatteSaegewerk(stufe, volk, variante) : (typ === 'werkstatt' && !schicht && GLATT.an) ? glatteWerkstatt(volk, variante) : (typ === 'schmelze' && !schicht && GLATT.an) ? glatteSchmelze(stufe, volk, variante) : (typ === 'schleiferei' && !schicht && GLATT.an) ? glatteSchleiferei(stufe, volk, variante) : (typ === 'mauer' && !schicht && GLATT.an) ? glatteMauer(stahl, schaden, variante) : (typ === 'tor' && !schicht && GLATT.an) ? glatterTor(stahl, variante) : (typ === 'aussenposten' && !schicht && GLATT.an) ? glatterAussenposten(volk, variante) : (typ === 'schuetzenturm' && !schicht && GLATT.an) ? glatterSchuetzenturm(stufe, zw, volk) : (typ === 'feuertopf' && !schicht && GLATT.an) ? glatterFeuertopf(stufe, zw, volk) : (typ === 'fackel' && !schicht && GLATT.an) ? glatterFackelmast(stufe, volk) : (typ === 'repetierer' && !schicht && GLATT.an) ? glatterRepetierer(stufe, zw, volk) : (typ === 'kanone' && !schicht && GLATT.an) ? glatterKanone(stufe, zw, volk) : (typ === 'leuchtfeuer' && !schicht && GLATT.an) ? glatteLeuchtfeuer(stufe, volk) : (typ === 'laser' && !schicht && GLATT.an) ? glatterLaser(stufe, zw, volk) : (typ === 'blitzspule' && !schicht && GLATT.an) ? glatteBlitzspule(stufe, zw, volk) : (typ === 'scheinwerfer' && !schicht && GLATT.an) ? glatterScheinwerfer(stufe, volk) : (typ === 'kristallfeuer' && !schicht && GLATT.an) ? glatteKristallfeuer(stufe, volk) : gridZuGruppe(g, 0.5);
     modellCache.set(key, m);
   }
   return m;
@@ -411,7 +412,7 @@ export class Objekte {
   private traglast: Record<Res, THREE.InstancedMesh>;
   private pfeile: THREE.InstancedMesh; private steckpfeile: THREE.InstancedMesh; private toepfe: THREE.InstancedMesh; private brand: THREE.InstancedMesh;
   private steckend: { m: THREE.Matrix4; t: number }[] = []; private flecken: { x: number; y: number; z: number; t: number }[] = [];
-  private teilchen: Teilchen; private balken: Balken; private weg: Wegvorschau;
+  private teilchen: Teilchen; private dampf: Dampf; private dampfQuellenZeit = 0; private balken: Balken; private weg: Wegvorschau;
   private vorschau: THREE.Group | null = null; private vorschauTyp = '';
   private vorschauMat = { ok: new THREE.MeshBasicMaterial({ color: '#9fe0a0', transparent: true, opacity: 0.45, depthWrite: false }), nein: new THREE.MeshBasicMaterial({ color: '#ff7a6a', transparent: true, opacity: 0.45, depthWrite: false }) };
   private ring: THREE.Mesh; private lichtRing: THREE.Mesh; private auswahl: THREE.Mesh;
@@ -490,7 +491,7 @@ export class Objekte {
     const fg = new THREE.CircleGeometry(1, 20); fg.rotateX(-Math.PI / 2);
     this.brand = new THREE.InstancedMesh(fg, new THREE.MeshBasicMaterial({ color: '#1a1410', transparent: true, opacity: 0.55, depthWrite: false }), 80);
     for (const m of [...Object.values(this.traglast), this.pfeile, this.steckpfeile, this.toepfe, this.brand]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
-    this.teilchen = new Teilchen(scene); this.balken = new Balken(scene); this.weg = new Wegvorschau(scene);
+    this.teilchen = new Teilchen(scene); this.dampf = new Dampf(scene, hoehe); this.balken = new Balken(scene); this.weg = new Wegvorschau(scene);
     const ringGeo = new THREE.RingGeometry(0.97, 1, 96); ringGeo.rotateX(-Math.PI / 2);
     this.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false }));
     this.lichtRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#ffb36a', transparent: true, opacity: 0.45, depthWrite: false, toneMapped: false }));
@@ -628,7 +629,7 @@ export class Objekte {
         }
         T.wurf(bx, by, bz, 5, ['#e6e0ff', '#ffffff'], 2.5, 1, 0.12);
       }
-      if (e.art === 'feuer') for (let i = 0; i < 10; i++) { const f = 0.3 + i * 0.07; T.wurf(e.x + (e.tx - e.x) * f, e.y + (e.ty - e.y) * f, e.z + (e.tz - e.z) * f, 2, ['#ffb347', '#ff6a1a', '#ffe9a8'], 1.6, 1, 0.22); }
+      if (e.art === 'feuer') { const dx = e.tx - e.x, dz = e.tz - e.z, l = Math.hypot(dx, dz) || 1; this.dampf.stoss(new THREE.Vector3(e.x + dx / l * 1.4, e.y + 0.6, e.z + dz / l * 1.4), new THREE.Vector3(e.tx, e.ty, e.tz), 0.85); }
       if (e.art === 'faehigkeit') { const h = this.spiel.haupt; if (h && e.name === 'notreparatur') { const [x, z] = gebMitte(h); T.wurf(x, h.y + 4, z, 30, ['#ffe2a0', '#ffffff'], 4, 1, 0.16); } }
       if (e.art === 'reparatur' && e.fertig) { const [x, z] = gebMitte(e.geb); T.wurf(x, e.geb.y + 2, z, 16, ['#ffe2a0', '#ffffff'], 3, 1, 0.16); }
     }
@@ -808,6 +809,26 @@ export class Objekte {
     this.weg.setze(S, wegStaerke);
     this.sturzSchritt(dt);
     this.teilchen.schritt(dt);
+    this.dampfQuellenZeit -= dt; if (this.dampfQuellenZeit <= 0) { this.dampfQuellenZeit = 0.5; this.dampf.setzeQuellen(this.dampfQuellen()); }
+    this.dampf.schritt(dt, kamera, nacht);
+  }
+  /** Dauerquellen: Schornsteine und Kessel der fertigen Gebäude, Brände (Feuer und Ruß) */
+  private dampfQuellen(): Quelle[] {
+    const q: Quelle[] = [];
+    for (const g of this.spiel.gebaeude) {
+      if (Spiel.imBau(g) || g.umbau) continue;
+      const [cx, cz] = gebMitte(g), n = Math.max(1, Math.min(3, g.stufe)), y = g.y;
+      if (!this.spiel.erkundetAn(cx, cz)) continue;
+      if (g.brand > 0) { const d = GEBAEUDE[g.typ]; q.push({ x: cx, y: y + 3, z: cz, art: 'feuer', rate: 10 + d.w, s: 1.2, breite: d.w * 0.6 }, { x: cx, y: y + 6, z: cz, art: 'rauch', rate: 6, s: 1.8, breite: d.w * 0.5 }); continue; }
+      if (!GLATT.an) continue;
+      if (g.typ === 'repetierer') q.push({ x: cx - 1.6, y: y + 9.5 + n + 2.4, z: cz - 2.0, art: 'dampf', rate: 4.5, s: 1.0 });
+      else if (g.typ === 'feuertopf') q.push({ x: cx, y: y + 6.6 + 0.9 * n + 0.4 + 1.7, z: cz, art: 'dampf', rate: 3.5, s: 0.9, tint: 1 });
+      else if (g.typ === 'schmelze') { const h = n >= 3 ? 5.8 : 4.2; q.push({ x: cx + 0.5, y: y + 2.1 + h, z: cz - 1.3, art: 'rauch', rate: 4.5, s: 0.9 }); if (n >= 2) q.push({ x: cx - 1.7, y: y + 1.1 + h, z: cz - 1.5, art: 'rauch', rate: 3, s: 0.8 }); }
+      else if (g.typ === 'werkstatt') q.push({ x: cx + 1.4, y: y + 8.7, z: cz - 1.6, art: 'rauch', rate: 2.5, s: 0.8, tint: 0 });
+      else if (g.typ === 'leuchtfeuer') q.push({ x: cx, y: y + 6.6 + 0.9 * n + 0.3 + 3.6, z: cz, art: 'rauch', rate: 2, s: 0.55 });
+      else if (g.typ === 'fackel') q.push({ x: cx, y: y + 4.6 + 0.9 * n + 0.3 + 1.6, z: cz, art: 'rauch', rate: 1.2, s: 0.4 });
+    }
+    return q;
   }
   /** Einwohner ohne Arbeit schlendern am Tag zwischen Häusern, Burg, Hof und Werkstatt */
   private bewegeBuerger(dt: number, t: number): void {

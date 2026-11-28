@@ -784,9 +784,8 @@ export function glatterRepetierer(stufe: number, zw = -1, volk = ''): THREE.Grou
   zahnrad(g, -0.6, H * 0.55, 2.7, 1.9, matGold()); zahnrad(g, 1.9, H * 0.3, 2.7, 1.0, matKupfer()); if (n >= 2) zahnrad(g, 1.5, H * 0.78, 2.7, 1.0, matGold());
   teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matStein(), -1.4, 0.3, 2.45); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.0, 1.7), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matEisen(), -1.4, 0.3, 2.55);
   for (const [x, y, z, r] of [[-2.55, H * 0.7, 0.8, -Math.PI / 2], [1.2, H * 0.8, -2.55, Math.PI]] as number[][]) scharte(g, x, y, z, r);
-  // Dampfkamin an der Rückseite
+  // Dampfkamin an der Rückseite (der Dampf selbst kommt aus dampf.ts)
   teil(g, new THREE.CylinderGeometry(0.4, 0.5, H + 2.0, 10), matKupfer(), -1.6, (H + 2.0) / 2, -2.0); teil(g, new THREE.CylinderGeometry(0.55, 0.45, 0.4, 10), matEisen(), -1.6, H + 2.1, -2.0);
-  for (let i = 0; i < 3; i++) teil(g, new THREE.SphereGeometry(0.5 + i * 0.25, 8, 6), matFarbe('#dcd9d3'), -1.6 + i * 0.25, H + 2.9 + i * 0.9, -2.0 - i * 0.1, false);
   // Plattform mit Bolzenwerfer
   const y0 = H + 0.3;
   teil(g, quader(6.0, 0.35, 6.0), matGold(), 0, y0 + 0.17, 0);
@@ -849,6 +848,102 @@ export function glatteLeuchtfeuer(stufe: number, volk = ''): THREE.Group {
   teil(g, new THREE.ConeGeometry(1.7, 1.0, 4).rotateY(Math.PI / 4), matKupfer(), 0, y + 2.65, 0); teil(g, new THREE.CylinderGeometry(0.15, 0.15, 0.6, 6), matKupfer(), 0, y + 3.3, 0, false);
   if (n >= 2) for (const s of [-1, 1]) { teil(g, quader(0.05, 0.7, 0.05), matEisen(), s * 1.25, H * 0.5, 1.0, false); teil(g, new THREE.BoxGeometry(0.24, 0.32, 0.24), matFenster(), s * 1.25, H * 0.5 + 0.5, 1.0, false); }
   if (n >= 3) { kristall(g, 1.1, 1.2, 0.9, 0.2, -0.6, 0.45); kristall(g, -1.0, y + 0.5, 1.0, 0.3, 0.6, 0.4); }
+  void volk;
+  return verschmelzen(g);
+}
+
+// ---------- Türme: Kristall-Laser, Blitzspule, Spiegel-Scheinwerfer, Kristall-Leuchtfeuer ----------
+/** Kristallbündel: Hauptkristall und Nebenkristalle, leicht gekippt */
+function kristallBuendel(g: THREE.Group, x: number, y: number, z: number, s: number, n = 5): void {
+  for (let i = 0; i < n; i++) { const a = i * 2.4 + 0.5, k = teil(g, new THREE.OctahedronGeometry(1, 0), matKristall(), x + Math.cos(a) * 0.55 * s * (i > 0 ? 1 : 0), y + (i === 0 ? 1.0 : 0.5) * s, z + Math.sin(a) * 0.55 * s * (i > 0 ? 1 : 0), false); k.scale.set(0.38 * s, (i === 0 ? 1.4 : 0.8 + (i % 2) * 0.3) * s, 0.38 * s); k.rotation.set(i > 0 ? Math.cos(a) * 0.4 : 0, a, i > 0 ? Math.sin(a) * 0.4 : 0); }
+}
+/**
+ * Kristall-Laser (Blitz & Kristall): heller, schlanker Marmor-Turm mit leuchtenden Kristalladern, goldener Linsenring und großem Kristallbündel auf der Spitze.
+ * Stufe 1–3: höher, zweiter Linsenring, größere Kristalle. zw = Zweig (Banner).
+ */
+export function glatterLaser(stufe: number, zw = -1, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.4, 0.35, 6.2), matSteinMoos(), 0, 0.175, 0);
+  const H = 9.5 + n * 1.1;
+  teil(g, quader(5.2, 1.4, 5.2), matSteinHell(), 0, 1.05, 0); teil(g, quader(4.0, H - 1.4, 4.0), matSteinHell(), 0, 0.3 + 1.4 + (H - 1.4) / 2, 0);
+  for (const [x, z] of [[-2.1, -2.1], [2.1, -2.1], [-2.1, 2.1], [2.1, 2.1]]) teil(g, quader(0.5, H - 1.0, 0.5), matStein(), x, 1.2 + (H - 1.0) / 2, z);
+  for (const sx of [-1.1, 0, 1.1]) teil(g, quader(0.14, H - 3.0, 0.06), matKristallGlut(), sx, 2.7 + (H - 3.0) / 2, 2.03, false);
+  teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matStein(), 0, 0.3, 2.65); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.0, 1.7), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matHolzD(), 0, 0.3, 2.75);
+  scharte(g, -2.05, H * 0.5, 0.6, -Math.PI / 2); scharte(g, 2.05, H * 0.6, -0.6, Math.PI / 2);
+  const y = H + 0.3;
+  teil(g, quader(5.0, 0.4, 5.0), matSteinHell(), 0, y + 0.2, 0);
+  for (let i = 0; i < n; i++) teil(g, new THREE.TorusGeometry(1.7 - i * 0.3, 0.14, 8, 24).rotateX(Math.PI / 2), matGold(), 0, y + 0.8 + i * 0.7, 0);
+  teil(g, new THREE.CylinderGeometry(0.9, 1.4, 0.8, 8), matGold(), 0, y + 0.8, 0);
+  kristallBuendel(g, 0, y + 0.9, 0, 0.8 + n * 0.25, 5);
+  kristall(g, 2.5, 1.2, 2.0, 0.3, -0.8, 0.6); kristall(g, -2.45, H * 0.7, -1.2, 0.2, 0.9, 0.5);
+  turmBanner(g, 3.2, 3.0, 0, zw);
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Blitzspule (Blitz & Kristall): dunkler Steinturm, oben große Kupferspule (gewickelter Draht), Mittelstab mit Kristallkopf, Fangstangen an den Ecken.
+ * Stufe 1–3: höher, mehr Windungen, Kristallspitze größer. zw = Zweig (Banner).
+ */
+export function glatteBlitzspule(stufe: number, zw = -1, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.4, 0.35, 6.2), matSteinMoos(), 0, 0.175, 0);
+  const H = 8.0 + n * 0.9, r = 2.4;
+  teil(g, new THREE.CylinderGeometry(r * 1.2, r * 1.28, 0.9, 24), matStein(), 0, 0.5, 0); teil(g, zyl(r, H), matStein(), 0, H / 2 + 0.3, 0);
+  for (const f of [0.3, 0.65]) teil(g, new THREE.CylinderGeometry(r * 1.07, r * 1.07, 0.26, 24), matEisen(), 0, H * f + 0.3, 0);
+  for (const a of [0.9, 2.5, 4.0, 5.4]) teil(g, new THREE.BoxGeometry(0.1, 1.6, 0.05), matKristallGlut(), Math.cos(a) * (r + 0.04), H * 0.5, Math.sin(a) * (r + 0.04), false).rotation.y = -a;
+  teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matStein(), 0, 0.3, r + 0.1); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.0, 1.7), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matEisen(), 0, 0.3, r + 0.2);
+  const y0 = H + 0.6;
+  teil(g, new THREE.CylinderGeometry(r * 1.2, r * 1.15, 0.5, 24), matStein(), 0, y0 - 0.1, 0);
+  teil(g, new THREE.CylinderGeometry(0.3, 0.3, 4.0 + n * 0.5, 8), matEisen(), 0, y0 + 2.0, 0);
+  const w = 6 + n * 2;
+  for (let i = 0; i < w; i++) { const rr = 1.5 - 0.25 * Math.abs(i - w / 2) / (w / 2); teil(g, new THREE.TorusGeometry(rr, 0.13, 6, 20).rotateX(Math.PI / 2), matKupfer(), 0, y0 + 0.5 + i * 0.36, 0, false); }
+  const k = teil(g, new THREE.OctahedronGeometry(1, 0), matKristall(), 0, y0 + 4.6 + n * 0.5, 0, false); k.scale.set(0.55, 1.2 + n * 0.15, 0.55);
+  for (const [x, z] of [[-2.0, -2.0], [2.0, -2.0], [-2.0, 2.0], [2.0, 2.0]]) { teil(g, quader(0.12, 2.0, 0.12), matEisen(), x * 0.9, y0 + 1.0, z * 0.9); teil(g, new THREE.SphereGeometry(0.17, 8, 6), matKristallGlut(), x * 0.9, y0 + 2.1, z * 0.9, false); }
+  kristall(g, 2.3, 1.2, 1.6, 0.3, -0.8, 0.55);
+  turmBanner(g, 3.1, 1.2, 0.2, zw);
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Spiegel-Scheinwerfer (2 × 2): Steinsockel, drehbarer Eisenrahmen mit großem Messingspiegel und leuchtender Linse nach vorn, Zahnrad am Sockel, Laternen.
+ * Stufe 1–3: höher, größerer Spiegel, Kristalle.
+ */
+export function glatterScheinwerfer(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(2.6, 0.3, 2.6), matSteinMoos(), 0, 0.15, 0);
+  const H = 3.2 + n * 0.5;
+  bruchstein(g, 0, 0, 1.9, 1.9, 0.3, H, 55);
+  teil(g, new THREE.CylinderGeometry(1.0, 1.1, 0.35, 14), matEisen(), 0, H + 0.45, 0);
+  const kopf = new THREE.Group(); kopf.position.set(0, H + 1.8, 0); g.add(kopf);
+  const R = 0.9 + n * 0.15;
+  for (const s of [-1, 1]) teil(kopf, quader(0.14, R * 2 + 0.4, 0.14), matEisen(), s * (R + 0.1), 0, -0.1);
+  teil(g, quader(0.35, 1.2, 0.35), matEisen(), 0, H + 1.1, 0);
+  teil(kopf, new THREE.TorusGeometry(R, 0.1, 8, 24), matGold(), 0, 0, 0.5, false);
+  teil(kopf, new THREE.SphereGeometry(R, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2), matKupfer(), 0, 0, 0.4 - R * 0.9, false);
+  teil(kopf, new THREE.CircleGeometry(R * 0.82, 20), matFenster(), 0, 0, 0.45, false);
+  teil(kopf, new THREE.CylinderGeometry(0.2, 0.2, 0.7, 8).rotateX(Math.PI / 2), matEisen(), 0, 0, -0.1);
+  if (n >= 2) zahnrad(g, 0, H - 0.8, 0.98, 0.5, matGold());
+  laterneStab(g, -1.2, 1.1, 1.6); if (n >= 3) { kristall(g, 1.2, 0.4, 0.9, 0.2, -0.6, 0.45); kristall(g, -1.0, H + 0.3, -0.8, 0.3, 0.5, 0.4); }
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Kristall-Leuchtfeuer (2 × 2): schlanker Marmorpfeiler mit Goldbändern, oben ein großes strahlendes Kristallbündel in einer Goldfassung, Kristalladern am Schaft.
+ * Stufe 1–3: höher, größere Kristalle, Schwebering aus Gold (fest verankert).
+ */
+export function glatteKristallfeuer(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(2.6, 0.3, 2.6), matSteinMoos(), 0, 0.15, 0);
+  const H = 6.8 + n * 1.0;
+  teil(g, quader(2.0, 1.1, 2.0), matSteinHell(), 0, 0.85, 0); teil(g, quader(1.3, H - 1.1, 1.3), matSteinHell(), 0, 0.3 + 1.1 + (H - 1.1) / 2, 0);
+  for (let i = 0; i < 3; i++) teil(g, quader(1.45, 0.14, 1.45), matGold(), 0, 2.0 + i * (H / 3.4), 0);
+  for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) { const b = teil(g, quader(0.1, H - 3.0, 0.05), matKristallGlut(), Math.sin(a) * 0.67, 2.5 + (H - 3.0) / 2, Math.cos(a) * 0.67, false); b.rotation.y = a; }
+  const y = H + 0.3;
+  teil(g, new THREE.CylinderGeometry(1.1, 0.8, 0.5, 10), matGold(), 0, y + 0.25, 0);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; teil(g, quader(0.12, 0.9, 0.12), matGold(), Math.cos(a) * 0.95, y + 0.9, Math.sin(a) * 0.95); }
+  kristallBuendel(g, 0, y + 0.4, 0, 1.0 + n * 0.3, 6);
+  if (n >= 3) teil(g, new THREE.TorusGeometry(1.5, 0.08, 6, 28).rotateX(Math.PI / 2), matGold(), 0, y + 1.9, 0, false);
+  kristall(g, 1.1, 0.4, 0.9, 0.2, -0.6, 0.5); kristall(g, -1.0, 0.4, -0.9, 0.2, 0.6, 0.45);
   void volk;
   return verschmelzen(g);
 }
