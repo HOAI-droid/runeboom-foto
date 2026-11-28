@@ -94,7 +94,25 @@ let sturzKamera = 0, fehlerGemeldet = 0, kegelZeit = 0, kegelWarAn = false, beri
 let anzeigeDunkel = 0, akku = 0, planZeit = 0, uiZeit = 0;
 let panelArt: 'geb' | 'werkstatt' | 'einst' | 'ruine' | null = null;
 /** Panel nur neu schreiben, wenn sich der Inhalt ändert (sonst gehen Klicks verloren) */
-function panelSetzen(html: string): boolean { const p = $('panel'); if (p.dataset.html === html && !p.hidden) return false; p.dataset.html = html; p.innerHTML = html; p.hidden = false; return true; }
+/** Fenster ordnen, damit sich nichts überdeckt: Meldungen direkt unter die Uhr (die je nach Knöpfen höher wird), das Gebäudefenster unter Tempo-Knöpfe und Karte, über der Bauleiste, nie über den Bildrand */
+function fensterOrdnen(): void {
+  const vw = innerWidth, vh = innerHeight, uhr = $('uhr').getBoundingClientRect(), rechts = document.querySelector('.oben-rechts')?.getBoundingClientRect(), leiste = $('leiste').getBoundingClientRect(), p = $('panel'), m = $('meldungen');
+  m.style.top = Math.round(uhr.bottom + 8) + 'px';
+  let mLinks = vw;
+  if (!p.hidden) {
+    const breit = Math.min(p.offsetWidth || 300, vw - 24), links = vw - 12 - breit;
+    let top = Math.max(10, (rechts?.bottom ?? 0) + 10);
+    if (links < uhr.right && breit + 24 < vw) top = Math.max(top, uhr.bottom + 10); // ragt unter die Uhr: darunter beginnen
+    const unten = leiste.width && links < leiste.right ? leiste.top - 10 : vh - 10;
+    p.style.top = Math.round(top) + 'px'; p.style.maxHeight = Math.max(140, Math.round(unten - top)) + 'px';
+    mLinks = links;
+  }
+  // Meldungen nicht unter das Gebäudefenster schieben: schmaler werden, notfalls nach links rücken
+  const halb = mLinks - 10 - vw / 2;
+  if (halb >= 180) { m.style.width = `min(560px, ${Math.round(halb * 2)}px)`; m.style.left = '50%'; m.style.transform = 'translateX(-50%)'; }
+  else { const w = Math.max(200, mLinks - 24); m.style.width = w + 'px'; m.style.left = '12px'; m.style.transform = 'none'; }
+}
+function panelSetzen(html: string): boolean { const p = $('panel'); if (p.dataset.html === html && !p.hidden) return false; p.dataset.html = html; p.innerHTML = html; p.hidden = false; requestAnimationFrame(fensterOrdnen); return true; }
 let einfuehrungSchritt = -1, spaeherGeschickt = false, einfZu = false;
 let tippUhr = 0;
 // ================= Mehrspieler =================
@@ -523,24 +541,29 @@ function panelGeb(): void {
   if (g.umbau) werk = fort(g.umbau.t, g.umbau.dauer, 'var(--ember)', g.umbau.nach === 'haupt' ? `${t('Ausbau zur {a}', { a: HAUPT_STUFEN[(g.umbau.stufe || 2) - 1].name })}` : d.bauzeit && g.umbau.nach === g.typ && !g.umbau.stufe ? `${t('Bau (nur am Tag)')}` : g.umbau.stufe ? `${t('Ausbau auf Stufe {a}', { a: t(STUFE_NAME[g.umbau.stufe]) })}` : `${t('Umbau zu {a}', { a: t(GEBAEUDE[g.umbau.nach].name) })}`);
   else if (g.rep) werk = fort(g.rep.t, g.rep.dauer, 'var(--frost)', t('Reparatur'));
   // Aktionen als knappe Knöpfe: Titel, Kosten oder Grund
-  const akt: string[] = [];
-  const knopf = (tat: string, titel: string, kosten: string, grund: string, tipp: string, extra = '') => akt.push(`<button type="button" class="akt" data-tat="${tat}" ${extra} title="${tipp.replace(/"/g, '&quot;')}" ${grund ? 'disabled' : ''}><b>${titel}</b><small${grund ? t(' class="grund"') : ''}>${grund || kosten}</small></button>`);
-  if (!g.umbau && !g.rep && kaputt) knopf('reparieren', t('Reparieren'), kostenHtml(rk), !tag ? t('nur am Tag') : s.fehlt(rk), t('Arbeiter bessern das Gebäude aus.'));
-  const o = s.stufeOption(g);
-  if (o && !g.umbau) knopf('stufe', `${t('Stufe {a}', { a: t(STUFE_NAME[o.stufe]) })}`, kostenHtml(o.kosten), o.grund || '', d.arbeit || d.umwandeln ? t('Mehr Arbeiter, mehr Ertrag, größerer Umkreis.') : g.typ === 'haus' ? t('Mehr Wohnraum.') : t('Mehr Schaden, Haltbarkeit und Reichweite.'));
+  // Knöpfe nach Abschnitten: Ausbau (Stufen), Spezialisierung (Umrüsten, Zweige), Verschmelzen, Sonstiges
+  const gruppen: { titel: string; k: string[] }[] = []; let cur: string[] = [];
+  const abschnitt = (titel: string) => { cur = []; gruppen.push({ titel, k: cur }); };
+  const knopf = (tat: string, titel: string, kosten: string, grund: string, tipp: string, extra = '') => cur.push(`<button type="button" class="akt" data-tat="${tat}" ${extra} title="${tipp.replace(/"/g, '&quot;')}" ${grund ? 'disabled' : ''}><b>${titel}</b><small${grund ? t(' class="grund"') : ''}>${grund || kosten}</small></button>`);
+  abschnitt(t('Ausbau'));
+  if (!g.umbau) for (const o of s.stufeOptionen(g)) knopf('stufe', `${t('Stufe {a}', { a: t(STUFE_NAME[o.stufe]) })}`, kostenHtml(o.kosten), o.grund || '', d.arbeit || d.umwandeln ? t('Mehr Arbeiter, mehr Ertrag, größerer Umkreis.') : g.typ === 'haus' ? t('Mehr Wohnraum.') : t('Mehr Schaden, Haltbarkeit und Reichweite.'), `data-ziel="${o.stufe}"`);
   if (g.typ === 'haupt' && !g.umbau) { const st = s.hauptAusbau(); if (st) { const frei = !st.braucht || s.erfindungen.has(st.braucht); knopf('ausbau', `${t('Zur {a}', { a: t(st.name) })}`, kostenHtml(st.kosten), !frei ? `${t('braucht {a}', { a: t(ERFINDUNGEN[st.braucht!].name) })}` : !tag ? t('nur am Tag') : s.fehlt(st.kosten), `${t('{a} Haltbarkeit {b}, bis zu {c} Türme, Wohnraum {d}.', { a: t(st.kurz), b: st.hp, c: st.tuerme, d: st.wohnraum })}`); } }
+  abschnitt(t('Spezialisierung'));
   if (!g.umbau) for (const nach of s.umruestOptionen(g)) {
     const nd = GEBAEUDE[nach], frei = s.freigeschaltet(nach);
     const grund = !frei ? `${t('braucht {a}', { a: t(ERFINDUNGEN[nd.braucht!].name) })}` : nd.zeitalter === 5 && g.stufe < 3 ? t('erst Stufe III') : !tag ? t('nur am Tag') : s.fehlt(nd.kosten);
     if (nd.zweige) for (const zw of nd.zweige) knopf('umr', `${t(nd.name)}: ${t(zw.name)}`, kostenHtml(nd.kosten), grund, `${t(nd.kurz)} ${t(zw.kurz)}`, `data-nach="${nach}" data-zweig="${zw.id}"`);
     else knopf('umr', t(nd.name), kostenHtml(nd.kosten), grund, t(nd.kurz), `data-nach="${nach}"`);
   }
+  abschnitt(t('Verschmelzen'));
   if (!g.umbau) s.verschmelzOptionen(g).forEach((v, i) => { const nd = GEBAEUDE[v.ergebnis]; knopf('vs', `+ ${t(GEBAEUDE[v.partner.typ].name)} → ${s.entdeckt.has(v.ergebnis) ? nd.name : '???'}`, kostenHtml(nd.kosten), !tag ? t('nur am Tag') : s.fehlt(nd.kosten), t('Verschmelzen: Zwei benachbarte Türme werden zu einem neuen.'), `data-i="${i}"`); });
+  abschnitt(t('Sonstiges'));
+  if (!g.umbau && !g.rep && kaputt) knopf('reparieren', t('Reparieren'), kostenHtml(rk), !tag ? t('nur am Tag') : s.fehlt(rk), t('Arbeiter bessern das Gebäude aus.'));
   if (g.typ !== 'haupt' && g.typ !== 'werkstatt') knopf('abreissen', t('Abreißen'), t('halbe Kosten zurück'), '', t('Gebäude abreißen.'));
   const html = `<button class="schliessen" type="button" aria-label="Schließen">×</button><h2>${t(d.name)}</h2><p class="kurz">${t(d.kurz)}</p>
     <div class="zeile"><span>${t('Haltbarkeit')}</span><span>${Math.ceil(g.hp)} / ${g.max}</span></div><div class="hp"><div style="width:${(100 * g.hp) / g.max}%"></div></div>
     <div class="werte">${zeilen.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('')}</div>${werk}
-    ${akt.length ? `<div class="aktionen">${akt.join('')}</div>` : ''}`;
+    ${gruppen.filter((x) => x.k.length).map((x) => `<div class="abschnitt">${x.titel}</div><div class="aktionen">${x.k.join('')}</div>`).join('')}`;
   if (!panelSetzen(html)) return;
   const p = $('panel');
   p.querySelector<HTMLButtonElement>('.schliessen')!.onclick = () => waehle(null);
@@ -552,7 +575,7 @@ function panelGeb(): void {
       if (t === 'umr' && befehl({ art: 'umruesten', geb: g.id, nach: b.dataset.nach as GebTyp, zweig: b.dataset.zweig })) klang.spiele('bau', 0.8);
       if (t === 'vs') { const v = s.verschmelzOptionen(g)[Number(b.dataset.i)]; if (v && befehl({ art: 'verschmelzen', geb: g.id, partner: v.partner.id })) { klang.spiele('bau', 0.8); if (!s.gebaeude.includes(g)) { const zz = s.gebaeude.find((x) => x.umbau?.nach === v.ergebnis); waehle(zz || null); return; } } }
       if (t === 'ausbau' && befehl({ art: 'burg' })) klang.spiele('bau', 0.8);
-      if (t === 'stufe' && befehl({ art: 'stufe', geb: g.id })) klang.spiele('bau', 0.8);
+      if (t === 'stufe' && befehl({ art: 'stufe', geb: g.id, ziel: Number(b.dataset.ziel) || undefined })) klang.spiele('bau', 0.8);
       panelGeb();
     };
   });
@@ -1187,6 +1210,7 @@ $('karte').addEventListener('click', (e) => {
 // ================= Anzeige oben =================
 function anzeige(): void {
   if (!spiel) return;
+  fensterOrdnen();
   const s = spiel, R = s.anzeigeRes();
   koopAnzeige();
   $('res').innerHTML = (['holz', 'stein', 'kristall', 'nahrung', 'erz', 'balken', 'stahl', 'linsen'] as Res[]).filter((r) => ['holz', 'stein', 'kristall', 'nahrung'].includes(r) || R[r] > 0).map((r) => `<span title="${t(RES_NAME[r])}"><i class="${r}"></i>${Math.floor(R[r])}</span>`).join('');

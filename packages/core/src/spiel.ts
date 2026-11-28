@@ -83,7 +83,7 @@ export type Befehl = (
   | { art: 'abreissen'; geb: number }
   | { art: 'reparieren'; geb: number }
   | { art: 'umruesten'; geb: number; nach: GebTyp; zweig?: string }
-  | { art: 'stufe'; geb: number }
+  | { art: 'stufe'; geb: number; ziel?: number }
   | { art: 'burg' }
   | { art: 'verschmelzen'; geb: number; partner: number }
   | { art: 'erfinden'; erf: ErfId }
@@ -329,21 +329,25 @@ export class Spiel {
   /** Lässt sich der Gebäudetyp in Stufen I–III ausbauen? */
   static hatStufen(typ: GebTyp): boolean { const d = GEBAEUDE[typ]; return !!d.stufen || (!!d.kampf && typ !== 'haupt') || linie(typ) === 'licht'; }
   /** nächste Stufe eines Gebäudes oder ein Grund, warum es nicht geht */
-  stufeOption(g: Geb): { stufe: number; kosten: Kosten; grund?: string } | undefined {
-    if (g.typ === 'haupt' || !Spiel.hatStufen(g.typ) || g.stufe >= 3) return undefined;
-    const stufe = g.stufe + 1, kosten = this.stufenKostenJetzt(g.typ, stufe), b = STUFE_BRAUCHT[stufe];
+  stufeOption(g: Geb, ziel = g.stufe + 1): { stufe: number; kosten: Kosten; grund?: string } | undefined {
+    if (g.typ === 'haupt' || !Spiel.hatStufen(g.typ) || g.stufe >= 3 || ziel <= g.stufe || ziel > 3) return undefined;
+    // mehrere Stufen auf einmal: Kosten aller übersprungenen Stufen zusammen, jede nötige Erfindung muss da sein
+    const stufe = ziel, kosten: Kosten = {}; let b: ErfId | undefined;
+    for (let st = g.stufe + 1; st <= ziel; st++) { for (const [r, n] of Object.entries(this.stufenKostenJetzt(g.typ, st))) kosten[r as Res] = (kosten[r as Res] || 0) + (n as number); if (!b && !this.erfindungen.has(STUFE_BRAUCHT[st])) b = STUFE_BRAUCHT[st]; }
     let grund: string | undefined;
-    if (!this.erfindungen.has(b)) grund = tr('Braucht die Erfindung {a}.', { a: tr(ERFINDUNGEN[b].name) });
+    if (b) grund = tr('Braucht die Erfindung {a}.', { a: tr(ERFINDUNGEN[b].name) });
     else if (this.phase !== 'tag') grund = tr('Ausgebaut wird nur am Tag.');
     else if (g.umbau) grund = tr('Erst den laufenden Bau abwarten.');
     else if (!this.kannBezahlen(kosten)) grund = this.fehlt(kosten);
     return { stufe, kosten, grund };
   }
-  stufeAusbauen(g: Geb): boolean {
-    const o = this.stufeOption(g); if (!o) return false;
+  /** alle Ausbauziele (nächste Stufe und, wenn möglich, direkt Stufe III) */
+  stufeOptionen(g: Geb): { stufe: number; kosten: Kosten; grund?: string }[] { const l: { stufe: number; kosten: Kosten; grund?: string }[] = []; for (let z = g.stufe + 1; z <= 3; z++) { const o = this.stufeOption(g, z); if (o) l.push(o); } return l; }
+  stufeAusbauen(g: Geb, ziel?: number): boolean {
+    const o = this.stufeOption(g, ziel ?? g.stufe + 1); if (!o) return false;
     if (o.grund) { this.melde(o.grund, 'schlecht'); return false; }
     for (const [r, n] of Object.entries(o.kosten)) this.res[r as Res] -= n as number;
-    g.umbau = { t: 0, dauer: UMBAU_DAUER, nach: g.typ, zweig: g.zweig, stufe: o.stufe }; g.rep = undefined;
+    g.umbau = { t: 0, dauer: UMBAU_DAUER * (1 + 0.6 * (o.stufe - g.stufe - 1)), nach: g.typ, zweig: g.zweig, stufe: o.stufe }; g.rep = undefined;
     this.ereignisse.push({ art: 'reparatur', geb: g, fertig: false });
     return true;
   }
@@ -619,7 +623,7 @@ export class Spiel {
       case 'abreissen': { const g = geb(b.geb); if (g) { const n = this.gebaeude.length; this.abreissen(g); ok = this.gebaeude.length < n; } break; }
       case 'reparieren': { const g = geb(b.geb); ok = !!g && this.reparieren(g); break; }
       case 'umruesten': { const g = geb(b.geb); ok = !!g && this.umruesten(g, b.nach, b.zweig); break; }
-      case 'stufe': { const g = geb(b.geb); ok = !!g && this.stufeAusbauen(g); break; }
+      case 'stufe': { const g = geb(b.geb); ok = !!g && this.stufeAusbauen(g, b.ziel); break; }
       case 'burg': ok = this.hauptAusbauen(); break;
       case 'verschmelzen': { const g = geb(b.geb), p = geb(b.partner); ok = !!g && !!p && this.verschmelzen(g, p); break; }
       case 'erfinden': ok = this.erfinden(b.erf); break;

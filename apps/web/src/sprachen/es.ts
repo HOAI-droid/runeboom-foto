@@ -853,5 +853,9 @@ export const ES: Record<string, string> = {
  "Großer Schlag": "Gran golpe",
  "Fähigkeit": "Habilidad",
  "{a} · zweimal je Nacht": "{a} · dos veces por noche",
- "{a} ab Stufe III": "{a} desde el nivel III"
+ "{a} ab Stufe III": "{a} desde el nivel III",
+ "Ausbau": "Mejora",
+ "Spezialisierung": "Especialización",
+ "Verschmelzen": "Fusionar",
+ "Sonstiges": "Otros",
 };

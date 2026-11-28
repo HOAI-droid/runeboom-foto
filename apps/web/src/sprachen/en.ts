@@ -853,5 +853,9 @@ export const EN: Record<string, string> = {
  "Großer Schlag": "Great Strike",
  "Fähigkeit": "Ability",
  "{a} · zweimal je Nacht": "{a} · twice per night",
- "{a} ab Stufe III": "{a} from tier III"
+ "{a} ab Stufe III": "{a} from tier III",
+ "Ausbau": "Upgrade",
+ "Spezialisierung": "Specialisation",
+ "Verschmelzen": "Fuse",
+ "Sonstiges": "Other",
 };
