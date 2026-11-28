@@ -988,3 +988,78 @@ export function glatterGlutmoerser(stufe: number, volk = ''): THREE.Group {
   teil(g, new THREE.CircleGeometry(0.75, 14), matOfenglut(), 0, 6.62, 0.38, false).rotation.x = -Math.PI / 2 - 0.35;
   return verschmelzen(g);
 }
+
+// ---------- Türme des 5. Zeitalters (Äther & Sterne): Ätherbogen, Sternkanone, Lichtsäule ----------
+const matAether = () => stoff('aether', () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#b7e8ff').multiplyScalar(1.6), toneMapped: false }));
+const matLichtbahn = () => stoff('lichtbahn', () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#dff6ff').multiplyScalar(1.3), transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }));
+/**
+ * Ätherbogen: heller Marmorturm mit Goldbändern, oben ein riesiger Bogen aus Gold und Kristall, dessen Sehne aus Licht besteht; Pfeil aus Licht liegt auf.
+ * Stufe 1–3: höher, größerer Bogen, Kristallringe. zw: nicht benutzt (keine Zweige im 5. Zeitalter).
+ */
+export function glatterAetherbogen(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.4, 0.35, 6.2), matSteinMoos(), 0, 0.175, 0);
+  const H = 9.5 + n * 1.0;
+  teil(g, quader(5.2, 1.5, 5.2), matSteinHell(), 0, 1.05, 0); teil(g, quader(3.6, H - 1.5, 3.6), matSteinHell(), 0, 0.3 + 1.5 + (H - 1.5) / 2, 0);
+  for (const f of [0.3, 0.55, 0.8]) teil(g, quader(3.85, 0.2, 3.85), matGold(), 0, H * f + 0.3, 0);
+  for (const [x, z] of [[-1.9, -1.9], [1.9, -1.9], [-1.9, 1.9], [1.9, 1.9]]) { teil(g, quader(0.4, H - 1.2, 0.4), matStein(), x, 1.2 + (H - 1.2) / 2, z); teil(g, new THREE.SphereGeometry(0.28, 8, 6), matGold(), x, H + 0.1, z, false); }
+  for (const sx of [-0.9, 0.9]) teil(g, quader(0.12, H - 3.0, 0.05), matAether(), sx, 2.7 + (H - 3.0) / 2, 1.83, false);
+  teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matStein(), 0, 0.3, 2.65); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.0, 1.7), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matHolzD(), 0, 0.3, 2.75);
+  const y = H + 0.4, R = 2.2 + n * 0.5;
+  teil(g, quader(4.6, 0.4, 4.6), matGold(), 0, y, 0);
+  const bg = teil(g, new THREE.TorusGeometry(R, 0.22, 8, 36, Math.PI), matGold(), 0, y + 0.6, 0.3, false); bg.rotation.set(0, 0, 0); bg.rotation.z = 0;
+  const bg2 = teil(g, new THREE.TorusGeometry(R, 0.1, 6, 36, Math.PI), matKristall(), 0, y + 0.6, 0.3, false); bg2.scale.set(1, 1, 1);
+  for (let i = 0; i < 5; i++) { const a = Math.PI * (0.12 + 0.19 * i), k = teil(g, new THREE.OctahedronGeometry(1, 0), matKristall(), Math.cos(a) * R, y + 0.6 + Math.sin(a) * R, 0.3, false); k.scale.set(0.2, 0.5, 0.2); k.rotation.z = a - Math.PI / 2; }
+  teil(g, quader(0.04, 2 * R, 0.04), matAether(), 0, y + 0.6, 0.3 + 0.0, false).rotation.z = 0;
+  teil(g, quader(0.08, 0.08, 3.4), matAether(), 0, y + 0.6 + R * 0.2, 1.4, false);
+  teil(g, new THREE.ConeGeometry(0.2, 0.6, 6).rotateX(Math.PI / 2), matAether(), 0, y + 0.6 + R * 0.2, 3.2, false);
+  if (n >= 3) { teil(g, new THREE.TorusGeometry(1.0, 0.07, 6, 24).rotateX(Math.PI / 2), matGold(), 0, y + 2.4 + R, 0.3, false); kristall(g, 2.6, 1.3, 2.2, 0.3, -0.8, 0.6); }
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Sternkanone: dunkler Turm mit Sternkuppel, schwere Kanone mit Sternenmündung auf drehbarer Lafette, Sternkristalle um die Mündung und Goldringe.
+ * Stufe 1–3: höher, zweiter Ring, größere Kristalle.
+ */
+export function glatteSternkanone(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.4, 0.35, 6.2), matSteinMoos(), 0, 0.175, 0);
+  const H = 8.2 + n * 0.9, r = 2.5;
+  teil(g, new THREE.CylinderGeometry(r * 1.2, r * 1.3, 1.0, 26), matStein(), 0, 0.55, 0); teil(g, zyl(r, H), matStein(), 0, H / 2 + 0.3, 0);
+  for (const f of [0.3, 0.65, 1.0]) teil(g, new THREE.CylinderGeometry(r * 1.07, r * 1.07, 0.28, 26), matGold(), 0, H * f + 0.3, 0);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.2; teil(g, new THREE.BoxGeometry(0.1, H * 0.6, 0.04), matAether(), Math.cos(a) * (r + 0.03), H * 0.5, Math.sin(a) * (r + 0.03), false).rotation.y = -a; }
+  teil(g, rahmen(1.1, 1.8, 0.2, 0.45), matStein(), 0, 0.3, r + 0.1); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.1, 1.8), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matEisen(), 0, 0.3, r + 0.2);
+  const y0 = H + 0.6;
+  teil(g, new THREE.CylinderGeometry(r * 1.3, r * 1.2, 0.5, 26), matStein(), 0, y0 - 0.1, 0);
+  teil(g, new THREE.CylinderGeometry(1.5, 1.8, 1.0, 16), matEisen(), 0, y0 + 0.55, 0); teil(g, quader(2.6, 0.5, 1.8), matEisen(), 0, y0 + 1.3, 0);
+  const rohr = new THREE.Group(); rohr.position.set(0, y0 + 1.7, 0); rohr.rotation.x = -0.28; g.add(rohr);
+  teil(rohr, new THREE.CylinderGeometry(0.62, 0.85, 4.6, 16).rotateX(Math.PI / 2), matEisen(), 0, 0, 1.6);
+  for (const z of [0.4, 1.6, 2.8]) teil(rohr, new THREE.TorusGeometry(0.75 - z * 0.03, 0.08, 6, 16), matGold(), 0, 0, z, false);
+  teil(rohr, new THREE.CylinderGeometry(0.42, 0.42, 0.06, 14).rotateX(Math.PI / 2), matAether(), 0, 0, 3.95, false);
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, k = teil(rohr, new THREE.OctahedronGeometry(1, 0), matKristall(), Math.cos(a) * 0.85, Math.sin(a) * 0.85, 3.7, false); k.scale.set(0.12, 0.12, 0.5 + n * 0.12); }
+  const st = teil(g, new THREE.OctahedronGeometry(1, 0), matKristall(), 0, y0 + 3.7, -1.2, false); st.scale.set(0.5, 1.1 + n * 0.2, 0.5);
+  if (n >= 2) teil(g, new THREE.TorusGeometry(1.2, 0.08, 6, 24).rotateX(Math.PI / 2), matGold(), 0, y0 + 3.2, -1.2, false);
+  if (n >= 3) { kristall(g, 2.5, 1.4, 1.9, 0.3, -0.8, 0.6); kristall(g, -2.4, H * 0.6, 1.0, 0.2, 0.8, 0.55); }
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Lichtsäule (2 × 2): schlanke Marmorsäule mit Goldringen und Kristallkern, aus der Spitze steigt eine Lichtbahn (durchscheinend) in den Himmel.
+ * Stufe 1–3: höher, mehr Ringe, breitere Lichtbahn.
+ */
+export function glatteLichtsaeule(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(2.6, 0.3, 2.6), matSteinMoos(), 0, 0.15, 0);
+  const H = 7.4 + n * 1.0;
+  teil(g, quader(2.0, 1.1, 2.0), matSteinHell(), 0, 0.85, 0); teil(g, quader(1.2, H - 1.1, 1.2), matSteinHell(), 0, 0.3 + 1.1 + (H - 1.1) / 2, 0);
+  for (let i = 0; i < 2 + n; i++) teil(g, quader(1.4, 0.14, 1.4), matGold(), 0, 2.0 + i * (H - 2.2) / (1 + n), 0);
+  for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) teil(g, quader(0.08, H - 2.6, 0.04), matAether(), Math.sin(a) * 0.62, 2.3 + (H - 2.6) / 2, Math.cos(a) * 0.62, false).rotation.y = a;
+  const y = H + 0.3;
+  teil(g, new THREE.CylinderGeometry(1.0, 0.7, 0.5, 10), matGold(), 0, y + 0.25, 0);
+  const k = teil(g, new THREE.OctahedronGeometry(1, 0), matKristall(), 0, y + 1.5, 0, false); k.scale.set(0.5 + n * 0.1, 1.2 + n * 0.2, 0.5 + n * 0.1);
+  teil(g, new THREE.CylinderGeometry(0.28 + n * 0.1, 0.4 + n * 0.12, 26, 12, 1, true), matLichtbahn(), 0, y + 14.5, 0, false);
+  for (let i = 0; i < n + 1; i++) teil(g, new THREE.TorusGeometry(1.0 + i * 0.25, 0.05, 6, 24).rotateX(Math.PI / 2), matGold(), 0, y + 2.4 + i * 0.7, 0, false);
+  kristall(g, 1.1, 0.4, 0.9, 0.2, -0.6, 0.5); kristall(g, -1.0, 0.4, -0.9, 0.2, 0.6, 0.45);
+  void volk;
+  return verschmelzen(g);
+}
