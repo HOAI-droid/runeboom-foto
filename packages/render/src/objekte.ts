@@ -233,14 +233,14 @@ class Tierwelt {
   private rehe: Reh[] = []; private schwaerme: Schwarm[] = []; private spruenge: Sprung[] = [];
   private schars: (Schar | GlattSchar)[]; private vogelSchar: Schar | GlattSchar; private eule: boolean; private fischSchar: Schar; private sucheZeit = 0;
   /** Tierarten (Name der gebackenen Figur, Schrittlänge, Gehtempo, Fluchttempo, Schatten) */
-  private arten: { name: string; schritt: number; tempo: number; flucht: number; max: number; schatten: boolean }[] = [];
+  private arten: { name: string; schritt: number; tempo: number; flucht: number; max: number; schatten: boolean; g: number }[] = [];
   constructor(scene: THREE.Scene, private spiel: Spiel) {
     const mk = (fn: (g: Grid) => void) => { const g = new Grid(); fn(g); return g; };
     if (GLATT.an && tiereBereit() && tierTeile('deer_1')) {
-      this.arten = [{ name: 'deer_1', schritt: 0.9, tempo: 1.1, flucht: 7, max: 8, schatten: true }, { name: 'deer_2', schritt: 0.8, tempo: 1.1, flucht: 7, max: 24, schatten: true }, { name: 'fox', schritt: 0.55, tempo: 1.3, flucht: 8, max: 6, schatten: true }, { name: 'rabbit', schritt: 0.35, tempo: 1.0, flucht: 8, max: 16, schatten: false },
-        { name: 'squirrel', schritt: 0.25, tempo: 1.2, flucht: 7, max: 10, schatten: false }, { name: 'hedgehog', schritt: 0.1, tempo: 0.4, flucht: 1, max: 6, schatten: false }, { name: 'boar', schritt: 0.55, tempo: 1.2, flucht: 7, max: 12, schatten: true }];
+      this.arten = [{ name: 'deer_1', schritt: 1.0, tempo: 1.1, flucht: 7, max: 8, schatten: true, g: 1.15 }, { name: 'deer_2', schritt: 0.9, tempo: 1.1, flucht: 7, max: 24, schatten: true, g: 1.15 }, { name: 'fox', schritt: 0.55, tempo: 1.3, flucht: 8, max: 6, schatten: true, g: 1 }, { name: 'rabbit', schritt: 0.22, tempo: 1.0, flucht: 8, max: 16, schatten: false, g: 0.6 },
+        { name: 'squirrel', schritt: 0.25, tempo: 1.2, flucht: 7, max: 10, schatten: false, g: 0.95 }, { name: 'hedgehog', schritt: 0.1, tempo: 0.4, flucht: 1, max: 6, schatten: false, g: 1.1 }, { name: 'boar', schritt: 0.55, tempo: 1.2, flucht: 7, max: 12, schatten: true, g: 1.05 }];
       this.schars = this.arten.map((a) => new GlattSchar(tierTeile(a.name)!, a.max, scene, a.schatten));
-    } else { this.arten = [{ name: 'reh', schritt: 0.6, tempo: 1.2, flucht: 6, max: 40, schatten: true }]; this.schars = [new Schar(mk(rehModell), 0.13, 40, scene, true, REH)]; }
+    } else { this.arten = [{ name: 'reh', schritt: 0.6, tempo: 1.2, flucht: 6, max: 40, schatten: true, g: 1 }]; this.schars = [new Schar(mk(rehModell), 0.13, 40, scene, true, REH)]; }
     this.eule = GLATT.an && tiereBereit() && !!tierTeile('owl');
     this.vogelSchar = this.eule ? new GlattSchar(tierTeile('owl')!, 60, scene, false) : new Schar(mk(vogelModell), 0.1, 60, scene, false, VOGEL);
     this.fischSchar = new Schar(mk(fischModell), 0.09, 12, scene, false);
@@ -291,7 +291,7 @@ class Tierwelt {
       }
       r.gang += ((geht ? 1 : 0) - r.gang) * Math.min(1, dt * 6);
       const kopf = !geht && r.warte > 0 && Math.sin(t * 0.7 + r.phase) > 0.2 ? 0.35 : 0; // grasen: nach vorn geneigt
-      this.schars[r.art].setze(r.x, hoehe(r.x, r.z), r.z, r.richtung, 0, kopf, 1, { phase: r.phase, gang: r.gang });
+      this.schars[r.art].setze(r.x, hoehe(r.x, r.z), r.z, r.richtung, 0, kopf, A.g, { phase: r.phase, gang: r.gang });
     }
     this.rehe = this.rehe.filter((r) => Math.hypot(r.x - ziel.x, r.z - ziel.z) < 140 && !(r.flieht && Math.hypot(r.x - ziel.x, r.z - ziel.z) > 90));
     for (const s of this.schars) s.ende();
