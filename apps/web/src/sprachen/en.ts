@@ -597,6 +597,7 @@ export const EN: Record<string, string> = {
  "Hier liegt ein Felsen.": "A rock lies here.",
  "Der Boden ist zu uneben.": "The ground is too uneven.",
  "Eine Fischerhütte braucht Wasser in der Nähe.": "A fisher's hut needs water nearby.",
+ "Eine Erzmine braucht Felswände oder Berge in der Nähe.": "An ore mine needs rock faces or mountains nearby.",
  "Eine Kristallmine muss an einem Kristallfeld stehen.": "A crystal mine must stand at a crystal field.",
  "{a} kostet {b}. {c}": "{a} costs {b}. {c}",
  "Das bleibt stehen.": "That stays.",

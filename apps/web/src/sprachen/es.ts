@@ -597,6 +597,7 @@ export const ES: Record<string, string> = {
  "Hier liegt ein Felsen.": "Aquí hay una roca.",
  "Der Boden ist zu uneben.": "El suelo es demasiado irregular.",
  "Eine Fischerhütte braucht Wasser in der Nähe.": "Una cabaña de pescador necesita agua cerca.",
+ "Eine Erzmine braucht Felswände oder Berge in der Nähe.": "Una mina de mineral necesita paredes rocosas o montañas cerca.",
  "Eine Kristallmine muss an einem Kristallfeld stehen.": "Una mina de cristal debe estar junto a un campo de cristal.",
  "{a} kostet {b}. {c}": "{a} cuesta {b}. {c}",
  "Das bleibt stehen.": "Eso se queda.",

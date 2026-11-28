@@ -474,6 +474,7 @@ export class Spiel {
     }
     if (hi - lo > (typ === 'mauer' ? 2 : 1)) return { ok: false, grund: tr('Der Boden ist zu uneben.'), y: 0 };
     if (typ === 'fischer' && !this.quellen('fischer', x0 + def.w / 2, z0 + def.d / 2, GEBAEUDE.fischer.arbeit!.radius, false).length) return { ok: false, grund: tr('Eine Fischerhütte braucht Wasser in der Nähe.'), y: 0 };
+    if (typ === 'erzmine' && !this.quellen('erzmine', x0 + def.w / 2, z0 + def.d / 2, GEBAEUDE.erzmine.arbeit!.radius, false).length) return { ok: false, grund: tr('Eine Erzmine braucht Felswände oder Berge in der Nähe.'), y: 0 };
     if (typ === 'kristall' && !orte().some((o) => o.typ === 'kristall' && mhypot(o.x - (x0 + 2), o.z - (z0 + 2)) < 10)) return { ok: false, grund: tr('Eine Kristallmine muss an einem Kristallfeld stehen.'), y: 0 };
     return { ok: true, y: hi + 1 };
   }
@@ -1393,6 +1394,8 @@ export class Spiel {
       if (typ === 'holz' && dk?.art === 'baum') out.push({ x: x + 0.5, z: z + 0.5, k, d, dauerhaft: false });
       if (typ === 'stein' && dk?.art === 'fels') out.push({ x: x + 0.5, z: z + 0.5, k, d, dauerhaft: false });
       if (typ === 'stein' && (s.a === 'fels' || s.a === 'schnee') && !this.gebAn(x, z)) out.push({ x: x + 0.5, z: z + 0.5, k: -1, d: d + 6, dauerhaft: true });
+      // Erzmine: Bergleute schlagen Roherz aus Felswänden und Bergen (unerschöpflich)
+      if (typ === 'erzmine' && (s.a === 'fels' || s.a === 'schnee') && !this.gebAn(x, z)) out.push({ x: x + 0.5, z: z + 0.5, k: -1, d, dauerhaft: true });
     }
     return out.sort((a, b) => a.d - b.d);
   }
