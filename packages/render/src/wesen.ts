@@ -273,6 +273,18 @@ function menschBauen(o: MenschOpt): Teil[] {
   return [rumpf, ...bein(-0.1, 1), ...bein(0.1, -1), ...arm(-1), ...arm(1)];
 }
 
+/** Werkzeug für gebackene Figuren (leute.ts): Axt/Hacke in der Hand (hand = Handpunkt rechts, Blick +z), Sack auf dem Rücken */
+export function werkzeugGeo(art: string, hand: V3): THREE.BufferGeometry[] {
+  DETAIL = 1;
+  try {
+    const holz = fell('#6b4a2f', 0.15, 3, 0.1), eisen = fell('#9aa0a6', 0.12, 4, 0.2), [hx, hy, hz] = hand;
+    if (art === 'axt') return [roehre([hx, hy - 0.13, hz - 0.02], [hx, hy + 0.65, hz + 0.2], 0.02, 0.017, holz, 6), blob(0.016, 0.1, 0.07, hx, hy + 0.63, hz + 0.25, eisen, 0.05, 0), blob(0.03, 0.045, 0.045, hx, hy + 0.66, hz + 0.2, eisen, 0.05, 0)];
+    if (art === 'hacke') return [roehre([hx, hy - 0.13, hz - 0.02], [hx, hy + 0.65, hz + 0.2], 0.02, 0.017, holz, 6), roehre([hx, hy + 0.67, hz + 0.1], [hx, hy + 0.55, hz + 0.35], 0.026, 0.01, eisen, 5), blob(0.034, 0.034, 0.034, hx, hy + 0.66, hz + 0.2, eisen, 0.05, 0)];
+    if (art === 'sack') { const s = fell('#b49c6c', 0.15, 5, 0.15); return [blob(0.19, 0.22, 0.11, 0, 1.25, -0.2, s, 0.16), roehre([-0.2, 1.46, 0.02], [-0.1, 1.2, -0.14], 0.015, 0.015, fell('#3a2a1e', 0.1, 6, 0.05), 4), roehre([0.2, 1.46, 0.02], [0.1, 1.2, -0.14], 0.015, 0.015, fell('#3a2a1e', 0.1, 6, 0.05), 4)]; }
+    return [];
+  } finally { DETAIL = 2; }
+}
+
 export type WesenArt = 'moorwicht' | 'wolf' | 'wolfDunkel' | 'troll' | 'drachling' | 'rochen' | 'aschegeist' | 'steinwerfer' | 'schamane' | 'schildwaechter' | 'rissfuerst' | 'trollPanzer' | 'drachenFeuer';
 export function glatteWesen(art: WesenArt): Teil[] {
   switch (art) {
