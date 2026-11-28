@@ -227,6 +227,52 @@ function drachenFeuer(): Teil[] {
   return [teil([], [kegel([0, 0.7, 4.9], [0, 0.1, 13.5], 1.0, heiss, 9), kegel([0.2, 0.7, 4.9], [0.9, 0.3, 11], 0.5, heiss, 7), kegel([-0.2, 0.7, 4.9], [-0.9, 0.2, 10.5], 0.5, heiss, 7)])];
 }
 
+
+// ---------- Menschen: Bewohner, Arbeiter, Baumeister, Schützen (≈ 1,9 Blöcke mit Haar, Blick nach +z, Füße bei y = 0) ----------
+export interface MenschOpt { hose: string; kleid: string; haut: string; haar?: string; bart?: string; helm?: string; kapuze?: string; brille?: boolean; schuerze?: string; werkzeug?: string; schuh?: string; guertel?: string }
+/**
+ * Glatter Mensch aus weichen Körperteilen: Rumpf mit Tunika und Gürtel, Kopf mit Nase, Ohren, Augen und Mund, Haar/Bart/Helm/Kapuze/Brille,
+ * Beine und Arme mit Gelenken (Hüfte → Knie, Schulter → Ellbogen), Stiefel, Hände; Werkzeug (Axt, Hacke) oder Sack je nach Beruf.
+ * Wenige, niedrig aufgelöste Teile (≈ 2000 Dreiecke), weil viele Menschen zugleich zu sehen sind.
+ */
+export function glatterMensch(o: MenschOpt): Teil[] {
+  DETAIL = 1; try { return menschBauen(o); } finally { DETAIL = 2; }
+}
+function menschBauen(o: MenschOpt): Teil[] {
+  const sd = (o.kleid.charCodeAt(1) * 7 + o.kleid.charCodeAt(3) * 3 + o.hose.charCodeAt(2)) % 90;
+  const haut = fell(o.haut, 0.05, sd, 0.1), kleid = fell(o.kleid, 0.12, sd + 1, 0.1), hose = fell(o.hose, 0.1, sd + 2, 0.08), schuh = fell(o.schuh ?? '#3a2c22', 0.12, sd + 3, 0.06), leder = fell(o.guertel ?? '#3a2a1e', 0.1, sd + 4, 0.06);
+  const dunkel = fell('#1d1a18', 0, 1, 0), mund = fell('#9a5a50', 0.05, 2, 0), holz = fell('#6b4a2f', 0.15, sd + 5, 0.1), eisen = fell('#9aa0a6', 0.12, sd + 6, 0.2), gold = fell('#c9a043', 0.1, sd + 7, 0.2);
+  const haar = o.haar ? fell(o.haar, 0.16, sd + 8, 0.2) : null;
+  const k: THREE.BufferGeometry[] = [], glow: THREE.BufferGeometry[] = [];
+  // Rumpf
+  k.push(blob(0.2, 0.14, 0.14, 0, 0.96, 0, hose, 0.04), blob(0.24, 0.33, 0.16, 0, 1.25, 0, kleid, 0.06), blob(0.225, 0.14, 0.14, 0, 1.4, 0.03, kleid, 0.05), blob(0.27, 0.2, 0.19, 0, 1.02, 0, kleid, 0.06),
+    blob(0.262, 0.032, 0.18, 0, 1.1, 0, leder, 0.02, 1), blob(0.04, 0.04, 0.02, 0, 1.1, 0.178, gold, 0.05, 0), roehre([0, 1.48, 0], [0, 1.62, 0.01], 0.06, 0.05, haut, 6),
+    blob(0.09, 0.09, 0.09, -0.25, 1.46, 0, kleid, 0.05, 0), blob(0.09, 0.09, 0.09, 0.25, 1.46, 0, kleid, 0.05, 0));
+  // Kopf mit Gesicht
+  k.push(blob(0.105, 0.125, 0.115, 0, 1.74, 0.01, haut, 0.04), blob(0.022, 0.028, 0.03, 0, 1.72, 0.125, haut, 0.1, 0), blob(0.02, 0.035, 0.02, -0.105, 1.74, 0, haut, 0.1, 0), blob(0.02, 0.035, 0.02, 0.105, 1.74, 0, haut, 0.1, 0),
+    blob(0.013, 0.013, 0.01, -0.042, 1.765, 0.11, dunkel, 0, 0), blob(0.013, 0.013, 0.01, 0.042, 1.765, 0.11, dunkel, 0, 0), blob(0.032, 0.008, 0.01, 0, 1.68, 0.113, mund, 0, 0),
+    blob(0.035, 0.008, 0.012, -0.042, 1.79, 0.108, haar ?? dunkel, 0, 0), blob(0.035, 0.008, 0.012, 0.042, 1.79, 0.108, haar ?? dunkel, 0, 0));
+  if (haar) k.push(blob(0.113, 0.11, 0.122, 0, 1.8, -0.015, haar, 0.12), blob(0.11, 0.11, 0.07, 0, 1.73, -0.085, haar, 0.12), blob(0.02, 0.05, 0.05, -0.108, 1.76, 0.02, haar, 0.1, 0), blob(0.02, 0.05, 0.05, 0.108, 1.76, 0.02, haar, 0.1, 0));
+  if (o.bart) { const b = fell(o.bart, 0.14, sd + 9, 0.15); k.push(blob(0.085, 0.07, 0.05, 0, 1.675, 0.09, b, 0.2), blob(0.055, 0.06, 0.045, 0, 1.6, 0.08, b, 0.2), blob(0.04, 0.012, 0.02, 0, 1.7, 0.125, b, 0.1, 0)); }
+  if (o.helm) { const h = fell(o.helm, 0.1, sd + 10, 0.22); k.push(blob(0.125, 0.085, 0.135, 0, 1.83, 0, h, 0.04), blob(0.155, 0.016, 0.16, 0, 1.78, 0.005, h, 0.02, 1), kegel([0, 1.89, 0], [0, 1.97, 0], 0.02, h, 5)); }
+  if (o.kapuze) { const c = fell(o.kapuze, 0.14, sd + 11, 0.1); k.push(blob(0.145, 0.15, 0.15, 0, 1.77, -0.045, c, 0.1), kegel([0, 1.86, -0.12], [0, 1.94, -0.27], 0.07, c, 6), blob(0.3, 0.09, 0.2, 0, 1.5, -0.02, c, 0.1), blob(0.13, 0.18, 0.09, 0, 1.28, -0.16, c, 0.12)); }
+  if (o.brille) { for (const s of [-1, 1]) { k.push(blob(0.036, 0.036, 0.01, s * 0.042, 1.765, 0.117, gold, 0.02, 0)); glow.push(blob(0.027, 0.027, 0.01, s * 0.042, 1.765, 0.122, leuchtFarbe('#9fe7ff', 1.3), 0, 0)); } k.push(roehre([-0.03, 1.768, 0.118], [0.03, 1.768, 0.118], 0.008, 0.008, gold, 4)); }
+  if (o.schuerze) { const s = fell(o.schuerze, 0.1, sd + 12, 0.1); k.push(blob(0.18, 0.28, 0.035, 0, 0.98, 0.16, s, 0.04), blob(0.15, 0.1, 0.04, 0, 1.28, 0.17, s, 0.04)); }
+  if (o.werkzeug === 'sack') { const s = fell('#b49c6c', 0.15, sd + 13, 0.15); k.push(blob(0.19, 0.22, 0.11, 0, 1.22, -0.22, s, 0.16), roehre([-0.2, 1.46, 0.02], [-0.1, 1.2, -0.16], 0.015, 0.015, leder, 4), roehre([0.2, 1.46, 0.02], [0.1, 1.2, -0.16], 0.015, 0.015, leder, 4)); }
+  const rumpf = teil(k, glow);
+  const bein = (x: number, seite: number) => kette('bein', seite, [x, 0.97, 0], [x * 0.95, 0.52, 0.05], [x * 0.9, 0.1, 0], [0.088, 0.066, 0.052], hose, schuh, { zehen: 0, seg: 7, unten: [roehre([x * 0.9, 0.12, 0], [x * 0.92, 0.3, 0], 0.062, 0.068, schuh, 7), blob(0.066, 0.05, 0.135, x * 0.9, 0.05, 0.055, schuh, 0.05, 0), blob(0.06, 0.012, 0.13, x * 0.9, 0.006, 0.06, leder, 0.02, 0)] });
+  const arm = (s: number) => {
+    const w: THREE.BufferGeometry[] = [];
+    if (s > 0 && (o.werkzeug === 'axt' || o.werkzeug === 'hacke')) {
+      w.push(roehre([0.3, 0.84, 0.08], [0.3, 1.62, 0.3], 0.02, 0.017, holz, 6));
+      if (o.werkzeug === 'axt') w.push(blob(0.016, 0.1, 0.07, 0.3, 1.6, 0.35, eisen, 0.05, 0), blob(0.03, 0.045, 0.045, 0.3, 1.63, 0.3, eisen, 0.05, 0));
+      else w.push(roehre([0.3, 1.64, 0.18], [0.3, 1.52, 0.44], 0.026, 0.01, eisen, 5), blob(0.034, 0.034, 0.034, 0.3, 1.63, 0.3, eisen, 0.05, 0));
+    }
+    return kette('arm', s, [s * 0.25, 1.46, 0], [s * 0.29, 1.2, 0.05], [s * 0.3, 0.97, 0.1], [0.058, 0.048, 0.038], kleid, haut, { zehen: 0, seg: 7, unten: w });
+  };
+  return [rumpf, ...bein(-0.1, 1), ...bein(0.1, -1), ...arm(-1), ...arm(1)];
+}
+
 export type WesenArt = 'moorwicht' | 'wolf' | 'wolfDunkel' | 'troll' | 'drachling' | 'rochen' | 'aschegeist' | 'steinwerfer' | 'schamane' | 'schildwaechter' | 'rissfuerst' | 'trollPanzer' | 'drachenFeuer';
 export function glatteWesen(art: WesenArt): Teil[] {
   switch (art) {

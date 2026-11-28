@@ -16,7 +16,7 @@ import { rng, type Ruine } from '@runeboom/core';
 import { glatteBurg, glatteWachturm, glatteHaus, glatterHof, glatteFischerhuette, glatterHolzfaeller, glatterSteinbruch, glatteKristallmine, glatteErzmine, glatteSaegewerk, glatteWerkstatt, glatteSchmelze, glatteSchleiferei, glatteMauer, glatterTor, glatterAussenposten, glatterSchuetzenturm, glatterFeuertopf, glatterFackelmast, glatterRepetierer, glatterKanone, glatteLeuchtfeuer, glatterLaser, glatteBlitzspule, glatterScheinwerfer, glatteKristallfeuer, GLATT } from './glatt.ts';
 import { Sockelrand } from './sockel.ts';
 import { Dampf, type Quelle } from './dampf.ts';
-import { GlattSchar, glatteWesen, type WesenArt } from './wesen.ts';
+import { GlattSchar, glatteWesen, glatterMensch, type WesenArt, type MenschOpt } from './wesen.ts';
 
 // ---------- Modelle der Gebäude (halbe Voxel, Mitte bei 0) ----------
 const modellCache = new Map<string, THREE.Group>();
@@ -407,8 +407,8 @@ export class Objekte {
   private gebaeude = new Map<number, THREE.Group>();
   private sockel: Sockelrand;
   private wesen: Record<string, Schar | GlattSchar>;
-  private arbeiter: Record<Res, Schar>;
-  private baumeister: Schar; private schuetzen: Schar;
+  private arbeiter: Record<Res, Schar | GlattSchar>;
+  private baumeister: Schar | GlattSchar; private schuetzen: Schar | GlattSchar;
   private traglast: Record<Res, THREE.InstancedMesh>;
   private pfeile: THREE.InstancedMesh; private steckpfeile: THREE.InstancedMesh; private toepfe: THREE.InstancedMesh; private brand: THREE.InstancedMesh;
   private steckend: { m: THREE.Matrix4; t: number }[] = []; private flecken: { x: number; y: number; z: number; t: number }[] = [];
@@ -419,7 +419,7 @@ export class Objekte {
   private wackeln = new Map<number, number>(); private rueckstoss = new Map<number, number>();
   private zeit = 0; private gewaehlt: Geb | null = null;
   private ruinen = new Map<number, THREE.Group>();
-  private buergerSchar: Schar[]; private pfeilSchar: Schar; private steine: THREE.InstancedMesh;
+  private buergerSchar: (Schar | GlattSchar)[]; private pfeilSchar: Schar; private steine: THREE.InstancedMesh;
   private buerger: { x: number; z: number; ziel: [number, number]; warte: number; art: number; tempo: number; richtung: number; weg?: [number, number][] | null; wi?: number }[] = [];
   /** goldene Pfeile über verbesserbaren Gebäuden zeigen */
   zeigePfeile = true;
@@ -458,13 +458,14 @@ export class Objekte {
       schildwaechter: new Schar(mk((g) => schildwaechter(g)), 0.28, 60, scene, true, BAUPLAN.schildwaechter),
       rissfuerst: new Schar(mk((g) => rissfuerst(g)), 0.45, 6, scene, true, BAUPLAN.rissfuerst)
     };
-    const leute = (kleid: string, werkzeug: string, haar: string) => mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#3d3328', kleid, haut: '#e0b48c', haar, werkzeug }));
-    this.arbeiter = { holz: new Schar(leute('#5d7f9e', 'axt', '#5a3d24'), 0.125, 200, scene, true, MENSCH), stein: new Schar(leute('#8a4d3a', 'hacke', '#2e2620'), 0.125, 200, scene, true, MENSCH), kristall: new Schar(leute('#6b5a8a', 'hacke', '#a0703a'), 0.125, 100, scene, true, MENSCH),
-      nahrung: new Schar(mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#5a4a30', kleid: '#8a9a4a', haut: '#e0b48c', helm: '#d9c27a', werkzeug: 'sack' })), 0.125, 200, scene, true, MENSCH),
-      erz: new Schar(mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#3a3a44', kleid: '#5a5550', haut: '#d9a77c', helm: '#c9a043', werkzeug: 'hacke' })), 0.125, 100, scene, true, MENSCH),
-      stahl: new Schar(mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#2f2a2a', kleid: '#7a3a2a', haut: '#d9a77c', haar: '#2e2620', schuerze: '#3a3030', werkzeug: 'hacke' })), 0.125, 80, scene, true, MENSCH),
-      balken: new Schar(mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#3d3328', kleid: '#6b8a4a', haut: '#e0b48c', haar: '#8a5a2a', werkzeug: 'axt' })), 0.125, 80, scene, true, MENSCH),
-      linsen: new Schar(mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#2f3a4a', kleid: '#5a6a9a', haut: '#e8c09a', haar: '#d9c27a', brille: true })), 0.125, 80, scene, true, MENSCH) };
+    const leute8 = (o: MenschOpt, max: number, sc: THREE.Scene) => GLATT.an ? new GlattSchar(glatterMensch(o), max, sc) : new Schar(mk((g) => figur8(g, 0, 0, 0, 0, o)), 0.125, max, sc, true, MENSCH);
+    const leute = (kleid: string, werkzeug: string, haar: string): MenschOpt => ({ hose: '#3d3328', kleid, haut: '#e0b48c', haar, werkzeug });
+    this.arbeiter = { holz: leute8(leute('#5d7f9e', 'axt', '#5a3d24'), 200, scene), stein: leute8(leute('#8a4d3a', 'hacke', '#2e2620'), 200, scene), kristall: leute8(leute('#6b5a8a', 'hacke', '#a0703a'), 100, scene),
+      nahrung: leute8({ hose: '#5a4a30', kleid: '#8a9a4a', haut: '#e0b48c', helm: '#d9c27a', werkzeug: 'sack' }, 200, scene),
+      erz: leute8({ hose: '#3a3a44', kleid: '#5a5550', haut: '#d9a77c', helm: '#c9a043', werkzeug: 'hacke' }, 100, scene),
+      stahl: leute8({ hose: '#2f2a2a', kleid: '#7a3a2a', haut: '#d9a77c', haar: '#2e2620', schuerze: '#3a3030', werkzeug: 'hacke' }, 80, scene),
+      balken: leute8({ hose: '#3d3328', kleid: '#6b8a4a', haut: '#e0b48c', haar: '#8a5a2a', werkzeug: 'axt' }, 80, scene),
+      linsen: leute8({ hose: '#2f3a4a', kleid: '#5a6a9a', haut: '#e8c09a', haar: '#d9c27a', brille: true }, 80, scene) };
     { // Mütze: flache Kappe mit Zipfel nach hinten
       const kappe = new THREE.BoxGeometry(0.72, 0.16, 0.62), schirm = new THREE.BoxGeometry(0.5, 0.06, 0.22), zipfel = new THREE.BoxGeometry(0.3, 0.2, 0.3); kappe.translate(0, 0, -0.06); schirm.translate(0, -0.05, 0.32); zipfel.translate(0, 0.17, -0.12);
       const geo = mergeGeometries([kappe, schirm, zipfel]) ?? kappe;
@@ -473,13 +474,13 @@ export class Objekte {
       this.kappen.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(8 * 3), 3); scene.add(this.kappen);
     }
     this.buergerSchar = [
-      new Schar(mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#3d3328', kleid: '#9c5f6a', haut: '#e8c09a', haar: '#3a2a1e', schuerze: '#d4c4a0' })), 0.125, 60, scene, true, MENSCH),
-      new Schar(mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#2f3a4a', kleid: '#4f6b8a', haut: '#d9a77c', haar: '#8a5a2a' })), 0.125, 60, scene, true, MENSCH),
-      new Schar(mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#3d3328', kleid: '#b8733f', haut: '#c99a72', haar: '#d9c27a', bart: '#d9c27a' })), 0.125, 60, scene, true, MENSCH)
+      leute8({ hose: '#3d3328', kleid: '#9c5f6a', haut: '#e8c09a', haar: '#3a2a1e', schuerze: '#d4c4a0' }, 60, scene),
+      leute8({ hose: '#2f3a4a', kleid: '#4f6b8a', haut: '#d9a77c', haar: '#8a5a2a' }, 60, scene),
+      leute8({ hose: '#3d3328', kleid: '#b8733f', haut: '#c99a72', haar: '#d9c27a', bart: '#d9c27a' }, 60, scene)
     ];
     this.pfeilSchar = new Schar(mk((g) => pfeilHoch(g)), 0.22, 120, scene, false);
-    this.baumeister = new Schar(mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#3a3a44', kleid: '#b8733f', haut: '#d9a77c', helm: '#9aa0a6', werkzeug: 'hacke', schuerze: '#5a3d24' })), 0.125, 80, scene, true, MENSCH);
-    this.schuetzen = new Schar(mk((g) => figur8(g, 0, 0, 0, 0, { hose: '#3d3328', kleid: '#4f6b3a', haut: '#e0b48c', kapuze: '#3f5a30' })), 0.125, 120, scene, true, MENSCH);
+    this.baumeister = leute8({ hose: '#3a3a44', kleid: '#b8733f', haut: '#d9a77c', helm: '#9aa0a6', werkzeug: 'hacke', schuerze: '#5a3d24' }, 80, scene);
+    this.schuetzen = leute8({ hose: '#3d3328', kleid: '#4f6b3a', haut: '#e0b48c', kapuze: '#3f5a30' }, 120, scene);
     const box = (x: number, y: number, z: number, farbe: string, leucht = false) => new THREE.InstancedMesh(new THREE.BoxGeometry(x, y, z), leucht ? new THREE.MeshBasicMaterial({ color: new THREE.Color(farbe).multiplyScalar(1.6), toneMapped: false }) : new THREE.MeshStandardMaterial({ color: farbe, roughness: 0.9 }), 200);
     this.traglast = { holz: box(0.28, 0.28, 1.1, '#8a6038'), stein: box(0.5, 0.42, 0.5, '#a8a29a'), kristall: box(0.3, 0.5, 0.3, '#7fe9ff', true), nahrung: box(0.6, 0.45, 0.6, '#c9a04a'), erz: box(0.5, 0.4, 0.5, '#7a5a42'), stahl: box(0.3, 0.2, 0.6, '#c0c8d0'), balken: box(0.3, 0.3, 1.2, '#b48a5a'), linsen: box(0.3, 0.3, 0.3, '#c8fbff', true) };
     // Pfeile: hell und leicht leuchtend, damit man sie auch nachts verfolgen kann
@@ -700,7 +701,7 @@ export class Objekte {
       schar.setze(a.x, a.y + (geht ? Math.abs(Math.sin(t * 9 + a.id)) * 0.07 : 0), a.z, a.richtung, 0, hub * 0.25, 1, { phase: t * 9 + a.id, gang: geht ? 1 : 0, hieb: hub / 0.35 });
       const farbe = this.benannt.get(a.id);
       if (farbe && kp.count < 8) { // farbige Mütze mit Zipfel: erkennbar, ohne aufzufallen
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a.richtung); v.set(a.x, a.y + 2.2 + (geht ? Math.abs(Math.sin(t * 9 + a.id)) * 0.07 : 0), a.z);
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a.richtung); v.set(a.x, a.y + (GLATT.an ? 2.0 : 2.2) + (geht ? Math.abs(Math.sin(t * 9 + a.id)) * 0.07 : 0), a.z);
         mtx.compose(v, q, eins); kp.setMatrixAt(kp.count, mtx); kp.setColorAt(kp.count, new THREE.Color(farbe)); kp.count++;
       }
       if (a.traegt) {
