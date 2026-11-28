@@ -117,11 +117,25 @@ export class Klang {
   private aufnahme(name: string, t: number, laut: number, ziel: AudioNode, rate = 1, tief = 0): boolean {
     const b = this.geraeusche.get(name); if (!b) return false;
     const c = this.ctx!, s = c.createBufferSource(), g = c.createGain();
-    s.buffer = b; s.playbackRate.value = rate * (0.94 + Math.random() * 0.12); g.gain.value = laut;
-    let n: AudioNode = s; if (tief) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = tief; s.connect(f); n = f; }
+    s.buffer = b; s.playbackRate.value = rate * (0.86 + Math.random() * 0.28); g.gain.value = laut * (0.75 + Math.random() * 0.45); // jedes Mal etwas anders: Tonhöhe, Lautstärke, Klangfarbe
+    let n: AudioNode = s; if (tief) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = tief * (0.65 + Math.random() * 0.7); s.connect(f); n = f; }
     n.connect(g); g.connect(ziel); s.start(t); return true;
   }
-  private eins<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
+  /** zufällige Wahl, nie zweimal dieselbe Aufnahme hintereinander */
+  private letzteWahl = new Map<string, number>();
+  private eins<T>(a: T[]): T {
+    if (a.length < 2) return a[0];
+    const k = a.join('|'), l = this.letzteWahl.get(k) ?? -1; let i = Math.floor(Math.random() * a.length); if (i === l) i = (i + 1 + Math.floor(Math.random() * (a.length - 1))) % a.length;
+    this.letzteWahl.set(k, i); return a[i];
+  }
+  /** Gewöhnungsbremse: je öfter dasselbe Geräusch in kurzer Zeit kommt, desto leiser und seltener wird es */
+  private verlauf = new Map<string, number[]>();
+  private gewoehnung(ton: string, jetzt: number): number {
+    const l = (this.verlauf.get(ton) ?? []).filter((x) => x > jetzt - 4); l.push(jetzt); this.verlauf.set(ton, l);
+    const n = l.length - 1; if (n <= 2) return 1;
+    if (n > 7 && Math.random() < 0.5) return 0;
+    return 1 / (1 + 0.22 * (n - 2));
+  }
 
   // ---------- Geräusche ----------
   /** laut: 0..1 (z. B. nach Entfernung zur Kamera) */
@@ -130,7 +144,9 @@ export class Klang {
     const jetzt = c.currentTime, abst = ton === 'sehne' || ton === 'treffer' ? 0.06 : ton === 'schlag' ? 0.25 : ton.startsWith('hieb') ? 0.09 : 0.04;
     if ((this.zuletzt.get(ton) || 0) > jetzt - abst) return; this.zuletzt.set(ton, jetzt);
     // viele Arbeiter: höchstens fünf Hiebe je Sekunde, ferne leiser
-    if (ton.startsWith('hieb')) { this.hiebe = this.hiebe.filter((x) => x > jetzt - 1); if (this.hiebe.length >= 5) return; this.hiebe.push(jetzt); laut *= 0.75; }
+    if (ton.startsWith('hieb')) { this.hiebe = this.hiebe.filter((x) => x > jetzt - 1); if (this.hiebe.length >= 3) return; this.hiebe.push(jetzt); laut *= 0.75; }
+    if (laut < 0.06) return;
+    const gew = ton === 'horn' || ton === 'glocke' || ton === 'boss' || ton.startsWith('tod_boss') ? 1 : this.gewoehnung(ton, jetzt); if (gew <= 0) return; laut *= gew;
     const t = jetzt + 0.01, v = laut, z = this.mitHall(this.effekte, ton === 'explosion' || ton === 'einsturz' || ton === 'horn' || ton === 'glocke' || ton === 'boss' ? 0.55 : 0.28);
     const A = (n: string, l: number, r = 1, tief = 0, dt = 0) => this.aufnahme(n, t + dt, l * v, z, r, tief);
     switch (ton) {
