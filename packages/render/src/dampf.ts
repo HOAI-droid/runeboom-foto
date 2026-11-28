@@ -14,7 +14,7 @@ interface Stoss { von: THREE.Vector3; nach: THREE.Vector3; t: number; dauer: num
 
 const STUFEN = [0.14, 0.28, 0.42, 0.56, 0.7];
 const MAX_RAUCH = 700, MAX_FEUER = 700, MAX_GESAMT = 1400;
-const FEUER_FARBEN: [number, number, number, number][] = [[0, 1.7, 1.5, 1.0], [0.22, 1.6, 0.85, 0.22], [0.5, 1.1, 0.36, 0.05], [0.8, 0.42, 0.07, 0.0], [1, 0, 0, 0]];
+const FEUER_FARBEN: [number, number, number, number][] = [[0, 2.4, 2.1, 1.3], [0.2, 2.0, 1.0, 0.25], [0.5, 1.1, 0.36, 0.05], [0.8, 0.42, 0.07, 0.0], [1, 0, 0, 0]];
 const TINTEN = [[0.86, 0.85, 0.83], [0.7, 0.9, 0.7], [0.3, 0.29, 0.28]]; // 0 Dampf weiß, 1 grünlich (Alchemie), 2 Ruß
 
 function wolkenTex(art: 'weich' | 'flamme'): THREE.CanvasTexture {
@@ -22,13 +22,14 @@ function wolkenTex(art: 'weich' | 'flamme'): THREE.CanvasTexture {
   const x = c.getContext('2d')!;
   let seed = art === 'weich' ? 7 : 3; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let i = 0; i < (art === 'weich' ? 26 : 14); i++) {
-    const px = N / 2 + (r() - 0.5) * N * 0.4, py = N / 2 + (r() - 0.5) * N * (art === 'weich' ? 0.4 : 0.5), rad = N * (0.14 + r() * 0.16);
+    const px = N / 2 + (r() - 0.5) * N * (art === 'weich' ? 0.4 : 0.2), py = N / 2 + (r() - (art === 'weich' ? 0.5 : 0.25)) * N * (art === 'weich' ? 0.4 : 0.5), rad = N * (art === 'weich' ? 0.14 + r() * 0.16 : 0.1 + r() * 0.12);
     const g = x.createRadialGradient(px, py, 0, px, py, rad); g.addColorStop(0, `rgba(255,255,255,${art === 'weich' ? 0.3 : 0.95})`); g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g; x.fillRect(0, 0, N, N);
   }
   x.globalCompositeOperation = 'destination-in';
   const m = x.createRadialGradient(N / 2, N / 2, N * 0.08, N / 2, N / 2, N / 2); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = m; x.fillRect(0, 0, N, N);
+  if (art === 'flamme') { const k = x.createRadialGradient(N / 2, N * 0.55, 0, N / 2, N * 0.55, N * 0.22); k.addColorStop(0, 'rgba(255,255,255,1)'); k.addColorStop(1, 'rgba(255,255,255,0)'); x.globalCompositeOperation = 'source-over'; x.fillStyle = k; x.fillRect(0, 0, N, N); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
@@ -54,7 +55,7 @@ export class Dampf {
   /** einzelne Wolke erzeugen */
   teil(art: DampfArt, x: number, y: number, z: number, o: { vx?: number; vy?: number; vz?: number; dauer?: number; s0?: number; s1?: number; tint?: number; peak?: number } = {}): void {
     if (this.teile.length >= MAX_GESAMT) return;
-    this.teile.push({ x, y, z, vx: o.vx ?? 0, vy: o.vy ?? 1.2, vz: o.vz ?? 0, t: 0, dauer: o.dauer ?? 3.2, s0: o.s0 ?? 0.5, s1: o.s1 ?? 2.6, rot: this.r() * 6.283, dreh: (this.r() - 0.5) * 0.8, art, tint: o.tint ?? (art === 'rauch' ? 2 : 0), peak: o.peak ?? 1, seed: this.r() * 10 });
+    this.teile.push({ x, y, z, vx: o.vx ?? 0, vy: o.vy ?? 1.2, vz: o.vz ?? 0, t: 0, dauer: o.dauer ?? 3.2, s0: o.s0 ?? 0.5, s1: o.s1 ?? 2.6, rot: art === 'feuer' ? (this.r() - 0.5) * 0.5 : this.r() * 6.283, dreh: (this.r() - 0.5) * (art === 'feuer' ? 0.3 : 0.8), art, tint: o.tint ?? (art === 'rauch' ? 2 : 0), peak: o.peak ?? 1, seed: this.r() * 10 });
   }
   schritt(dt: number, kamera: THREE.Camera, nacht: boolean | number, wind: [number, number] = [0.9, 0.35]): void {
     dt = Math.min(dt, 0.1); this.zeit += dt; const nz = typeof nacht === 'number' ? nacht : nacht ? 1 : 0; this.nacht += (nz - this.nacht) * Math.min(1, dt * 1.5);
@@ -92,7 +93,7 @@ export class Dampf {
       else { const dr = 0.35 + f * 0.9; p.vx += (windX * dr - p.vx) * Math.min(1, dt * 0.7); p.vz += (windZ * dr - p.vz) * Math.min(1, dt * 0.7); p.vy *= 1 - 0.12 * dt; p.x += (p.vx + Math.sin(this.zeit * 1.1 + p.seed) * 0.25) * dt; p.y += p.vy * dt; p.z += (p.vz + Math.cos(this.zeit * 0.9 + p.seed) * 0.25) * dt; }
       p.rot += p.dreh * dt;
       const s = p.s0 + (p.s1 - p.s0) * Math.sqrt(f);
-      this.pos.set(p.x, p.y, p.z); this.qz.setFromAxisAngle(Z_ACHSE, p.rot); this.q.copy(kamera.quaternion).multiply(this.qz); this.sk.set(s, s, s); this.m.compose(this.pos, this.q, this.sk);
+      this.pos.set(p.x, p.y, p.z); this.qz.setFromAxisAngle(Z_ACHSE, p.rot); this.q.copy(kamera.quaternion).multiply(this.qz); if (p.art === 'feuer') this.sk.set(s * 0.75, s * 1.35, s); else this.sk.set(s, s, s); this.m.compose(this.pos, this.q, this.sk);
       if (p.art === 'feuer') {
         if (nf.n >= MAX_FEUER) continue;
         let a = FEUER_FARBEN[0], b = FEUER_FARBEN[1]; for (let i = 1; i < FEUER_FARBEN.length; i++) if (f <= FEUER_FARBEN[i][0]) { a = FEUER_FARBEN[i - 1]; b = FEUER_FARBEN[i]; break; }
