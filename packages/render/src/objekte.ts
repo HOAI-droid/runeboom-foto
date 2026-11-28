@@ -265,6 +265,18 @@ class Schar {
   ende(): void { for (const t of this.teile) for (const m of t.meshes) { m.count = this.n; m.visible = this.n > 0; m.instanceMatrix.needsUpdate = true; } }
 }
 
+/** Wabenmuster für den Kristallschild: helle Sechseck-Kanten auf durchsichtigem Grund, an den Ecken heller */
+function wabenTex(): THREE.CanvasTexture {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d')!;
+  const s = 18, h = s * Math.sqrt(3);
+  x.strokeStyle = 'rgba(200,240,255,0.85)'; x.lineWidth = 2; x.shadowColor = 'rgba(160,225,255,0.9)'; x.shadowBlur = 6;
+  for (let row = -1; row < N / h + 2; row++) for (let col = -1; col < N / (s * 1.5) + 2; col++) {
+    const cx = col * s * 1.5, cy = row * h + (col % 2 ? h / 2 : 0);
+    x.beginPath(); for (let k = 0; k <= 6; k++) { const a = Math.PI / 3 * k; const px = cx + s * 0.92 * Math.cos(a), py = cy + s * 0.92 * Math.sin(a); if (k) x.lineTo(px, py); else x.moveTo(px, py); } x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(8, 3); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 // ---------- Tiere am Tag (nur Darstellung, nicht in der Simulation) ----------
 function rehModell(g: Grid): void {
   const fell = '#8a5a32', bauch = '#c9a06a', dunkel = '#5a3a22';
@@ -501,7 +513,52 @@ export class Objekte {
   private pfeilListe: Geb[] = []; private pfeilZeit = 0; private mauerStufen = new Map<number, number>();
   private feuer: Schar | GlattSchar; private panzer: Schar | GlattSchar;
   private strahlen: THREE.InstancedMesh; private blitze: { a: THREE.Vector3; b: THREE.Vector3; t: number }[] = []; private blitzMesh: THREE.InstancedMesh;
-  private schild: THREE.Mesh; private kegel: THREE.Mesh[] = [];
+  private schild: THREE.Mesh; private schildHaut!: THREE.Mesh; private schildAn = 0; private kegel: THREE.Mesh[] = [];
+  /** Wirkungen der Fähigkeiten: sich ausbreitende Leuchtringe (zeigen, wo etwas passiert) und Wetter über einem Großbau (Gewitter, Glut, Wurzeln) */
+  private wellen: { x: number; y: number; z: number; r: number; t: number; dauer: number; farbe: THREE.Color }[] = []; private wellenMeshes: THREE.Mesh[] = [];
+  private wetter: { x: number; y: number; z: number; r: number; t: number; dauer: number; art: 'gewitter' | 'glut' | 'wurzel'; takt: number }[] = [];
+  private welle(x: number, y: number, z: number, r: number, farbe: string, dauer = 1.1, verz = 0): void { this.wellen.push({ x, y, z, r, t: -verz, dauer, farbe: new THREE.Color(farbe).multiplyScalar(1.6) }); if (this.wellen.length > 16) this.wellen.shift(); }
+  private blitzStrahl(ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
+    let p = new THREE.Vector3(ax, ay, az);
+    for (let k = 1; k <= 5; k++) { const f = k / 5, q = new THREE.Vector3(ax + (bx - ax) * f, ay + (by - ay) * f, az + (bz - az) * f); if (k < 5) q.add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 2)); this.blitze.push({ a: p, b: q, t: 0 }); p = q; }
+  }
+  /** Großbau-Fähigkeit sichtbar machen: wo (Ring am Bau) und was (Welle, Gewitter, Glut …) */
+  private grossWirkung(g: Geb): void {
+    const [x, z] = gebMitte(g), y = g.y + 0.3, T = this.teilchen;
+    this.welle(x, y, z, 6, '#ffe2a0', 0.8);
+    switch (g.typ) {
+      case 'donnerglocke': for (let i = 0; i < 3; i++) this.welle(x, y, z, 28, '#cfe8ff', 1.2, i * 0.25); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; T.wurf(x + Math.cos(a) * 26, hoehe(x + Math.cos(a) * 26, z + Math.sin(a) * 26) + 0.5, z + Math.sin(a) * 26, 2, ['#8a837b', '#a59f95'], 1.4, 2, 1.6); } break;
+      case 'sturmauge': this.welle(x, y, z, 22, '#9fc4ff', 1.4); this.wetter.push({ x, y: g.y, z, r: 20, t: 0, dauer: 10, art: 'gewitter', takt: 0 }); break;
+      case 'boeenkanone': for (let i = 0; i < 2; i++) this.welle(x, y, z, 22, '#e8f4ff', 0.9, i * 0.2); break;
+      case 'samenschleuder': this.welle(x, y, z, 20, '#7dff6a', 1.3); break;
+      case 'sonnenbluete': for (let i = 0; i < 2; i++) this.welle(x, y, z, 24, '#ffd470', 1.2, i * 0.3); break;
+      case 'wurzelkreis': this.welle(x, y, z, 12, '#7dff9a', 1.2); this.wetter.push({ x, y: g.y, z, r: 11, t: 0, dauer: 6, art: 'wurzel', takt: 0 }); break;
+      case 'schlackengrund': this.welle(x, y, z, 10, '#ff8a3a', 1.2); this.wetter.push({ x, y: g.y, z, r: 9, t: 0, dauer: 6, art: 'glut', takt: 0 }); break;
+      default: this.welle(x, y, z, 14, '#ff9a4a', 1.0);
+    }
+  }
+  private wirkungenSchritt(dt: number): void {
+    // Ringe
+    this.wellen = this.wellen.filter((r) => r.t < r.dauer);
+    this.wellenMeshes.forEach((m, i) => {
+      const r = this.wellen[i]; if (!r) { m.visible = false; return; }
+      r.t += dt; const u = r.t / r.dauer; if (u < 0) { m.visible = false; return; }
+      const e = 1 - Math.pow(1 - Math.min(1, u), 3); m.visible = true; m.position.set(r.x, r.y + 0.25, r.z); m.scale.setScalar(Math.max(0.5, r.r * (0.08 + 0.92 * e)));
+      const mat = m.material as THREE.MeshBasicMaterial; mat.color.copy(r.farbe); mat.opacity = Math.pow(1 - Math.min(1, u), 1.4) * 0.9;
+    });
+    // Wetter
+    for (const w of this.wetter) {
+      w.t += dt; w.takt -= dt; const rand = () => { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * w.r; return [w.x + Math.cos(a) * d, w.z + Math.sin(a) * d]; };
+      if (w.art === 'gewitter') {
+        for (let i = 0; i < 2; i++) if (Math.random() < dt * 9) { const [x, z] = rand(); this.dampf.teil('rauch', x, w.y + 15 + Math.random() * 2, z, { vy: 0.15, vx: (Math.random() - 0.5) * 0.6, vz: (Math.random() - 0.5) * 0.6, dauer: 3.5, s0: 3, s1: 7, tint: 2, peak: 1.2 }); }
+        if (w.takt <= 0) { w.takt = 0.25 + Math.random() * 0.35; const [x, z] = rand(); this.blitzStrahl(x + (Math.random() - 0.5) * 3, w.y + 15, z + (Math.random() - 0.5) * 3, x, hoehe(x, z), z); this.teilchen.wurf(x, hoehe(x, z) + 0.3, z, 4, ['#e6e0ff', '#ffffff'], 2, 1, 0.12); }
+      } else if (w.art === 'glut') {
+        if (Math.random() < dt * 30) { const [x, z] = rand(); this.dampf.teil('feuer', x, hoehe(x, z) + 0.3, z, { vy: 3 + Math.random() * 3, dauer: 0.8 + Math.random() * 0.5, s0: 0.6, s1: 2.2 }); }
+        if (Math.random() < dt * 6) { const [x, z] = rand(); this.dampf.teil('rauch', x, hoehe(x, z) + 2, z, { vy: 1.6, dauer: 3, s0: 1, s1: 3.5, peak: 1 }); }
+      } else if (w.takt <= 0) { w.takt = 1.2; this.welle(w.x, w.y + 0.3, w.z, w.r, '#7dff9a', 1.1); }
+    }
+    this.wetter = this.wetter.filter((w) => w.t < w.dauer);
+  }
 
   /** Tiere um diesen Punkt (Blickpunkt der Kamera); Menge 0 = keine (niedrige Grafik) */
   tierZiel: THREE.Vector3 | null = null; tierMenge = 1; private tiere: Tierwelt;
@@ -596,7 +653,11 @@ export class Objekte {
     this.strahlen.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(120 * 3), 3);
     this.blitzMesh = new THREE.InstancedMesh(strahlGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#c9c0ff').multiplyScalar(1.7), toneMapped: false }), 400);
     for (const m of [this.strahlen, this.blitzMesh]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
-    this.schild = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#8fd8ff', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    // Kristallschild: hohe Kuppel aus leuchtenden Waben (additiv), umschließt die ganze Burg; dazu feine Fläche und Bodenring
+    this.schild = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: wabenTex(), color: '#9fe4ff', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.schildHaut = new THREE.Mesh(this.schild.geometry, new THREE.MeshBasicMaterial({ color: '#6fd0ff', transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.schild.add(this.schildHaut);
+    for (let i = 0; i < 16; i++) { const g = new THREE.RingGeometry(0.9, 1, 96); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.visible = false; m.renderOrder = 24; scene.add(m); this.wellenMeshes.push(m); }
     this.schild.visible = false; this.schild.renderOrder = 25; scene.add(this.schild);
     for (const ru of spiel.ruinen) this.neueRuine(ru);
     for (const n of spiel.versiegelt) this.siegelAnRiss(n, false);
@@ -711,6 +772,7 @@ export class Objekte {
         T.wurf(bx, by, bz, 5, ['#e6e0ff', '#ffffff'], 2.5, 1, 0.12);
       }
       if (e.art === 'feuer') { const dx = e.tx - e.x, dz = e.tz - e.z, l = Math.hypot(dx, dz) || 1; this.dampf.stoss(new THREE.Vector3(e.x + dx / l * 1.4, e.y + 0.6, e.z + dz / l * 1.4), new THREE.Vector3(e.tx, e.ty, e.tz), 0.85); }
+      if (e.art === 'faehigkeit' && e.name.startsWith('gb:')) { const g = this.spiel.gebaeude.find((o) => 'gb:' + o.id === e.name); if (g) this.grossWirkung(g); }
       if (e.art === 'faehigkeit') { const h = this.spiel.haupt; if (h && e.name === 'notreparatur') { const [x, z] = gebMitte(h); T.wurf(x, h.y + 4, z, 30, ['#ffe2a0', '#ffffff'], 4, 1, 0.16); } }
       if (e.art === 'reparatur' && e.fertig) { const [x, z] = gebMitte(e.geb); T.wurf(x, e.geb.y + 2, z, 16, ['#ffe2a0', '#ffffff'], 3, 1, 0.16); }
     }
@@ -858,8 +920,9 @@ export class Objekte {
     this.blitzMesh.count = nb; this.blitzMesh.instanceMatrix.needsUpdate = true;
     // Schild der Feste
     const h = S.haupt;
-    if (h && h.schild > 0) { const [hx, hz] = gebMitte(h); this.schild.visible = true; this.schild.position.set(hx, h.y, hz); this.schild.scale.setScalar(Math.max(h.w, h.d) * 0.85 + Math.sin(t * 3) * 0.1); (this.schild.material as THREE.MeshBasicMaterial).opacity = 0.1 * Math.min(1, h.schild); }
-    else this.schild.visible = false;
+    if (h && h.schild > 0) { const [hx, hz] = gebMitte(h), r = Math.max(h.w, h.d) * 0.62 + 2.5, hh = (GEB_HOEHE.haupt || 23) + 4, a = Math.min(1, h.schild, (this.schildAn += dt * 2)); this.schild.visible = true; this.schild.position.set(hx, h.y, hz); this.schild.scale.set(r * (0.92 + 0.08 * a), hh * a, r * (0.92 + 0.08 * a)); const mat = this.schild.material as THREE.MeshBasicMaterial; mat.opacity = (0.42 + 0.12 * Math.sin(t * 2.4)) * a; if (mat.map) mat.map.offset.y = (t * 0.03) % 1; (this.schildHaut.material as THREE.MeshBasicMaterial).opacity = 0.05 * a; }
+    else { this.schild.visible = false; this.schildAn = 0; }
+    this.wirkungenSchritt(dt);
     // Kegel der Scheinwerfer (nur nachts, nur ein Hauch)
     let nk = 0;
     if (nacht) for (const g of S.gebaeude) {

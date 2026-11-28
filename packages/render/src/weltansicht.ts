@@ -176,7 +176,7 @@ export class WeltAnsicht {
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = 1 + 0.16 * Math.sin(x * 11 + z * 7) * Math.cos(y * 9 + x * 5); p.setXYZ(i, x * f, y * f + 0.5, z * f); const k = 0.62 + 0.55 * Math.min(1, Math.max(0, y + 0.5)); cc[3 * i] = cc[3 * i + 1] = cc[3 * i + 2] = k; }
       kron.setAttribute('color', new THREE.BufferAttribute(cc, 3)); kron.computeVertexNormals(); }
     { const b = box.getAttribute('position'), cc = new Float32Array(b.count * 3).fill(1); box.setAttribute('color', new THREE.BufferAttribute(cc, 3)); }
-    const BER = 256, NB = Math.ceil((2 * WR) / BER), bereich = (x: number, z: number) => Math.min(NB - 1, Math.max(0, Math.floor((x + WR) / BER))) * NB + Math.min(NB - 1, Math.max(0, Math.floor((z + WR) / BER)));
+    const BER = 512, NB = Math.ceil((2 * WR) / BER), bereich = (x: number, z: number) => Math.min(NB - 1, Math.max(0, Math.floor((x + WR) / BER))) * NB + Math.min(NB - 1, Math.max(0, Math.floor((z + WR) / BER)));
     const zahl = new Array(NB * NB).fill(0);
     for (let i = 0; i < n; i++) zahl[bereich(liste[i * 4], liste[i * 4 + 2])]++;
     const m = new THREE.Matrix4(), c = new THREE.Color(), index = new Map<number, { ms: number[]; j: number }>();
@@ -256,8 +256,8 @@ export class WeltAnsicht {
         const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), z0 = g.lodZ ?? -1;
         if (g.lodNah.length) {
           const p1 = z0 === 0 ? 10 : 0, p2 = z0 === 2 ? -10 : 10;
-          let z = d < rb + CH * 0.5 + p1 ? 0 : d < rf + CH * 0.5 + p2 ? 1 : 2; if (z === 2 && !g.lodWeit.length) z = 1;
-          if (z !== z0) { g.lodZ = z; for (const o of g.lodNah) o.visible = z === 0; for (const o of g.lodFern) o.visible = z === 1; for (const o of g.lodWeit) o.visible = z === 2; }
+          let z = d < rb + CH * 0.5 + p1 ? 0 : d < rf + CH * 0.5 + p2 ? 1 : 2;
+          if (z !== z0) { g.lodZ = z; for (const o of g.lodNah) o.visible = z === 0; for (const o of g.lodFern) o.visible = z >= 1; for (const o of g.lodWeit) o.visible = false; }
         }
         // Blumen, Farne, Schilf nur nah und nur beim nahen Zoom (aus der Ferne nicht zu erkennen)
         if (g.klein.length) { const an = s === 0 && d < (g.kleinAn ? 100 : 90); if (an !== g.kleinAn) { g.kleinAn = an; for (const o of g.klein) o.visible = an; } }

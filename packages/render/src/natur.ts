@@ -535,7 +535,11 @@ export function baueNatur(liste: Float32Array, schatten: boolean, baeume?: BaumI
     }
     const geo = netzFuer(schatten, key); if (!geo) continue; const klein = art === NAT.gras || art === NAT.blume || art === NAT.farn || art === NAT.schilf || art === NAT.kristall;
     const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : art === NAT.gras ? M.halm : klein ? M.gras : art === NAT.fels || art === NAT.stumpf ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
-    fuelle(mesh, idx, art); mesh.userData.art = art; mesh.castShadow = schatten && !klein; if (klein && art !== NAT.gras && art !== NAT.kristall) mesh.userData.klein = true;
+    fuelle(mesh, idx, art); mesh.userData.art = art; mesh.castShadow = schatten && !klein;
+    if (schatten && art === NAT.fels) { // Felsen: fein nur nah am Blickpunkt, sonst die grobe Fassung ohne Schatten (spart viele Dreiecke)
+      mesh.userData.lod = 'nah'; const grob = netzFuer(false, key);
+      if (grob) { const m2 = new THREE.InstancedMesh(grob, M.fest, idx.length); fuelle(m2, idx, art); m2.userData.art = art; m2.userData.lod = 'fern'; m2.castShadow = false; m2.visible = false; }
+    } if (klein && art !== NAT.gras && art !== NAT.kristall) mesh.userData.klein = true;
     if (art === NAT.gras) {
       mesh.userData.gras = true; mesh.userData.grasFein = schatten; // nahe Kacheln: feine Halme, daneben dieselben Büschel in grober Fassung
       if (schatten) { const grob = netzFuer(false, key); if (grob) { const m2 = new THREE.InstancedMesh(grob, M.halm, idx.length); fuelle(m2, idx, art); m2.castShadow = false; m2.userData.gras = true; m2.userData.grasFein = false; aus.push(m2); } }
