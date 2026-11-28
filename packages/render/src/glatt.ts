@@ -439,3 +439,107 @@ export function glatterHolzfaeller(stufe: number, volk = '', v = 0): THREE.Group
   if (n >= 3) { teil(g, quader(0.05, 0.7, 0.05), matEisen(), x0 - 1.8, 1.6, z0 + 1.4); teil(g, new THREE.BoxGeometry(0.22, 0.28, 0.22), matFenster(), x0 - 1.8, 2.15, z0 + 1.4, false); teil(g, quader(0.3, 0.06, 0.3), matEisen(), x0 - 1.8, 2.45, z0 + 1.4); kristall(g, -2.3, 0.3, -2.5, 0, 0.9, 0.6); for (let i = 0; i < 6; i++) rundholz(g, -1.4 + i * 0.3, 0.2, -2.7, 0.9, 0.15, false, matHolz()); }
   return verschmelzen(g);
 }
+
+// ---------- Rohstoffgebäude im Stil der Burg: Steinbruch, Kristallmine, Erzmine, Sägewerk ----------
+const matErz = () => stoff('erz', () => FABRIK.licht({ color: '#7a4a3a', roughness: 0.8, metalness: 0.25 }, 1.2));
+const matKristallGlut = () => stoff('kristallglut', () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fe9ff').multiplyScalar(1.5), toneMapped: false }));
+/** Lore auf Schienen: Eisenkasten mit Rädern, gefüllt mit Erz (erz) oder leuchtenden Kristallen */
+function lore(g: THREE.Group, x: number, z: number, ry: number, erz: boolean): void {
+  const l = new THREE.Group(); l.position.set(x, 0.3, z); l.rotation.y = ry; g.add(l);
+  teil(l, quader(0.9, 0.5, 0.6), matEisen(), 0, 0.15, 0); for (const sx of [-0.3, 0.3]) for (const sz of [-0.34, 0.34]) { const r = teil(l, new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10), matEisen(), sx, 0.05, sz); r.rotation.x = Math.PI / 2; }
+  for (let i = 0; i < 4; i++) { const k = teil(l, erz ? new THREE.DodecahedronGeometry(0.17, 0) : new THREE.OctahedronGeometry(0.17, 0), erz ? matErz() : matKristallGlut(), -0.28 + i * 0.19, 0.5 + (i % 2) * 0.08, ((i * 7) % 3 - 1) * 0.1, !erz ? false : true); k.rotation.set(i, i * 2, 0); if (!erz) k.scale.y = 1.7; }
+}
+function schienen(g: THREE.Group, x: number, z0: number, z1: number): void {
+  for (const sx of [-0.25, 0.25]) teil(g, quader(0.06, 0.06, Math.abs(z1 - z0)), matEisen(), x + sx, 0.25, (z0 + z1) / 2, false);
+  for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z += 0.45) teil(g, quader(0.7, 0.06, 0.1), matHolzD(), x, 0.2, z, false);
+}
+/** Stolleneingang: Steinportal oder Holzrahmen mit dunkler Öffnung, Laterne */
+function stollen(g: THREE.Group, x: number, z: number, breite: number, hoehe: number, holz: boolean): void {
+  if (holz) { for (const sg of [-1, 1]) teil(g, quader(0.22, hoehe, 0.22), matHolz(), x + sg * breite / 2, hoehe / 2, z); teil(g, quader(breite + 0.6, 0.24, 0.3), matHolz(), x, hoehe, z); for (const sg of [-1, 1]) { const b = teil(g, quader(0.12, 0.7, 0.12), matHolz(), x + sg * (breite / 2 - 0.2), hoehe - 0.25, z); b.rotation.z = sg * 0.7; } }
+  else teil(g, rahmen(breite, hoehe, 0.3, 0.6), matStein(), x, 0, z - 0.2);
+  teil(g, new THREE.ShapeGeometry(bogen(breite, hoehe), 10), matSchatten(), x, 0, z - 0.02, false);
+}
+function laterneStab(g: THREE.Group, x: number, z: number, h = 1.6): void { teil(g, quader(0.06, h, 0.06), matEisen(), x, h / 2, z); teil(g, new THREE.BoxGeometry(0.2, 0.26, 0.2), matFenster(), x, h + 0.13, z, false); teil(g, quader(0.28, 0.06, 0.28), matEisen(), x, h + 0.3, z); }
+/**
+ * Steinbruch (4 × 4): in Stufen abgetragene Felswand, gehauene Quader, Holzkran mit Seil und Block, Werkzeughütte; II: Schienenkarren; III: Steinmetzhütte mit Bogentür und Kristalladern.
+ */
+export function glatterSteinbruch(stufe: number, volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), dach = DACH_VOLK[volk] ?? '#5a4a3a';
+  teil(g, quader(4.4, 0.3, 4.4), matSteinMoos(), 0, 0.15, 0);
+  bruchstein(g, -0.3, -1.0, 3.6, 2.0, 0.3, 1.5, 70 + v); bruchstein(g, -0.9, -1.2, 2.4, 1.6, 1.8, 1.0, 72 + v); bruchstein(g, -1.3, -1.3, 1.4, 1.2, 2.8, 0.8, 74 + v);
+  for (let i = 0; i < 7; i++) { const b = teil(g, quader(0.5 + (i % 3) * 0.2, 0.34, 0.4 + (i % 2) * 0.2), matSteinHell(), 0.6 + (i % 4) * 0.5 - 0.9, 0.3 + 0.17, 0.5 + Math.floor(i / 4) * 0.5, true); b.rotation.y = i * 0.5; }
+  for (let i = 0; i < 4; i++) { const b = teil(g, quader(0.7, 0.4, 0.5), matSteinHell(), 1.2 + (i % 2) * 0.6, 0.5 + Math.floor(i / 2) * 0.4, 1.5 + (i % 2) * 0.1, true); b.rotation.y = 0.2 * i; }
+  // Kran: A-Gerüst, Ausleger, Seil und hängender Quader
+  const cx = 1.3, cz = -0.9;
+  for (const sg of [-1, 1]) { const b = teil(g, quader(0.14, 2.6, 0.14), matHolz(), cx + sg * 0.35, 1.5, cz); b.rotation.z = -sg * 0.18; }
+  teil(g, quader(0.9, 0.14, 0.14), matHolz(), cx, 2.7, cz); const arm = teil(g, quader(2.0, 0.12, 0.12), matHolz(), cx - 0.8, 2.75, cz); arm.rotation.z = 0.05;
+  teil(g, new THREE.CylinderGeometry(0.035, 0.035, 1.5, 6), matFarbe('#8a7a5a'), cx - 1.6, 2.0, cz, false); teil(g, quader(0.5, 0.35, 0.4), matSteinHell(), cx - 1.6, 1.1, cz);
+  // Werkzeughütte mit Pultdach
+  teil(g, quader(1.3, 1.1, 1.0), matHolzD(), -1.4, 0.85, 1.3); const dp = teil(g, new THREE.BoxGeometry(1.6, 0.12, 1.3), matDach(dach), -1.4, 1.5, 1.3); dp.rotation.z = 0.2;
+  if (n >= 2) { schienen(g, 0.2, 0.4, 2.2); lore(g, 0.2, 1.1, 0, false); lore(g, 0.2, 1.1, 0, true); teil(g, quader(0.9, 0.3, 0.7), matSteinHell(), 0.2, 0.55, 1.1); }
+  if (n >= 3) { bruchstein(g, 1.5, 1.3, 1.5, 1.4, 0.3, 1.5, 80); teil(g, rahmen(0.6, 1.0, 0.12, 0.3), matStein(), 1.5, 0.3, 2.0); teil(g, new THREE.ShapeGeometry(bogen(0.6, 1.0), 10), matSchatten(), 1.5, 0.3, 2.03, false); satteldach(g, 1.5, 1.8, 1.3, 1.5, 1.4, 0.8, Math.PI / 2, dach, false); laterneStab(g, 0.6, 2.0); kristall(g, -2.0, 0.3, 0.2, 0, 0.9, 0.6); }
+  return verschmelzen(g);
+}
+/**
+ * Kristallmine (4 × 4): Felshügel mit Holzstollen, Schienen mit Kristallkarren, wachsende Kristallgruppen, Laternen; II: Förderwinde mit Dach; III: Steinportal, leuchtende Adern, große Kristalle.
+ */
+export function glatteKristallmine(stufe: number, volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), dach = DACH_VOLK[volk] ?? '#3a4660';
+  teil(g, quader(4.4, 0.3, 4.4), matSteinMoos(), 0, 0.15, 0);
+  bruchstein(g, 0, -0.9, 3.8, 2.4, 0.3, 1.6, 90 + v); bruchstein(g, 0.2, -1.2, 2.8, 1.8, 1.9, 0.9, 92 + v); bruchstein(g, 0.3, -1.4, 1.6, 1.2, 2.8, 0.7, 94 + v);
+  stollen(g, 0, 0.3, 1.3, 1.5, n < 3); if (n >= 3) { for (let i = 0; i < 5; i++) kristall(g, -1.5 + i * 0.75, 1.2 + (i % 2) * 0.8, 0.3, 0.4, 0, 0.4); }
+  schienen(g, 0, 0.3, 2.1); lore(g, 0, 1.4, 0, false);
+  kristall(g, -1.5, 0.3, 1.3, 0.2, 0.3, n >= 3 ? 1.1 : 0.7); kristall(g, 1.6, 0.3, 1.0, 0.1, -0.4, n >= 2 ? 1.0 : 0.6); kristall(g, 1.2, 0.3, -1.6, 0, 0.3, 0.8); kristall(g, -1.3, 2.1, -1.0, 0.3, 0.2, 0.5); if (n >= 2) kristall(g, 0, 3.4, -1.4, 0, 0, 0.9);
+  laterneStab(g, -0.95, 0.5); laterneStab(g, 0.95, 0.5);
+  if (n >= 2) { // Förderwinde: Holzgerüst mit Dach, Seilrolle
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) teil(g, quader(0.14, 1.9, 0.14), matHolz(), 1.45 + sx * 0.4, 0.95, 1.5 + sz * 0.35);
+    teil(g, quader(1.2, 0.12, 0.9), matHolzD(), 1.45, 1.9, 1.5); teil(g, kegel(0.9, 0.9, 4), matDach(dach), 1.45, 2.4, 1.5).rotation.y = Math.PI / 4; const w = teil(g, new THREE.CylinderGeometry(0.28, 0.28, 0.7, 12), matHolz(), 1.45, 1.4, 1.5); w.rotation.z = Math.PI / 2;
+  }
+  return verschmelzen(g);
+}
+/**
+ * Erzmine (4 × 4): Fördergerüst (Holzturm mit Rad) über dem Schacht, Halde aus Erzbrocken, Karren auf Schienen, Förderhaus; II: zweites Rad und Stützen; III: Steinhaus mit Schornstein und Lampen.
+ */
+export function glatteErzmine(stufe: number, volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), dach = DACH_VOLK[volk] ?? '#4a4a52';
+  teil(g, quader(4.4, 0.3, 4.4), matSteinMoos(), 0, 0.15, 0);
+  bruchstein(g, 0.6, -1.0, 2.8, 1.8, 0.3, 1.0, 100 + v); stollen(g, 0.6, -0.05, 1.0, 1.3, true);
+  schienen(g, 0.6, -0.05, 1.9); lore(g, 0.6, 1.0, 0, true);
+  // Fördergerüst: vier Streben, Querriegel, Seilrad
+  const gx = -1.2, gz = -0.6;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const b = teil(g, quader(0.14, 3.6, 0.14), matHolz(), gx + sx * 0.55, 1.9, gz + sz * 0.45); b.rotation.z = -sx * 0.1; b.rotation.x = sz * 0.07; }
+  for (const y of [1.0, 2.0, 3.0]) teil(g, quader(1.1, 0.1, 0.1), matHolz(), gx, y, gz + 0.45).rotation.z = 0;
+  teil(g, quader(1.0, 0.12, 1.0), matHolzD(), gx, 3.7, gz);
+  const rad = teil(g, new THREE.TorusGeometry(0.5, 0.06, 6, 20), matEisen(), gx, 3.95, gz); void rad; for (let k = 0; k < 6; k++) { const sp = teil(g, quader(0.04, 1.0, 0.04), matEisen(), gx, 3.95, gz); sp.rotation.z = k * Math.PI / 6; }
+  teil(g, new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), matFarbe('#6a5a44'), gx, 2.2, gz, false);
+  if (n >= 2) { const r2 = teil(g, new THREE.TorusGeometry(0.4, 0.05, 6, 18), matEisen(), gx + 0.2, 3.2, gz - 0.5); void r2; teil(g, quader(0.12, 2.8, 0.12), matHolz(), gx, 1.5, gz - 0.85); }
+  for (let i = 0; i < 9; i++) { const e = teil(g, new THREE.DodecahedronGeometry(0.25 + (i % 3) * 0.08, 0), matErz(), 1.2 + (i % 3) * 0.4 - 0.2, 0.4 + Math.floor(i / 3) * 0.26, -1.4 + (i % 2) * 0.4 + Math.floor(i / 3) * 0.1); e.rotation.set(i, i * 1.7, 0); }
+  teil(g, quader(1.3, 1.0, 1.1), matHolzD(), 1.3, 0.8, 1.35); teil(g, new THREE.BoxGeometry(1.6, 0.12, 1.4), matDach(dach), 1.3, 1.45, 1.35).rotation.z = 0.15;
+  if (n >= 3) { teil(g, quader(0.6, 2.2, 0.6), matStein(), 1.9, 1.9, 1.7); teil(g, quader(0.8, 0.16, 0.8), matStein(), 1.9, 3.1, 1.7); laterneStab(g, -0.2, 1.4); laterneStab(g, 1.3, 0.3); kristall(g, -2.0, 0.3, 1.0, 0, 0.8, 0.5); }
+  return verschmelzen(g);
+}
+/**
+ * Sägewerk (5 × 4): offene Holzhalle auf Pfosten mit Satteldach, Sägegatter mit Stamm, Rundholz- und Brettstapel, Wasserrad am Gerinne; II: zweiter Schuppen und Brettlager; III: Steinfuß, Kran, Schornstein.
+ */
+export function glatteSaegewerk(stufe: number, volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), dach = DACH_VOLK[volk] ?? ['#6a5a3a', '#5a4a36', '#4a5a3a'][v % 3];
+  teil(g, quader(5.4, 0.2, 4.4), matSteinMoos(), 0, 0.1, 0);
+  if (n >= 3) bruchstein(g, -0.4, -0.4, 3.4, 2.2, 0.2, 0.6, 110);
+  const hx = -0.4, hz = -0.4, y0 = n >= 3 ? 0.8 : 0.2;
+  for (const [x, z] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 0.4], [1.5, 0.4]]) teil(g, quader(0.2, 2.3, 0.2), matHolz(), hx + x, y0 + 1.15, hz + z);
+  for (const z of [-1.2, 0.4]) teil(g, quader(3.3, 0.16, 0.18), matHolz(), hx, y0 + 2.2, hz + z); teil(g, quader(0.16, 0.16, 1.8), matHolz(), hx - 1.5, y0 + 2.2, hz - 0.4); teil(g, quader(0.16, 0.16, 1.8), matHolz(), hx + 1.5, y0 + 2.2, hz - 0.4);
+  satteldach(g, hx, y0 + 2.3, hz - 0.4, 3.6, 2.2, 1.2, 0, dach, false);
+  teil(g, quader(2.6, 0.12, 0.8), matHolzD(), hx, y0 + 0.5, hz - 0.4); rundholz(g, hx, y0 + 0.72, hz - 0.4, 2.4, 0.2, true, matHolz()); // Werkbank mit Stamm
+  teil(g, quader(0.9, 1.5, 0.08), matEisen(), hx + 0.3, y0 + 1.5, hz - 0.1); for (let i = 0; i < 6; i++) teil(g, quader(0.06, 1.3, 0.04), matFarbe('#9aa2ac', 0.5), hx + 0.0 + i * 0.12, y0 + 1.5, hz - 0.06, false); // Gattersäge
+  // Rundholz- und Brettstapel
+  for (let r = 0; r < 4; r++) for (let i = 0; i < 4 - r; i++) rundholz(g, 2.0, 0.35 + r * 0.34, -1.5 + i * 0.4 + r * 0.2, 1.2, 0.17, true, matHolz());
+  for (let i = 0; i < 6; i++) teil(g, quader(1.6, 0.06, 0.5), matFarbe(i % 2 ? '#c9a878' : '#b89868'), -1.9, 0.3 + i * 0.075, 1.5);
+  // Wasserrad: Radreifen, Speichen, Schaufeln; Gerinne
+  const rad = new THREE.Group(); rad.position.set(-2.55, 1.0, -0.4); g.add(rad);
+  for (const sz of [-0.3, 0.3]) { const t = teil(rad, new THREE.TorusGeometry(0.9, 0.06, 6, 24), matHolz(), 0, 0, sz); t.rotation.y = 0; }
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 8, sp = teil(rad, quader(0.07, 1.8, 0.07), matHolz(), 0, 0, 0); sp.rotation.z = a; const b2 = teil(rad, quader(0.14, 0.3, 0.7), matHolzD(), Math.cos(a * 2) * 0.92, Math.sin(a * 2) * 0.92, 0); b2.rotation.z = a * 2; }
+  teil(rad, quader(0.14, 0.14, 0.9), matEisen(), 0, 0, 0); teil(g, quader(1.6, 0.14, 0.5), matHolzD(), -2.2, 2.0, -0.4); teil(g, quader(0.14, 0.5, 0.5), matHolz(), -1.45, 1.8, -0.4);
+  if (n >= 2) { teil(g, quader(1.4, 1.2, 1.2), matHolzD(), 1.9, 0.8, 1.5); teil(g, new THREE.BoxGeometry(1.7, 0.12, 1.5), matDach(dach), 1.9, 1.5, 1.5).rotation.z = -0.15; }
+  if (n >= 3) { teil(g, quader(0.6, 2.8, 0.6), matStein(), 0.8, 2.0, 1.4); teil(g, quader(0.8, 0.16, 0.8), matStein(), 0.8, 3.45, 1.4); laterneStab(g, -0.2, 1.8); kristall(g, 2.2, 0.3, -1.9, 0, 0.7, 0.5); }
+  return verschmelzen(g);
+}

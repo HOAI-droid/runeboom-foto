@@ -13,7 +13,7 @@ import {
 } from './modelle.ts';
 import { RISSE } from '@runeboom/core';
 import { rng, type Ruine } from '@runeboom/core';
-import { glatteBurg, glatteWachturm, glatteHaus, glatterHof, glatteFischerhuette, glatterHolzfaeller, GLATT } from './glatt.ts';
+import { glatteBurg, glatteWachturm, glatteHaus, glatterHof, glatteFischerhuette, glatterHolzfaeller, glatterSteinbruch, glatteKristallmine, glatteErzmine, glatteSaegewerk, GLATT } from './glatt.ts';
 import { Sockelrand } from './sockel.ts';
 import { GlattSchar, glatteWesen, type WesenArt } from './wesen.ts';
 
@@ -70,9 +70,10 @@ export function gebGrid(typ: GebTyp, stahl = false, zweigId?: string, stufe = 1,
     Grid.tausch = null;
   return g;
 }
+const GLATT_VAR = new Set<string>(['haus', 'hof', 'fischer', 'holz', 'stein', 'kristall', 'erzmine', 'saegewerk']);
 function gebModell(typ: GebTyp, stahl: boolean, zweigId?: string, stufe = 1, schaden = 0, volk = '', schicht = 0, variante = 0): THREE.Group {
   const zw = GEBAEUDE[typ].zweige?.findIndex((z) => z.id === zweigId) ?? -1;
-  const key = typ + (stahl ? '+' : '') + zw + '/' + stufe + '/' + schaden + '/' + volk + (schicht ? '/bau' + schicht : '') + (typ === 'haus' || typ === 'hof' || typ === 'fischer' || typ === 'holz' ? '/v' + variante : '');
+  const key = typ + (stahl ? '+' : '') + zw + '/' + stufe + '/' + schaden + '/' + volk + (schicht ? '/bau' + schicht : '') + (typ === 'haus' || GLATT_VAR.has(typ) ? '/v' + variante : '');
   let m = modellCache.get(key);
   if (!m) {
     const g = gebGrid(typ, stahl, zweigId, stufe, schaden, volk), def = GEBAEUDE[typ];
@@ -83,7 +84,7 @@ function gebModell(typ: GebTyp, stahl: boolean, zweigId?: string, stufe = 1, sch
       const gr = new Grid(); geruest(gr, def.w, def.d);
       for (const [k, v] of gr.m) if (!g.m.has(k) && v.y <= grenze + 3) g.m.set(k, v);
     }
-    m = (typ === 'haupt' && !schicht && GLATT.an) ? glatteBurg(stufe) : (typ === 'wachturm' && !schicht && GLATT.an) ? glatteWachturm(stufe, volk) : (typ === 'haus' && !schicht && GLATT.an) ? glatteHaus(stufe, volk, variante) : (typ === 'hof' && !schicht && GLATT.an) ? glatterHof(stufe, volk, variante) : (typ === 'fischer' && !schicht && GLATT.an) ? glatteFischerhuette(stufe, volk, variante) : (typ === 'holz' && !schicht && GLATT.an) ? glatterHolzfaeller(stufe, volk, variante) : gridZuGruppe(g, 0.5);
+    m = (typ === 'haupt' && !schicht && GLATT.an) ? glatteBurg(stufe) : (typ === 'wachturm' && !schicht && GLATT.an) ? glatteWachturm(stufe, volk) : (typ === 'haus' && !schicht && GLATT.an) ? glatteHaus(stufe, volk, variante) : (typ === 'hof' && !schicht && GLATT.an) ? glatterHof(stufe, volk, variante) : (typ === 'fischer' && !schicht && GLATT.an) ? glatteFischerhuette(stufe, volk, variante) : (typ === 'holz' && !schicht && GLATT.an) ? glatterHolzfaeller(stufe, volk, variante) : (typ === 'stein' && !schicht && GLATT.an) ? glatterSteinbruch(stufe, volk, variante) : (typ === 'kristall' && !schicht && GLATT.an) ? glatteKristallmine(stufe, volk, variante) : (typ === 'erzmine' && !schicht && GLATT.an) ? glatteErzmine(stufe, volk, variante) : (typ === 'saegewerk' && !schicht && GLATT.an) ? glatteSaegewerk(stufe, volk, variante) : gridZuGruppe(g, 0.5);
     modellCache.set(key, m);
   }
   return m;
