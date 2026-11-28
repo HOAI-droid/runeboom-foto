@@ -947,3 +947,44 @@ export function glatteKristallfeuer(stufe: number, volk = ''): THREE.Group {
   void volk;
   return verschmelzen(g);
 }
+
+// ---------- Fusionstürme: Brandpfeilturm, Leuchtpfeilturm, Zwillingsturm, Glutmörser ----------
+/** Feuerschale auf einem Pfosten: Eisenschale, glühende Kohle und Flammenkegel (Flamme selbst kommt zusätzlich aus dampf.ts) */
+function feuerschale(g: THREE.Group, x: number, y: number, z: number, s = 1): void {
+  teil(g, quader(0.12 * s, 0.9 * s, 0.12 * s), matEisen(), x, y + 0.45 * s, z);
+  teil(g, new THREE.CylinderGeometry(0.42 * s, 0.22 * s, 0.3 * s, 10), matEisen(), x, y + 0.95 * s, z);
+  teil(g, new THREE.ConeGeometry(0.34 * s, 0.8 * s, 8), matOfenglut(), x, y + 1.45 * s, z, false);
+}
+/** Brandpfeilturm (Wachturm + Feuertopf): Wachturm mit Feuerschalen auf der Plattform, Pechfässern und Rußspuren; Dach in Glutrot. Stufe 1–3 wie der Wachturm. */
+export function glatterBrandturm(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(); g.add(glatteWachturm(stufe, volk || 'glutborn'));
+  for (const [x, z] of [[-2.3, 2.3], [2.3, 2.3], [-2.3, -2.3], [2.3, -2.3]]) feuerschale(g, x, 10.2, z, 0.9);
+  for (const [x, z] of [[2.9, -1.4], [3.2, -0.5], [2.9, 0.4]]) { teil(g, new THREE.CylinderGeometry(0.42, 0.42, 0.9, 10), matHolzD(), x, 0.75, z); teil(g, new THREE.TorusGeometry(0.42, 0.04, 4, 10).rotateX(Math.PI / 2), matEisen(), x, 0.75, z, false); }
+  return verschmelzen(g);
+}
+/** Leuchtpfeilturm (Wachturm + Licht): Wachturm mit großer Kristall-Laterne unter der Spitze, Lampen an der Plattform und einem Spiegelring. */
+export function glatterLeuchtpfeil(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(); g.add(glatteWachturm(stufe, volk));
+  for (const [x, z] of [[-2.5, 2.5], [2.5, 2.5], [-2.5, -2.5], [2.5, -2.5]]) { teil(g, quader(0.1, 0.8, 0.1), matEisen(), x, 10.5, z); teil(g, new THREE.BoxGeometry(0.34, 0.44, 0.34), matFenster(), x, 11.1, z, false); teil(g, quader(0.46, 0.06, 0.46), matEisen(), x, 11.4, z); }
+  teil(g, new THREE.TorusGeometry(1.4, 0.1, 6, 24).rotateX(Math.PI / 2), matGold(), 0, 13.3, 0, false);
+  teil(g, new THREE.SphereGeometry(0.55, 14, 10), matKristallGlut(), 0, 13.3, 0, false);
+  return verschmelzen(g);
+}
+/** Zwillingsturm: zwei Wachtürme nebeneinander, verbunden durch Holzbrücke und Mauerstück, gemeinsame Fahne. */
+export function glatterDoppelturm(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group();
+  for (const [x, ry] of [[-1.55, 0.2], [1.55, -0.25]] as number[][]) { const t = glatteWachturm(stufe, volk); t.scale.setScalar(0.62); t.position.set(x, 0, 0); t.rotation.y = ry; g.add(t); }
+  teil(g, quader(1.2, 4.5, 2.6), matStein(), 0, 2.25, 0); teil(g, quader(1.4, 0.2, 2.8), matSteinHell(), 0, 4.6, 0);
+  teil(g, quader(1.6, 0.18, 1.1), matHolzD(), 0, 6.3, 0); for (const sz of [-0.5, 0.5]) teil(g, quader(1.6, 0.5, 0.06), matHolz(), 0, 6.65, sz);
+  teil(g, new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), matGold(), 0, 8.0, 0, false); teil(g, new THREE.PlaneGeometry(1.3, 0.8), matFahne(), 0.65, 8.8, 0, false);
+  return verschmelzen(g);
+}
+/** Glutmörser (zwei Feuertöpfe): zwei Kesseltürme, verbunden durch eine Kupferbrücke, dazwischen der schwere Mörserschlund auf Lafette. */
+export function glatterGlutmoerser(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group();
+  for (const x of [-1.6, 1.6]) { const t = glatterFeuertopf(stufe, -1, volk); t.scale.setScalar(0.66); t.position.set(x, 0, 0); g.add(t); }
+  teil(g, quader(2.2, 0.3, 1.4), matKupfer(), 0, 4.9, 0);
+  teil(g, new THREE.CylinderGeometry(0.9, 1.3, 1.6, 14), matEisen(), 0, 5.9, 0.2).rotation.x = -0.35; teil(g, new THREE.TorusGeometry(0.95, 0.1, 6, 14), matGold(), 0, 6.55, 0.4, false).rotation.x = Math.PI / 2 - 0.35;
+  teil(g, new THREE.CircleGeometry(0.75, 14), matOfenglut(), 0, 6.62, 0.38, false).rotation.x = -Math.PI / 2 - 0.35;
+  return verschmelzen(g);
+}
