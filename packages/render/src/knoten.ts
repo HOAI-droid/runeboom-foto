@@ -95,12 +95,13 @@ function wasser(): THREE.Material {
     const himmel = mix(uHell.mul(1.1).add(uFunkeln.mul(0.25)), uFunkeln.mul(0.6).add(vec3(0.35, 0.5, 0.7).mul(0.5).mul(uNacht.oneMinus())), clamp(R.y, 0, 1));
     const tiefe = clamp(tiefeA.mul(2.2), 0, 3);
     const flach = mix(uHell.mul(1.1), vec3(0.16, 0.26, 0.2), smoothstep(0, 0.8, tiefe).oneMinus().mul(0.45));
-    const c = mix(mix(flach, uTief.mul(0.8), smoothstep(0.1, 2.2, tiefe)), himmel, fr.mul(0.85)).toVar();
+    const durch = exp(tiefeA.mul(-0.7)); // Durchsicht nach Beer-Lambert (gleiche Rechnung wie wasserGL)
+    const c = mix(mix(flach, uTief.mul(durch.oneMinus().mul(-0.35).add(0.75)), smoothstep(0, 0.85, durch.oneMinus())), himmel, fr.mul(0.8)).toVar();
     const sd = clamp(dot(R, uSonne), 0, 1); c.addAssign(uSonneC.mul(pow(sd, 220).mul(6).add(pow(sd, 24).mul(0.4))));
     const sch = smoothstep(0.16, 0, tiefe.add(rausch(p.mul(3).add(t.mul(0.15))).sub(0.5).mul(0.5))).mul(rausch(p.mul(6).sub(t.mul(0.3))).mul(0.65).add(0.35)).mul(0.55);
     c.assign(mix(c, vec3(0.92, 0.95, 0.92).mul(uNacht.oneMinus().mul(0.45).add(0.55)), clamp(sch, 0, 1).mul(0.8)));
     const lm = lichtWert(); c.addAssign(uLichtFarbe.mul(lm.mul(lm)).mul(uNacht).mul(0.35));
-    const alpha = clamp(smoothstep(0, 1.6, tiefe).mul(0.72).add(0.14).add(fr.mul(0.3)).add(sch.mul(0.4)), 0, 1);
+    const alpha = clamp(durch.oneMinus().mul(0.9).add(0.04).add(fr.mul(0.26)).add(sch.mul(0.45)), 0, 1);
     return vec4(c, alpha);
   })();
   return m;

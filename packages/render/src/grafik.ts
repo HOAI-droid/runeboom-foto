@@ -197,12 +197,13 @@ const wasserGL = () => new THREE.ShaderMaterial({
       vec3 himmel = mix(uHell * 1.1 + uFunkeln * 0.25, uFunkeln * 0.6 + vec3(0.35, 0.5, 0.7) * 0.5 * (1.0 - uNacht), clamp(R.y, 0.0, 1.0));
       float tiefe = clamp(vT * 2.2, 0.0, 3.0);
       vec3 flach = mix(uHell * 1.1, vec3(0.16, 0.26, 0.2), (1.0 - smoothstep(0.0, 0.8, tiefe)) * 0.45); // am Ufer spiegelt sich dunkles Grün
-      vec3 c = mix(mix(flach, uTief * 0.8, smoothstep(0.1, 2.2, tiefe)), himmel, fr * 0.85);
+      float durch = exp(-vT * 0.7); // Durchsicht nach Beer-Lambert: flach sieht man den Grund, tief wird das Wasser dunkel und undurchsichtig
+      vec3 c = mix(mix(flach, uTief * (0.75 - 0.35 * (1.0 - durch)), smoothstep(0.0, 0.85, 1.0 - durch)), himmel, fr * 0.8);
       float sd = clamp(dot(R, uSonne), 0.0, 1.0); c += uSonneC * (pow(sd, 220.0) * 6.0 + pow(sd, 24.0) * 0.4);
       float sch = smoothstep(0.16, 0.0, tiefe + (rausch(p * 3.0 + t * 0.15) - 0.5) * 0.5) * (0.35 + 0.65 * rausch(p * 6.0 - t * 0.3)) * 0.55; // weicher, ungleichmäßiger Uferschaum
       c = mix(c, vec3(0.92, 0.95, 0.92) * (0.55 + 0.45 * (1.0 - uNacht)), clamp(sch, 0.0, 1.0) * 0.8);
       float lm = texture2D(uLicht, (vW.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r; c += uLichtFarbe * lm * lm * uNacht * 0.35;
-      float alpha = clamp(0.14 + smoothstep(0.0, 1.6, tiefe) * 0.72 + fr * 0.3 + sch * 0.4, 0.0, 1.0);
+      float alpha = clamp(0.04 + (1.0 - durch) * 0.9 + fr * 0.26 + sch * 0.45, 0.0, 1.0);
       gl_FragColor = vec4(c, alpha);
     }`
 });
