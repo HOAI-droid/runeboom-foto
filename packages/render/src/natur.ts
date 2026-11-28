@@ -509,10 +509,11 @@ export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.castShadow = schatten; mesh.receiveShadow = true; mesh.userData.geteilt = true; aus.push(mesh);
   };
-  const fern: { art: number; v: number; i: number }[] = [];
+  const fern: { art: number; v: number; i: number }[] = [], weit: { art: number; v: number; i: number }[] = [];
   for (const [key, idx] of gruppen) {
     const art = +key.split('/')[0], v = +key.split('/')[1];
     if (!schatten && IMP_ARTEN.has(art) && imposterBereit()) { for (const i of idx) fern.push({ art, v, i }); continue; } // weit weg: Fernbilder (ein Netz je Kachel)
+    if (schatten && IMP_ARTEN.has(art) && imposterBereit()) for (const i of idx) weit.push({ art, v, i }); // nahe Kacheln bekommen zusätzlich Fernbilder für den weiten Zoom
     const modell = baumNetz(art, v, schatten ? true : 'weit'); // fertige Baummodelle: Holz und Laub als zwei Instanzgruppen
     if (modell) {
       const lod = (m: { holz: THREE.BufferGeometry; laub: THREE.BufferGeometry; matHolz: THREE.Material; matLaub: THREE.Material }, fern: boolean): void => {
@@ -526,12 +527,13 @@ export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3
     }
     const geo = netzFuer(schatten, key); if (!geo) continue; const klein = art === NAT.gras || art === NAT.blume || art === NAT.farn || art === NAT.schilf || art === NAT.kristall;
     const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : art === NAT.gras ? M.halm : klein ? M.gras : art === NAT.fels || art === NAT.stumpf ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
-    fuelle(mesh, idx, art); mesh.castShadow = schatten && !klein;
+    fuelle(mesh, idx, art); mesh.castShadow = schatten && !klein; if (klein && art !== NAT.gras && art !== NAT.kristall) mesh.userData.klein = true;
     if (art === NAT.gras) {
       mesh.userData.gras = true; mesh.userData.grasFein = schatten; // nahe Kacheln: feine Halme, daneben dieselben Büschel in grober Fassung
       if (schatten) { const grob = netzFuer(false, key); if (grob) { const m2 = new THREE.InstancedMesh(grob, M.halm, idx.length); fuelle(m2, idx, art); m2.castShadow = false; m2.userData.gras = true; m2.userData.grasFein = false; aus.push(m2); } }
     }
   }
   if (fern.length) { const m = imposterNetz(liste, fern); if (m) aus.push(m); }
+  if (weit.length) { const m = imposterNetz(liste, weit); if (m) { m.userData.lod = 'weit'; m.visible = false; m.castShadow = false; aus.push(m); } }
   return aus;
 }

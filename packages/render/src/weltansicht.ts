@@ -18,7 +18,7 @@ export class WeltAnsicht {
   uebersicht: UebersichtDaten | null = null;
   private NCH = (2 * WR) / CH;
   /** geladene Kacheln; stufe 1 = Boden ohne Pflanzen (fern), 2 = Bäume in ganzen Voxeln (mittel), 3 = alles (nah) */
-  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; gras: THREE.Object3D[]; lodNah: THREE.Object3D[]; lodFern: THREE.Object3D[] }>();
+  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; gras: THREE.Object3D[]; lodNah: THREE.Object3D[]; lodFern: THREE.Object3D[]; lodWeit: THREE.Object3D[]; klein: THREE.Object3D[]; lodZ?: number; kleinAn?: boolean }>();
   private inArbeit = new Set<number>();
   private rechner: Worker[] = [];
   private frei: Worker[] = [];
@@ -107,12 +107,12 @@ export class WeltAnsicht {
       geo.setAttribute('position', new THREE.BufferAttribute(r.boden.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.boden.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(r.boden.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(r.boden.uv, 2)); geo.setIndex(new THREE.BufferAttribute(r.boden.i, 1));
       geo.computeBoundingSphere(); const m = new THREE.Mesh(geo, this.BODEN); m.castShadow = stufe >= 3; m.receiveShadow = true; grp.add(m);
     }
-    const gras: THREE.Object3D[] = [], lodNah: THREE.Object3D[] = [], lodFern: THREE.Object3D[] = [];
-    if (r.natur.length) for (const o of baueNatur(r.natur, stufe >= 3)) { grp.add(o); if (o.userData.gras) gras.push(o); if (o.userData.lod === 'nah') lodNah.push(o); else if (o.userData.lod === 'fern') lodFern.push(o); }
+    const gras: THREE.Object3D[] = [], lodNah: THREE.Object3D[] = [], lodFern: THREE.Object3D[] = [], lodWeit: THREE.Object3D[] = [], klein: THREE.Object3D[] = [];
+    if (r.natur.length) for (const o of baueNatur(r.natur, stufe >= 3)) { grp.add(o); if (o.userData.gras) gras.push(o); if (o.userData.lod === 'nah') lodNah.push(o); else if (o.userData.lod === 'fern') lodFern.push(o); else if (o.userData.lod === 'weit') lodWeit.push(o); if (o.userData.klein) klein.push(o); }
     const extra: THREE.Object3D[] = [];
     if (r.wasser.length) extra.push(becken(r.wasser, WASSER)); if (r.lava.length) { extra.push(becken(r.lava, LAVA)); if (stufe >= 2 && this.detail >= 0.7) for (const [lage, hoch] of [[0, 0.55], [1, 1.5]]) { const d = becken(r.lava, (this.dampfMat ??= [FABRIK.dampf(0), FABRIK.dampf(1)])[lage]); d.position.y = hoch; d.renderOrder = 6; extra.push(d); } } // Dampf: zwei Schichten über der Lava
     for (const e of extra) this.gruppe.add(e);
-    this.gruppe.add(grp); this.geladen.set(k, { grp, extra, cx, cz, stufe, gras, lodNah, lodFern });
+    this.gruppe.add(grp); this.geladen.set(k, { grp, extra, cx, cz, stufe, gras, lodNah, lodFern, lodWeit, klein });
     this.maske[(cz + this.NCH / 2) * this.NCH + (cx + this.NCH / 2)] = stufe >= 3 ? 255 : stufe === 2 ? 210 : 128; this.maskeTex.needsUpdate = true;
   }
   private uebersichtFertig(u: UebersichtDaten): void {
@@ -211,9 +211,17 @@ export class WeltAnsicht {
     const s = this.zoomStufe(dist), Z = WeltAnsicht.ZR, det = Math.min(1, this.detail);
     { const grasAn = s === 0, nahR = Z.nah[0] * det, r0 = 12 + 0.1 * dist, r1 = Math.min(nahR * 0.7, 30 + 0.4 * dist); GRAS_FOKUS.value.set(ziel.x, ziel.z, r0, Math.max(r0 + 20, r1));
       const rb = Z.baum[s] * det; // feine Baumfassung nur nah am Blickpunkt, mit Puffer je Kachel
-      for (const g of this.geladen.values()) if (g.lodNah.length) {
-        const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), e = g as typeof g & { nah?: boolean };
-        const nah = e.nah ? d < rb + CH * 0.5 + 10 : d < rb + CH * 0.5; if (nah !== e.nah) { e.nah = nah; for (const o of g.lodNah) o.visible = nah; for (const o of g.lodFern) o.visible = !nah; }
+      // drei Baumfassungen je naher Kachel: fein (nah), mittel (3D, wenige Dreiecke), Fernbild – mit Puffer, damit nichts flackert
+      const rf = Z.fern[s] * det;
+      for (const g of this.geladen.values()) {
+        const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), z0 = g.lodZ ?? -1;
+        if (g.lodNah.length) {
+          const p1 = z0 === 0 ? 10 : 0, p2 = z0 === 2 ? -10 : 10;
+          let z = d < rb + CH * 0.5 + p1 ? 0 : d < rf + CH * 0.5 + p2 ? 1 : 2; if (z === 2 && !g.lodWeit.length) z = 1;
+          if (z !== z0) { g.lodZ = z; for (const o of g.lodNah) o.visible = z === 0; for (const o of g.lodFern) o.visible = z === 1; for (const o of g.lodWeit) o.visible = z === 2; }
+        }
+        // Blumen, Farne, Schilf nur nah und nur beim nahen Zoom (aus der Ferne nicht zu erkennen)
+        if (g.klein.length) { const an = s === 0 && d < (g.kleinAn ? 100 : 90); if (an !== g.kleinAn) { g.kleinAn = an; for (const o of g.klein) o.visible = an; } }
       }
       for (const g of this.geladen.values()) if (g.gras.length) { const dd = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), sichtbar = grasAn && dd < GRAS_FOKUS.value.w + CH * 0.75, dF = dd < 22 + 0.08 * dist; for (const o of g.gras) o.visible = sichtbar && (o.userData.grasFein ? dF : !dF); } }
     const kugel = new THREE.Sphere(new THREE.Vector3(), CH * 0.75);
@@ -253,7 +261,7 @@ export class WeltAnsicht {
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
   /** Radien je Zoomstufe (nah, mittel, weit, sehr weit): feine Kacheln, Kacheln mit Fernbild-Bäumen, Ladegrenze, feine Baumfassung */
-  private static ZR = { nah: [70, 54, 0, 0], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [52, 36, 0, 0] };
+  private static ZR = { nah: [70, 54, 0, 0], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [52, 36, 0, 0], fern: [100, 70, 0, 0] };
   private zoom = 0;
   /** Zoomstufe mit 10 % Puffer an jeder Grenze, damit nichts beim leichten Zoomen hin- und herspringt */
   private zoomStufe(dist: number): number { const G = [85, 180, 420]; let s = this.zoom; while (s < 3 && dist > G[s] * 1.1) s++; while (s > 0 && dist < G[s - 1] * 0.9) s--; this.zoom = s; return s; }
