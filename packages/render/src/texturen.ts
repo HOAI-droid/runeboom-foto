@@ -78,3 +78,38 @@ export function grasTex(): THREE.CanvasTexture {
   c.fillStyle = '#ffffff'; c.fillRect(w - 10, 0, 10, h);
   return (GRAS = textur(cv, false));
 }
+
+let DETAIL: THREE.DataTexture | null = null;
+/**
+ * Bodendetail in vier Grauwert-Kanälen (RGBA, 512², nahtlos): R = Gras (Halme, Büschel), G = Erde (Krümel, Steinchen, Risse, Wurzelfasern),
+ * B = Stein/Kies (Kieselmosaik mit dunklen Fugen), A = große weiche Wolken gegen Wiederholung. Der Bodenshader mischt die Kanäle nach der Bodenfarbe
+ * (grün → Gras, grau → Stein, sonst Erde) mit drei Maßstäben und multipliziert das Ergebnis auf die Vertexfarbe.
+ */
+export function bodenDetailTex(): THREE.DataTexture {
+  if (DETAIL) return DETAIL;
+  const n = 512, kanaele: Uint8ClampedArray[] = [];
+  const mal = (grund: number, f: (c: CanvasRenderingContext2D) => void): void => { const [cv, c] = leinwand(n); c.fillStyle = `rgb(${grund},${grund},${grund})`; c.fillRect(0, 0, n, n); f(c); const d = c.getImageData(0, 0, n, n).data, g = new Uint8ClampedArray(n * n); for (let i = 0; i < n * n; i++) g[i] = d[4 * i]; kanaele.push(g); void cv; };
+  {
+    // Gras: viele kurze, gebogene Halme in Hell und Dunkel, dazu weiche Büschelflecken
+    mal(120, (c) => {
+      for (let i = 0; i < 260; i++) { const x = rz(i, 1, 0, 91) * n, y = rz(i, 2, 0, 91) * n, r = 8 + rz(i, 3, 0, 91) * 30, h = rz(i, 4, 0, 91) > 0.5; nahtlos(n, x, y, r, (dx, dy) => { const g = c.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r), k = h ? '255,255,255' : '0,0,0'; g.addColorStop(0, `rgba(${k},0.14)`); g.addColorStop(1, `rgba(${k},0)`); c.fillStyle = g; c.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r); }); }
+      c.lineCap = 'round';
+      for (let i = 0; i < 7000; i++) { const x = rz(i, 1, 1, 91) * n, y = rz(i, 2, 1, 91) * n, a = rz(i, 3, 1, 91) * 6.283, l = 5 + rz(i, 4, 1, 91) * 16, v = rz(i, 5, 1, 91) > 0.45 ? 235 : 25; nahtlos(n, x, y, l, (dx, dy) => { c.strokeStyle = `rgba(${v},${v},${v},${0.25 + rz(i, 6, 1, 91) * 0.35})`; c.lineWidth = 0.8 + rz(i, 7, 1, 91) * 1.3; c.beginPath(); c.moveTo(x + dx, y + dy); c.quadraticCurveTo(x + dx + Math.cos(a + 0.6) * l * 0.5, y + dy + Math.sin(a + 0.6) * l * 0.5, x + dx + Math.cos(a) * l, y + dy + Math.sin(a) * l); c.stroke(); }); }
+    });
+    // Erde: Krümel, Steinchen, Risse, Wurzelfasern, feine Körnung
+    mal(125, (c) => {
+      for (let i = 0; i < 900; i++) { const x = rz(i, 1, 2, 91) * n, y = rz(i, 2, 2, 91) * n, r = 1 + Math.pow(rz(i, 3, 2, 91), 2) * 7, h = rz(i, 4, 2, 91) > 0.5; nahtlos(n, x, y, r + 2, (dx, dy) => { c.fillStyle = h ? `rgba(255,255,255,${0.2 + rz(i, 5, 2, 91) * 0.3})` : `rgba(0,0,0,${0.2 + rz(i, 5, 2, 91) * 0.35})`; c.beginPath(); c.ellipse(x + dx, y + dy, r, r * 0.75, rz(i, 6, 2, 91) * 3, 0, 6.3); c.fill(); }); }
+      c.lineCap = 'round'; for (let i = 0; i < 40; i++) { let x = rz(i, 1, 3, 91) * n, y = rz(i, 2, 3, 91) * n, a = rz(i, 3, 3, 91) * 6.283; c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 10; k++) { a += (rz(i, k, 4, 91) - 0.5) * 1.3; x += Math.cos(a) * 8; y += Math.sin(a) * 8; c.lineTo(x, y); } c.stroke(); }
+      const d = c.getImageData(0, 0, n, n), p = d.data; for (let i = 0; i < p.length; i += 4) { const k = (rz(i, 9, 5, 91) - 0.5) * 40; p[i] += k; p[i + 1] += k; p[i + 2] += k; } c.putImageData(d, 0, 0);
+    });
+    // Stein/Kies: gerundete Kiesel mit Licht und Schatten, dunkle Zwischenräume
+    mal(60, (c) => {
+      for (let i = 0; i < 520; i++) { const x = rz(i, 1, 6, 91) * n, y = rz(i, 2, 6, 91) * n, r = 5 + Math.pow(rz(i, 3, 6, 91), 1.5) * 16, g = 120 + rz(i, 4, 6, 91) * 100, a = rz(i, 5, 6, 91) * 3.14; nahtlos(n, x, y, r + 3, (dx, dy) => { c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.ellipse(x + dx + 1.5, y + dy + 2, r * 1.05, r * 0.8, a, 0, 6.3); c.fill(); c.fillStyle = `rgb(${g},${g},${g})`; c.beginPath(); c.ellipse(x + dx, y + dy, r, r * 0.78, a, 0, 6.3); c.fill(); c.fillStyle = 'rgba(255,255,255,0.3)'; c.beginPath(); c.ellipse(x + dx - r * 0.25, y + dy - r * 0.25, r * 0.5, r * 0.3, a, 0, 6.3); c.fill(); }); }
+    });
+    // große Wolken
+    mal(128, (c) => { for (let i = 0; i < 70; i++) { const x = rz(i, 1, 7, 91) * n, y = rz(i, 2, 7, 91) * n, r = 40 + rz(i, 3, 7, 91) * 110, h = rz(i, 4, 7, 91) > 0.5; nahtlos(n, x, y, r, (dx, dy) => { const g = c.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r), k = h ? '255,255,255' : '0,0,0'; g.addColorStop(0, `rgba(${k},0.12)`); g.addColorStop(1, `rgba(${k},0)`); c.fillStyle = g; c.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r); }); } });
+  }
+  const daten = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { daten[4 * i] = kanaele[0][i]; daten[4 * i + 1] = kanaele[1][i]; daten[4 * i + 2] = kanaele[2][i]; daten[4 * i + 3] = kanaele[3][i]; }
+  const t = new THREE.DataTexture(daten, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true;
+  return (DETAIL = t);
+}

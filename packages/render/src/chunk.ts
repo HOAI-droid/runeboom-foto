@@ -2,7 +2,7 @@ import { CH, WR, PAL, spalte, deko, orte, rng, h3, seed, bodenHoehe, fbm, frei, 
 import { Grid, meshVoxels, srgbLin, type MeshDaten, type Voxel } from './voxel.ts';
 import { baum, fels, kristalle, riss, stumpf, setzling } from './modelle.ts';
 import { GLATT } from './schalter.ts';
-import { bodenNetz, beckenZellen, uebersichtNetz, okkluder, bodenNormale, farbeAn, setzeTrampel, type BodenNetz } from './gelaende.ts';
+import { bodenNetz, beckenZellen, uebersichtNetz, okkluder, bodenNormale, farbeAn, setzeTrampel, setzeBauten, bauAbstand, type BodenNetz } from './gelaende.ts';
 
 const NAT_ART: Record<string, number> = { laub: 0, tanne: 1, herbst: 2, leucht: 3, busch: 4, tot: 5 };
 
@@ -13,9 +13,9 @@ export interface ChunkDaten { grob: (MeshDaten | null)[]; fein: (MeshDaten | nul
  * Detailstufen: 3 = alles in halben Voxeln (nah); 2 = Bäume, Felsen, Kristalle in ganzen Voxeln, ohne Gras und Blumen (mittel);
  * 1 = nur Boden, Kristallfelder und Risse, dort stehen die groben Bäume (fern)
  */
-export function bauChunk(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3, pfade: number[] = []): ChunkDaten {
-  setzeTrampel(pfade);
-  try { return bauChunkIntern(cx, cz, aenderungen, stufe); } finally { setzeTrampel([]); }
+export function bauChunk(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3, pfade: number[] = [], bauten: number[] = []): ChunkDaten {
+  setzeTrampel(pfade); setzeBauten(bauten);
+  try { return bauChunkIntern(cx, cz, aenderungen, stufe); } finally { setzeTrampel([]); setzeBauten([]); }
 }
 function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3): ChunkDaten {
   const aend = new Map<number, string>(); for (const [x, z, a] of aenderungen) aend.set(x * 4096 + z, a);
@@ -53,7 +53,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
       // Stelle in der Kachel mit leichtem Versatz (nicht auf dem Blockraster), Höhe aus dem glatten Boden
       const lx = x - ox + 0.2 + r() * 0.6, lz = z - oz + 0.2 + r() * 0.6, ly = bodenHoehe(x + (lx - (x - ox)), z + (lz - (z - oz))), dreh = r() * 6.283, v = Math.floor(r() * 6), asche = s.a === 'asche' ? 1 : 0;
       const hoeheAn = (qx: number, qz: number) => bodenHoehe(ox + qx, oz + qz);
-      if (dk.art === 'baum') natur.push(NAT_ART[dk.typ] ?? 0, lx, ly - 0.1, lz, dreh, 0.8 + r() * 0.55, v, 0);
+      if (dk.art === 'baum') { const sied = (0.62 + 0.38 * Math.min(1, Math.max(0, (bauAbstand(x + 0.5, z + 0.5) - 3) / 11))) * (0.75 + 0.25 * Math.min(1, Math.max(0, (s.db - 8) / 32))); natur.push(NAT_ART[dk.typ] ?? 0, lx, ly - 0.1, lz, dreh, (0.8 + r() * 0.55) * sied, v, 0); } // Waldrand: Bäume werden zur Siedlung und zu Gebäuden hin kleiner, so bleibt der Bauplatz übersichtlich
       else if (dk.art === 'fels') { natur.push(6, lx, ly, lz, dreh, 0.8 + r() * 0.8, v, asche); for (let q = 0; q < 3; q++) { const fx = lx + (r() - 0.5) * 2.6, fz = lz + (r() - 0.5) * 2.6; natur.push(9, fx, hoeheAn(fx, fz) - 0.05, fz, r() * 6.283, 0.8 + r() * 0.6, q, 0); } }
       else if (r() < 0.75) { natur.push(7, lx - 0.25, hoeheAn(lx - 0.25, lz - 0.2), lz - 0.2, dreh, 0.8 + r() * 0.6, v, 0); if (r() > 0.4) natur.push(7, lx + 0.3, hoeheAn(lx + 0.3, lz + 0.25), lz + 0.25, dreh + 2, 0.7 + r() * 0.5, v + 1, 0); }
       else natur.push(8, lx, ly, lz, dreh, 0.9 + r() * 0.3, v, 0);

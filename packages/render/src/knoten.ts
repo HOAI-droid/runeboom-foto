@@ -52,8 +52,15 @@ const jahreszeit = (c0: N, n: N): N => {
 
 // ---------- Materialien ----------
 const uSonne = uniform(LICHT_U.uSonne.value).onFrameUpdate(() => LICHT_U.uSonne.value), uSonneC = uniform(LICHT_U.uSonneC.value).onFrameUpdate(() => LICHT_U.uSonneC.value);
-function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, _fade = false): THREE.Material {
+function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, _fade = false, boden = false): THREE.Material {
   const m = new THREE.MeshStandardNodeMaterial(p as any);
+  if (boden && p.map) { // Bodenshader wie BODEN_GLSL in grafik.ts: Detailmuster nach Bodenart (aus der Vertexfarbe), drei Maßstäbe
+    const vc: N = attribute('color', 'vec3'), sm = vc.x.add(vc.y).add(vc.z).add(1e-5), q = vc.y.sub(vc.x.add(vc.z).mul(0.5)).div(sm), wg = smoothstep(0.015, 0.17, q);
+    const mx = max(vc.x, max(vc.y, vc.z)), mn = vc.x.min(vc.y).min(vc.z), sat = mx.sub(mn).div(mx.add(1e-5)), ws = wg.oneMinus().mul(smoothstep(0.30, 0.12, sat)), we = max(float(0), wg.oneMinus().sub(ws)), w3 = vec3(wg, we, ws);
+    const tex = p.map as THREE.Texture, bp = positionWorld.xz, t1: N = texture(tex, bp.mul(0.34)), t2: N = texture(tex, bp.mul(0.09).add(vec2(0.37, 0.61))), t3: N = texture(tex, bp.mul(1.7));
+    const pat: N = mix(dot(t1.rgb, w3), dot(t2.rgb, w3), 0.45).add(dot(t3.rgb, w3).sub(0.5).mul(0.5)), k: N = clamp(pat.mul(0.82).add(0.26), 0, 2).mul(t2.a.mul(0.24).add(0.88));
+    m.map = null; m.colorNode = vec4(k, k, k, 1);
+  }
   if (wind) { // Wind wie WIND_GLSL in grafik.ts: Fuß fest, nach oben stärker, eine gemeinsame langsame Welle (bei WebGPU ohne Instanzphase: alle schwanken im Gleichtakt)
     const wh = pow(clamp(positionLocal.y.mul(wind[1]), 0, 1), 1.6), wk = uv().y.mul(0.4).mul(step(uv().x, wind[2])).add(1), wt = uZeit.mul(0.9);
     const sx = sin(wt).mul(0.75).add(sin(wt.mul(2.1).add(1.3)).mul(0.25)), sz = cos(wt.mul(0.8).add(0.6)).mul(0.75).add(sin(wt.mul(1.7)).mul(0.25)), a = wh.mul(wk).mul(wind[0]);
@@ -61,7 +68,10 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
   }
   // nach dem Zusammensetzen der Grundfarbe (Material, Ecken- und Instanzfarbe) die Jahreszeit anwenden
   const grund = (m as any).setupDiffuseColor.bind(m);
-  (m as any).setupDiffuseColor = (b: unknown) => { grund(b); diffuseColor.assign(vec4(jahreszeit(diffuseColor.rgb, normalWorld), diffuseColor.a)); };
+  (m as any).setupDiffuseColor = (b: unknown) => {
+    grund(b); const jz = jahreszeit(diffuseColor.rgb, normalWorld), dz = smoothstep(80, 340, length(cameraPosition.sub(positionWorld))); // Tiefenwirkung wie DUNST_GLSL
+    const dunst: N = mix(jz, mix(vec3(0.42, 0.5, 0.6), vec3(0.05, 0.06, 0.1), uNacht), dz.mul(0.34)); diffuseColor.assign(vec4(dunst, diffuseColor.a));
+  };
   const lm = lichtWert();
   const nachts = diffuseColor.rgb.mul(uLichtFarbe).mul(lm.mul(lm)).mul(uNacht).mul(staerke);
   // Durchleuchten: Laub glüht, wenn man gegen die Sonne schaut (wie in licht() in grafik.ts)

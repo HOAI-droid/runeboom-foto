@@ -9,6 +9,14 @@ import { lin, srgbLin } from './voxel.ts';
 /** Trampelpfade der Kachel (aus trampel.ts, Teilstücke je 5 Zahlen), vor dem Bauen einer Kachel gesetzt */
 let TRAMPEL: number[] = [];
 export const setzeTrampel = (l: number[]): void => { TRAMPEL = l; };
+/** Gebäude-Grundrisse der Kachel ([x, z, w, d, id] je Bau), siehe trampel.ts */
+let BAUTEN: number[] = [];
+export const setzeBauten = (l: number[]): void => { BAUTEN = l; };
+/** Abstand zum nächsten Gebäude (0 innen), für Baumgrößen am Siedlungsrand */
+export function bauAbstand(x: number, z: number): number {
+  let m = 99; for (let i = 0; i < BAUTEN.length; i += 5) { const dx = Math.max(BAUTEN[i] - x, 0, x - (BAUTEN[i] + BAUTEN[i + 2])), dz = Math.max(BAUTEN[i + 1] - z, 0, z - (BAUTEN[i + 1] + BAUTEN[i + 3])); m = Math.min(m, Math.hypot(dx, dz)); }
+  return m;
+}
 function segAbstand(px: number, pz: number, x0: number, z0: number, x1: number, z1: number): number {
   const dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz, t = l2 > 0 ? Math.min(1, Math.max(0, ((px - x0) * dx + (pz - z0) * dz) / l2)) : 0;
   return Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t));
@@ -47,7 +55,7 @@ export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: n
     }
     const warm = (m2 - 0.5) * 2.2; // große Flecken: sonnengelbes Gras gegen dunkles, kühles
     r *= 1 + warm * 0.8; g *= 1 + warm * 0.2; b *= 1 - warm * 0.45;
-    const dorf = (1 - glatt(10, 40, db)) * 0.5; // in der Siedlung ist der Boden stärker betreten: weniger Rasen, mehr Erde
+    const dorf = (1 - glatt(10, 36, db)) * 0.32; // in der Siedlung ist der Boden stärker betreten: weniger Rasen, mehr Erde
     r += (ERDE[0] - r) * dorf; g += (ERDE[1] - g) * dorf; b += (ERDE[2] - b) * dorf;
     const erde = glatt(0.5, 0.72, m3); // kahle und trockene Stellen
     r += (ERDE[0] - r) * erde * 0.65; g += (ERDE[1] - g) * erde * 0.65; b += (ERDE[2] - b) * erde * 0.65;
@@ -86,6 +94,10 @@ export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: n
     let w = 0, mitte = 0;
     for (let i = 0; i < TRAMPEL.length; i += 5) { const d = segAbstand(wx, wz, TRAMPEL[i], TRAMPEL[i + 1], TRAMPEL[i + 2], TRAMPEL[i + 3]) + (m1 - 0.5) * 0.9, k = glatt(1.55, 0.35, d) * TRAMPEL[i + 4]; if (k > w) { w = k; mitte = glatt(0.7, 0.0, d); } }
     if (w > 0) { const k = 0.85 + 0.3 * m1, er = [ERDWEG[0] * k, ERDWEG[1] * k, ERDWEG[2] * k], dk = [WEGDUNKEL[0] * k, WEGDUNKEL[1] * k, WEGDUNKEL[2] * k]; r += (er[0] + (dk[0] - er[0]) * mitte * 0.5 - r) * w * 0.92; g += (er[1] + (dk[1] - er[1]) * mitte * 0.5 - g) * w * 0.92; b += (er[2] + (dk[2] - er[2]) * mitte * 0.5 - b) * w * 0.92; }
+  }
+  if (BAUTEN.length && art !== 'w') { // um jedes Gebäude festgetretene Erde mit unregelmäßigem Rand (Rauschen): Gras beginnt erst weiter draußen, weich
+    let w = 0; for (let i = 0; i < BAUTEN.length; i += 5) { const dx = Math.max(BAUTEN[i] - wx, 0, wx - (BAUTEN[i] + BAUTEN[i + 2])), dz = Math.max(BAUTEN[i + 1] - wz, 0, wz - (BAUTEN[i + 1] + BAUTEN[i + 3])), d = Math.hypot(dx, dz) + (fbm(wx, wz, 0.5, BAUTEN[i + 4] * 31 + 7) - 0.5) * 2.0 + (m1 - 0.5) * 0.6, k = glatt(2.3, 0.4, d); if (k > w) w = k; }
+    if (w > 0) { const k = 0.8 + 0.3 * m1, er = [(WEGDUNKEL[0] * 0.8 + ERDWEG[0] * 0.3) * k, (WEGDUNKEL[1] * 0.8 + ERDWEG[1] * 0.3) * k, (WEGDUNKEL[2] * 0.8 + ERDWEG[2] * 0.3) * k]; r += (er[0] - r) * w * 0.7; g += (er[1] - g) * w * 0.7; b += (er[2] - b) * w * 0.7; }
   }
   return [r, g, b];
 }

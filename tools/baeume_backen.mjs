@@ -65,7 +65,10 @@ for (const m of MODELLE) {
   hoechst *= 1.001;
   // Laub: Karten (4 Eckpunkte, 2 Dreiecke) mischen, nur einen Teil behalten
   const LP = laub.attributes.position, LN = laub.attributes.normal, LU = laub.attributes.uv, nk = LP.count / 4, ord = [...Array(nk).keys()], r = zufall(m.id.length * 977 + nk);
-  for (let i = nk - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [ord[i], ord[j]] = [ord[j], ord[i]]; }
+  // Reihenfolge: gemischt, aber äußere Karten bevorzugt (Silhouette bleibt bei Ausdünnung erhalten, Kronenform geht nicht verloren)
+  let mx = 0, mz = 0; for (let i = 0; i < nk; i++) { mx += LP.getX(i * 4); mz += LP.getZ(i * 4); } mx /= nk; mz /= nk;
+  let rmax = 1e-6; const rad = new Float32Array(nk); for (let i = 0; i < nk; i++) { rad[i] = Math.hypot(LP.getX(i * 4) - mx, LP.getZ(i * 4) - mz); rmax = Math.max(rmax, rad[i]); }
+  const schluessel = ord.map((i) => 0.5 * r() + 0.5 * (rad[i] / rmax) + 0.15 * (LP.getY(i * 4) - ymin) / (ymax - ymin)); ord.sort((a, b) => schluessel[b] - schluessel[a]);
   const keep = Math.floor(nk * BEHALTEN.karten), kp = new THREE.BufferGeometry(), P2 = new Float32Array(keep * 12), N2 = new Float32Array(keep * 12), U2 = new Float32Array(keep * 8);
   for (let k = 0; k < keep; k++) for (let v = 0; v < 4; v++) { const i = ord[k] * 4 + v, o = k * 4 + v; P2[3 * o] = LP.getX(i); P2[3 * o + 1] = LP.getY(i); P2[3 * o + 2] = LP.getZ(i); N2[3 * o] = LN.getX(i); N2[3 * o + 1] = LN.getY(i); N2[3 * o + 2] = LN.getZ(i); U2[2 * o] = LU.getX(i); U2[2 * o + 1] = LU.getY(i); }
   kp.setAttribute('position', new THREE.BufferAttribute(P2, 3)); kp.setAttribute('normal', new THREE.BufferAttribute(N2, 3)); kp.setAttribute('uv', new THREE.BufferAttribute(U2, 2));
@@ -79,7 +82,7 @@ for (const m of MODELLE) {
   }
   const kq = quant(kp, hoechst);
   const ref = (mt, name) => { const pb = mt.pbrMetallicRoughness, tex = js.textures[pb.baseColorTexture.index].source, b = bild(tex), h = crypto.createHash('md5').update(b).digest('hex').slice(0, 8); fs.writeFileSync(path.join(AUS, 'roh', h + '.png'), b); return { tex: h, farbe: (pb.baseColorFactor || [1, 1, 1, 1]).slice(0, 3).map((x) => +x.toFixed(3)), grenze: mt.alphaCutoff ?? 0.5, name }; };
-  aus.modelle.push({ id: m.id, art: m.art, hoehe: m.hoehe, hoechst, holz: stufen, karten: { ...kq, anzahl: keep, muster }, rinde: ref(mHolz, 'rinde'), laub: (() => { const r = ref(mLaub, 'laub'); if (m.laubFarbe) r.farbe = m.laubFarbe; return r; })() });
+  aus.modelle.push({ id: m.id, art: m.art, hoehe: m.hoehe, breite: (() => { let b = 0; for (const g of alle) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) b = Math.max(b, Math.abs(P.getX(i)), Math.abs(P.getZ(i))); } return +b.toFixed(2); })(), hoechst, holz: stufen, karten: { ...kq, anzahl: keep, muster }, rinde: ref(mHolz, 'rinde'), laub: (() => { const r = ref(mLaub, 'laub'); if (m.laubFarbe) r.farbe = m.laubFarbe; return r; })() });
   console.log(m.id, 'Holz', stufen.map((x) => x.tris).join('/'), 'Dreiecke, Karten', keep, 'von', nk);
 }
 fs.writeFileSync(path.join(AUS, 'baeume.bin'), Buffer.concat(teile));

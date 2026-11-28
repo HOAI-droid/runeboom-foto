@@ -4,7 +4,7 @@ import {
   Spiel, t, setzeSprache, sprache, systemSprache, registriereSprache, SPRACHEN, type Sprache, DT, B, WR, CH, EBNEN_STEIN, BAUGRUPPEN, VOELKER, LEITSAETZE, OMEN, AKTE, ENDE_NACHT, RISSE, HAUPT_STUFEN, RES_NAMEN, STUFE_NAME, SCHWIERIGKEIT, runenkraft, WISSEN_NAME, TAG_DAUER as TAGD, FAEHIGKEIT_NAME, VERSCHMELZUNGEN, ZEITALTER_NAME, hoeheGeaendert, GEBAEUDE, BAULEISTE, ERFINDUNGEN, BAUSTEIN_NAME, GEGNER, TAG_DAUER, hoehe, neuerWeltcode,
   type GebTyp, type GegTyp, type Geb, type Ruine, type Res, type Schwierigkeit, type Wissen, type Volk, type Baustein, type ErfId, type Spielstand, type Befehl, SEITEN_NAME, GROSSBAU_FAEHIGKEIT
 } from '@runeboom/core';
-import { baeumeLaden, trampelNetz, neuerRenderer, jahreszeitSetzen, FABRIK, Beleuchtung, WeltAnsicht, Objekte, lichtkarteSetzen, ZEIT, Grid, grossbau } from '@runeboom/render';
+import { baeumeLaden, imposterBauen, trampelNetz, bautenListe, neuerRenderer, jahreszeitSetzen, FABRIK, Beleuchtung, WeltAnsicht, Objekte, lichtkarteSetzen, ZEIT, Grid, grossbau } from '@runeboom/render';
 import { Klang } from './klang.ts';
 import { Koop, neuerRaumcode } from './mehrspieler.ts';
 import { PROLOG, type ProlSprache, type ProlZeiten } from './prolog.ts';
@@ -32,6 +32,7 @@ const canvas = $<HTMLCanvasElement>('leinwand');
 /** WebGPU, wenn eingestellt und vom Gerät unterstützt, sonst WebGL */
 const { renderer, weg: aktiverWeg } = await neuerRenderer(canvas, einst.darstellung, () => speichern());
 await baeumeLaden(); // fertige Baummodelle (Holz + Laub); bei Fehlern bleiben die selbst gebauten Bäume
+try { imposterBauen(); } catch (err) { console.warn('Fernbilder nicht erstellt', err); }
 const aktiveDarstellung = einst.darstellung;
 const gpuWeg = () => aktiverWeg;
 const scene = new THREE.Scene();
@@ -134,7 +135,7 @@ function starte(code: string, stand?: Spielstand, schwierigkeit: Schwierigkeit =
   $('sieg').hidden = true;
   welt = new WeltAnsicht(scene, spiel.seed, spiel.erkundet); welt.nebelLagen = einst.grafik === 'hoch' ? 5 : 3; welt.detail = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
   const sp = spiel, wa = welt;
-  welt.aenderungen = (cx, cz) => sp.dekoAenderungen(cx, cz, CH); trampelNacht = sp.nacht; wa.setzeTrampel(trampelNetz(sp.gebaeude, sp.nacht), false);
+  welt.aenderungen = (cx, cz) => sp.dekoAenderungen(cx, cz, CH); trampelNacht = sp.nacht; wa.setzeTrampel(trampelNetz(sp.gebaeude, sp.nacht), bautenListe(sp.gebaeude), false);
   welt.hoehen = (cx, cz) => { const out: [number, number, number][] = []; for (let x = cx * CH - 2; x < cx * CH + CH + 2; x++) for (let z = cz * CH - 2; z < cz * CH + CH + 2; z++) { const h = hoeheGeaendert(x, z); if (h !== undefined) out.push([x, z, h]); } return out; };
   welt.onUebersicht = () => { zeichneKartenGrund(); for (const k of [...sp.gefaellt.keys(), ...sp.abgebaut.keys()]) { const x = Math.floor(k / 2048) - 600, z = (k % 2048) - 600; wa.grobDeko(x, z, !sp.dekoZustand(x, z)); } };
   einfuehrungSchritt = einst.einfuehrung && !stand ? 0 : -1; spaeherGeschickt = false;
@@ -216,7 +217,7 @@ function baueMenueWelt(): void {
   spiel = s;
   welt = new WeltAnsicht(scene, s.seed, s.erkundet); welt.nebelLagen = einst.grafik === 'hoch' ? 5 : 3; welt.detail = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
   const wa = welt;
-  welt.aenderungen = (cx, cz) => s.dekoAenderungen(cx, cz, CH); trampelNacht = s.nacht; wa.setzeTrampel(trampelNetz(s.gebaeude, s.nacht), false);
+  welt.aenderungen = (cx, cz) => s.dekoAenderungen(cx, cz, CH); trampelNacht = s.nacht; wa.setzeTrampel(trampelNetz(s.gebaeude, s.nacht), bautenListe(s.gebaeude), false);
   welt.hoehen = () => [];
   welt.onUebersicht = () => { void wa; };
   obj = new Objekte(scene, s); obj.tierZiel = controls.target; obj.tierMenge = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.6 : 0; obj.zeigePfeile = false;
@@ -1488,7 +1489,7 @@ renderer.setAnimationLoop(() => {
     kegelZeit -= dt;
     let kegelNeu = false;
     if (!lichtNeu && kegelZeit <= 0) { kegelZeit = 0.2; kegelNeu = anzeigeDunkel > 0.3 || kegelWarAn; kegelWarAn = anzeigeDunkel > 0.3; }
-    if (trampelNeu && welt) { trampelNacht = spiel.nacht; welt.setzeTrampel(trampelNetz(spiel.gebaeude, spiel.nacht)); }
+    if (trampelNeu && welt) { trampelNacht = spiel.nacht; welt.setzeTrampel(trampelNetz(spiel.gebaeude, spiel.nacht), bautenListe(spiel.gebaeude)); }
     if (lichtNeu || kegelNeu) lichtkarteSetzen(spiel.lichtquellen(), lichtNeu, anzeigeDunkel > 0.3);
     const dunkelZiel = prolog ? prologSchritt(dt) : spiel.dunkel();
     anzeigeDunkel += (dunkelZiel - anzeigeDunkel) * Math.min(1, dt * (prolog ? 0.9 : 1.5));

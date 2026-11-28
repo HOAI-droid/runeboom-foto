@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FABRIK, GLOW } from './grafik.ts';
-import { baumNetz, baumArtZuordnen, baumZahl } from './baeume.ts';
+import { baumNetz, baumArtZuordnen, baumZahl, baumModellId } from './baeume.ts';
+import { ATLAS, imposterBereit, imposterZelle } from './imposter.ts';
 import { felsTex, grasTex } from './texturen.ts';
 
 /**
@@ -343,13 +344,14 @@ function halme(v: number, hoehe: number, breite: number, farben: [string, string
  * Grasbüschel aus echten Halmen: je Halm ein spitz zulaufendes, gebogenes Band (3 Paare + Spitze, 5 Dreiecke), nur Vorderseite, nach außen geneigt;
  * Farbe je Ecke von dunklem Fuß zur hellen Spitze. Kein Alpha-Schnitt – billiger und klarere Umrisse als Karten mit Halmtextur.
  */
-function gras(v: number): THREE.BufferGeometry {
-  const R = (i: number) => rz(i, v, 1, 88), n = 6 + (v % 2), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
+function gras(v: number, fein = false): THREE.BufferGeometry {
+  const R = (i: number) => rz(i, v, 1, 88), n = fein ? 9 + (v % 2) : 6 + (v % 2), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
   const [f0, f1] = GRAS_FARBEN[v % GRAS_FARBEN.length], c0 = new THREE.Color(f0), c1 = new THREE.Color(f1), c = new THREE.Color(), hoch = 0.3 + 0.12 * R(1);
+  // grob: zwei Paare + Spitze (3 Dreiecke); fein (nahe Kacheln): drei Paare + Spitze, schmaler, 5 Dreiecke
   for (let b = 0; b < n; b++) {
     const a = (b + R(b + 2) * 0.8) * 6.2832 / n, ra = 0.03 + 0.13 * R(b + 9), la = a + (R(b + 11) - 0.5) * 0.9, dx = Math.cos(la), dz = Math.sin(la), sx = -dz, sz = dx;
-    const hh = hoch * (0.65 + 0.7 * R(b + 20)), lehn = (0.22 + 0.5 * R(b + 30)) * hh, w0 = 0.075 + 0.04 * R(b + 40), ox = Math.cos(a) * ra, oz = Math.sin(a) * ra, ton = 0.84 + 0.32 * R(b + 50);
-    const reihen: [number, number, number][] = [[0, 0, w0], [0.5, 0.5, w0 * 0.7], [1, 1, 0]]; // Höhenanteil, Biegeanteil, halbe Breite (zwei Paare und Spitze: wenige Dreiecke)
+    const hh = hoch * (0.65 + 0.7 * R(b + 20)), lehn = (0.22 + 0.5 * R(b + 30)) * hh, w0 = (fein ? 0.05 : 0.075) + (fein ? 0.03 : 0.04) * R(b + 40), ox = Math.cos(a) * ra, oz = Math.sin(a) * ra, ton = 0.84 + 0.32 * R(b + 50);
+    const reihen: [number, number, number][] = fein ? [[0, 0, w0], [0.35, 0.35, w0 * 0.85], [0.7, 0.7, w0 * 0.55], [1, 1, 0]] : [[0, 0, w0], [0.5, 0.5, w0 * 0.7], [1, 1, 0]]; // Höhenanteil, Biegeanteil, halbe Breite
     const b0 = pos.length / 3;
     for (const [t, bt, w] of reihen) {
       const hx = ox + dx * lehn * bt * bt, hz = oz + dz * lehn * bt * bt, y = hh * t - (t === 1 ? 0.05 * hh : 0);
@@ -361,8 +363,9 @@ function gras(v: number): THREE.BufferGeometry {
       const P = (q: number) => [pos[3 * q], pos[3 * q + 1], pos[3 * q + 2]], A = P(i), B = P(j), C = P(k), ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
       const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx; if (fx * dx + fy * 0.8 + fz * dz >= 0) idx.push(i, j, k); else idx.push(i, k, j);
     };
-    tri(b0, b0 + 1, b0 + 3); tri(b0, b0 + 3, b0 + 2);
-    tri(b0 + 2, b0 + 3, b0 + 4);
+    const paare = reihen.length - 1; // Paare: 0 … paare-1, danach die Spitze
+    for (let r = 0; r < paare - 1; r++) { const i = b0 + r * 2; tri(i, i + 1, i + 3); tri(i, i + 3, i + 2); }
+    tri(b0 + (paare - 1) * 2, b0 + (paare - 1) * 2 + 1, b0 + paare * 2);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
 }
@@ -430,7 +433,7 @@ function netzFuer(fein: boolean, key: string): THREE.BufferGeometry | undefined 
     case NAT.schilf: g = schilf(v, fein); break;
     case NAT.kristall: g = kristall(v); break;
     case NAT.bluete: g = bluetenbusch(v, fein); break;
-    case NAT.gras: g = gras(v); break;
+    case NAT.gras: g = gras(v, fein); break;
     case NAT.blume: g = blume(v, BLUMEN[v % BLUMEN.length]); break;
   }
   if (g) cache.set(key, g); return g;
@@ -445,6 +448,32 @@ function material(): { fest: THREE.Material; gras: THREE.Material; halm: THREE.M
   };
 }
 
+let IMP_MAT: THREE.Material | null = null;
+/** Fernbäume einer Kachel als ein Netz: je Baum drei gekreuzte Flächen (beidseitig, Normalen leicht nach oben), Bild aus dem Atlas (imposter.ts) */
+function imposterNetz(liste: Float32Array, items: { art: number; v: number; i: number }[]): THREE.Mesh | null {
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [], farbe = new THREE.Color();
+  for (const { art, v, i } of items) {
+    const id = baumModellId(art, v), z = id ? imposterZelle(id) : undefined; if (!z) continue;
+    const X = liste[i + 1], Y = liste[i + 2], Z = liste[i + 3], rot = liste[i + 4], g = liste[i + 5], br = 0.82 + 0.4 * rz(X, Z, 5, 4), ho = 0.88 + 0.28 * rz(X, Z, 6, 4);
+    const hell = 0.86 + 0.28 * rz(X, Z, 0, 3), asche = liste[i + 7] === 1 ? 0.55 : 1, hw = z.breite * g * br * 0.5, y0 = Y + z.y0 * g * ho, y1 = y0 + z.hoehe * g * ho;
+    farbe.setRGB(hell * z.farbe[0] * (0.93 + 0.14 * rz(X, Z, 8, 4)) * asche, hell * z.farbe[1] * (0.95 + 0.1 * rz(X, Z, 9, 4)) * asche, hell * z.farbe[2] * (0.9 + 0.16 * rz(X, Z, 10, 4)) * asche);
+    for (let k = 0; k < 3; k++) {
+      const a = rot + k * Math.PI / 3, rx = Math.cos(a), rzz = Math.sin(a), nx = -rzz, nz = rx;
+      for (const seite of [1, -1]) {
+        const b0 = pos.length / 3, tx = nx * seite * 0.55, tz = nz * seite * 0.55, nl = Math.hypot(tx, 0.83, tz);
+        for (const [sx, y, u, vv, shade] of [[-1, y0, z.u0, z.v0, 0.74], [1, y0, z.u1, z.v0, 0.74], [1, y1, z.u1, z.v1, 1.14], [-1, y1, z.u0, z.v1, 1.14]] as number[][]) {
+          pos.push(X + rx * hw * sx, y, Z + rzz * hw * sx); nor.push(tx / nl, 0.83 / nl, tz / nl); uv.push(u, vv); col.push(farbe.r * shade, farbe.g * shade, farbe.b * shade);
+        }
+        if (seite > 0) idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3); else idx.push(b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2);
+      }
+    }
+  }
+  if (!idx.length) return null;
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeBoundingSphere();
+  IMP_MAT ??= FABRIK.licht({ map: ATLAS!, vertexColors: true, alphaTest: 0.45, alphaToCoverage: true, roughness: 0.95, metalness: 0 }, 1.2, undefined, 0.5, 0.5);
+  const m = new THREE.Mesh(geo, IMP_MAT); m.receiveShadow = true; m.userData.geteilt = false; return m;
+}
+const IMP_ARTEN = new Set<number>([NAT.laub, NAT.tanne, NAT.herbst, NAT.leucht]);
 /** Instanzliste einer Kachel in Netze verwandeln; Rückgabe gehört der Kachel (`userData.geteilt`: Netze nicht freigeben) */
 export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3D[] {
   const M = material(), gruppen = new Map<string, number[]>();
@@ -463,8 +492,10 @@ export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.castShadow = schatten; mesh.receiveShadow = true; mesh.userData.geteilt = true; aus.push(mesh);
   };
+  const fern: { art: number; v: number; i: number }[] = [];
   for (const [key, idx] of gruppen) {
     const art = +key.split('/')[0], v = +key.split('/')[1];
+    if (!schatten && IMP_ARTEN.has(art) && imposterBereit()) { for (const i of idx) fern.push({ art, v, i }); continue; } // weit weg: Fernbilder (ein Netz je Kachel)
     const modell = baumNetz(art, v, schatten ? true : 'weit'); // fertige Baummodelle: Holz und Laub als zwei Instanzgruppen
     if (modell) {
       const lod = (m: { holz: THREE.BufferGeometry; laub: THREE.BufferGeometry; matHolz: THREE.Material; matLaub: THREE.Material }, fern: boolean): void => {
@@ -478,7 +509,12 @@ export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3
     }
     const geo = netzFuer(schatten, key); if (!geo) continue; const klein = art === NAT.gras || art === NAT.blume || art === NAT.farn || art === NAT.schilf || art === NAT.kristall;
     const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : art === NAT.gras ? M.halm : klein ? M.gras : art === NAT.fels ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
-    fuelle(mesh, idx, art); mesh.castShadow = schatten && !klein; if (art === NAT.gras) { mesh.userData.gras = true; mesh.frustumCulled = true; }
+    fuelle(mesh, idx, art); mesh.castShadow = schatten && !klein;
+    if (art === NAT.gras) {
+      mesh.userData.gras = true; mesh.userData.grasFein = schatten; // nahe Kacheln: feine Halme, daneben dieselben Büschel in grober Fassung
+      if (schatten) { const grob = netzFuer(false, key); if (grob) { const m2 = new THREE.InstancedMesh(grob, M.halm, idx.length); fuelle(m2, idx, art); m2.castShadow = false; m2.userData.gras = true; m2.userData.grasFein = false; aus.push(m2); } }
+    }
   }
+  if (fern.length) { const m = imposterNetz(liste, fern); if (m) aus.push(m); }
   return aus;
 }

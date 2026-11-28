@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { CH, WR, NZ, NN, h3 } from '@runeboom/core';
 import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS } from './grafik.ts';
 import { baueNatur } from './natur.ts';
+import { ATLAS, imposterBereit, imposterZelle, imposterKreuz } from './imposter.ts';
+import { baumModellId } from './baeume.ts';
 import { bauChunk, uebersicht, type ChunkDaten, type UebersichtDaten } from './chunk.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bodenTex } from './texturen.ts';
+import { bodenTex, bodenDetailTex } from './texturen.ts';
 import WeltRechner from './welt.worker.ts?worker&inline';
 
 /**
@@ -37,18 +39,18 @@ export class WeltAnsicht {
   aenderungen: (cx: number, cz: number) => [number, number, string][] = () => [];
   /** geebnete Höhen in und um eine Kachel */
   hoehen: (cx: number, cz: number) => [number, number, number][] = () => [];
-  private trampel: number[] = []; private trampelKarte = new Map<string, { cx: number; cz: number; sig: string }>();
-  private trampelKacheln(l: number[]): Map<string, { cx: number; cz: number; sig: string }> {
-    const m = new Map<string, { cx: number; cz: number; sig: string }>();
-    for (let i = 0; i < l.length; i += 5) {
-      const sig = l.slice(i, i + 5).map((v) => Math.round(v * 10)).join(',') + ';';
-      for (let cx = Math.floor((Math.min(l[i], l[i + 2]) - 3) / CH); cx <= Math.floor((Math.max(l[i], l[i + 2]) + 3) / CH); cx++) for (let cz = Math.floor((Math.min(l[i + 1], l[i + 3]) - 3) / CH); cz <= Math.floor((Math.max(l[i + 1], l[i + 3]) + 3) / CH); cz++) { const k = cx + ',' + cz, e = m.get(k); if (e) e.sig += sig; else m.set(k, { cx, cz, sig }); }
-    }
+  private trampel: number[] = []; private bauten: number[] = []; private trampelKarte = new Map<string, { cx: number; cz: number; sig: string }>();
+  private siedlungKacheln(l: number[], b: number[]): Map<string, { cx: number; cz: number; sig: string }> {
+    const m = new Map<string, { cx: number; cz: number; sig: string }>(), add = (x0: number, x1: number, z0: number, z1: number, sig: string): void => {
+      for (let cx = Math.floor(x0 / CH); cx <= Math.floor(x1 / CH); cx++) for (let cz = Math.floor(z0 / CH); cz <= Math.floor(z1 / CH); cz++) { const k = cx + ',' + cz, e = m.get(k); if (e) e.sig += sig; else m.set(k, { cx, cz, sig }); }
+    };
+    for (let i = 0; i < l.length; i += 5) add(Math.min(l[i], l[i + 2]) - 3, Math.max(l[i], l[i + 2]) + 3, Math.min(l[i + 1], l[i + 3]) - 3, Math.max(l[i + 1], l[i + 3]) + 3, l.slice(i, i + 5).map((v) => Math.round(v * 10)).join(',') + ';');
+    for (let i = 0; i < b.length; i += 5) add(b[i] - 5, b[i] + b[i + 2] + 5, b[i + 1] - 5, b[i + 1] + b[i + 3] + 5, 'b' + b.slice(i, i + 5).join(',') + ';');
     return m;
   }
-  /** Trampelpfade (trampel.ts) setzen; betroffene, schon gebaute Kacheln werden neu gebaut */
-  setzeTrampel(l: number[], neuBauen = true): void {
-    const alt = this.trampelKarte; this.trampel = l; this.trampelKarte = this.trampelKacheln(l);
+  /** Trampelpfade und Gebäudegrundrisse (trampel.ts) setzen; betroffene, schon gebaute Kacheln werden neu gebaut */
+  setzeTrampel(l: number[], bauten: number[] = [], neuBauen = true): void {
+    const alt = this.trampelKarte; this.trampel = l; this.bauten = bauten; this.trampelKarte = this.siedlungKacheln(l, bauten);
     if (!neuBauen) return;
     for (const [k, e] of this.trampelKarte) if (alt.get(k)?.sig !== e.sig) this.kachelNeu(e.cx, e.cz);
     for (const [k, e] of alt) if (!this.trampelKarte.has(k)) this.kachelNeu(e.cx, e.cz);
@@ -58,9 +60,14 @@ export class WeltAnsicht {
     for (let i = 0; i < l.length; i += 5) if (Math.max(l[i], l[i + 2]) >= x0 && Math.min(l[i], l[i + 2]) <= x1 && Math.max(l[i + 1], l[i + 3]) >= z0 && Math.min(l[i + 1], l[i + 3]) <= z1) aus.push(l[i], l[i + 1], l[i + 2], l[i + 3], l[i + 4]);
     return aus;
   }
+  private bautenFuer(cx: number, cz: number): number[] {
+    const aus: number[] = [], x0 = cx * CH - 6, x1 = (cx + 1) * CH + 6, z0 = cz * CH - 6, z1 = (cz + 1) * CH + 6, b = this.bauten;
+    for (let i = 0; i < b.length; i += 5) if (b[i] + b[i + 2] >= x0 && b[i] <= x1 && b[i + 1] + b[i + 3] >= z0 && b[i + 1] <= z1) aus.push(b[i], b[i + 1], b[i + 2], b[i + 3], b[i + 4]);
+    return aus;
+  }
   /** grober Wald: jeder Baum der Welt als einfacher Stamm + Krone, sofort sichtbar */
   /** in Bereiche zu 256 × 256 geteilt, damit nur Sichtbares gezeichnet wird; wirft keine Schatten (nah stehen die feinen Bäume) */
-  private wald: { teile: { stamm: THREE.InstancedMesh; krone: THREE.InstancedMesh; matS: Float32Array; matK: Float32Array }[]; index: Map<number, [number, number]> } | null = null;
+  private wald: { teile: { mesh: THREE.InstancedMesh; orig: Float32Array }[]; index: Map<number, { ms: number[]; j: number }> } | null = null;
   private frustum = new THREE.Frustum(); private pm = new THREE.Matrix4();
 
   constructor(private scene: THREE.Scene, private seed: number, private erkundet: Uint8Array) {
@@ -68,7 +75,7 @@ export class WeltAnsicht {
     this.nebelTex.magFilter = this.nebelTex.minFilter = THREE.LinearFilter;
     const mt = this.maskeTex;
     this.UEBER = FABRIK.licht({ vertexColors: true, map: bodenTex(), roughness: 0.96 }, 1.2, mt, 0.25);
-    this.BODEN = FABRIK.licht({ vertexColors: true, map: bodenTex(), roughness: 0.97, metalness: 0 }, 1.2);
+    this.BODEN = FABRIK.licht({ vertexColors: true, map: bodenDetailTex(), roughness: 0.97, metalness: 0 }, 1.2, undefined, 0.5, 0, 0, false, true);
     const zahl = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
     try { for (let i = 0; i < zahl; i++) { const w = new WeltRechner(); w.onmessage = (e) => this.antwort(w, e.data); w.postMessage({ art: 'seed', seed }); this.rechner.push(w); this.frei.push(w); } }
     catch (e) { console.warn('Kein Hintergrund-Rechner, baue auf der Seite', e); }
@@ -78,9 +85,9 @@ export class WeltAnsicht {
   ende(): void { for (const w of this.rechner) w.terminate(); this.gen++; weg(this.gruppe); for (const n of this.nebelSchichten) weg(n); }
 
   private auftrag(msg: { art: string; cx?: number; cz?: number; stufe?: number }): boolean {
-    const m: any = { ...msg, gen: this.gen }; if (m.art === 'chunk') { m.aend = this.aenderungen(m.cx, m.cz); m.hoehen = this.hoehen(m.cx, m.cz); m.pfade = this.pfade(m.cx, m.cz); }
+    const m: any = { ...msg, gen: this.gen }; if (m.art === 'chunk') { m.aend = this.aenderungen(m.cx, m.cz); m.hoehen = this.hoehen(m.cx, m.cz); m.pfade = this.pfade(m.cx, m.cz); m.bauten = this.bautenFuer(m.cx, m.cz); }
     const w = this.frei.pop(); if (w) { w.postMessage(m); return true; }
-    if (!this.rechner.length) { setTimeout(() => { if (m.art === 'chunk') this.chunkFertig(m.cx!, m.cz!, bauChunk(m.cx!, m.cz!, m.aend, m.stufe ?? 3, m.pfade), m.stufe ?? 3); else this.uebersichtFertig(uebersicht()); }, 0); return true; }
+    if (!this.rechner.length) { setTimeout(() => { if (m.art === 'chunk') this.chunkFertig(m.cx!, m.cz!, bauChunk(m.cx!, m.cz!, m.aend, m.stufe ?? 3, m.pfade, m.bauten), m.stufe ?? 3); else this.uebersichtFertig(uebersicht()); }, 0); return true; }
     return false;
   }
   private antwort(w: Worker, m: any): void {
@@ -136,39 +143,53 @@ export class WeltAnsicht {
     const BER = 256, NB = Math.ceil((2 * WR) / BER), bereich = (x: number, z: number) => Math.min(NB - 1, Math.max(0, Math.floor((x + WR) / BER))) * NB + Math.min(NB - 1, Math.max(0, Math.floor((z + WR) / BER)));
     const zahl = new Array(NB * NB).fill(0);
     for (let i = 0; i < n; i++) zahl[bereich(liste[i * 4], liste[i * 4 + 2])]++;
-    const m = new THREE.Matrix4(), c = new THREE.Color(), index = new Map<number, [number, number]>();
+    const m = new THREE.Matrix4(), c = new THREE.Color(), index = new Map<number, { ms: number[]; j: number }>();
     // Maße je Art: Stammhöhe, Kronenbreite, Kronenhöhe, Farben
     const ART: Record<number, [number, number, number, string, string]> = {
       0: [4.2, 5.6, 5.0, '#5e4128', '#4a7a36'], 1: [1.5, 3.8, 10.5, '#4d3522', '#2c5636'], 2: [4.2, 5.4, 4.8, '#5e4128', '#bf6a2a'],
       3: [4.2, 5.4, 4.8, '#5e4128', '#5b4e8a'], 4: [0, 2.6, 1.8, '#5e4128', '#4f8a3c'], 5: [6, 0, 0, '#3b302a', '#3b302a'], 9: [0, 2.6, 1.6, '#7d776f', '#8c867f']
     };
-    const teile: { stamm: THREE.InstancedMesh; krone: THREE.InstancedMesh; matS: Float32Array; matK: Float32Array }[] = [];
-    const roh = zahl.map((z) => { const stamm = new THREE.InstancedMesh(box, mat, Math.max(1, z)), krone = new THREE.InstancedMesh(kron, mat, Math.max(1, z)); stamm.count = krone.count = 0; stamm.receiveShadow = krone.receiveShadow = true; return { stamm, krone }; });
+    // Laub- und Nadelbäume als Fernbilder (imposter.ts, gekreuzte Flächen mit gemaltem Baum), übrige Arten (Büsche, tote Bäume, Felsen) als Eiformen
+    const impArten = [0, 1, 2, 3], impZiel: Record<number, number> = { 0: 9, 1: 12, 2: 8.5, 3: 8 }, impZellen = new Map<number, ReturnType<typeof imposterZelle>>();
+    if (imposterBereit()) for (const a of impArten) { const id = baumModellId(a, 0); const z = id ? imposterZelle(id) : undefined; if (z) impZellen.set(a, z); }
+    const impMat = impZellen.size ? FABRIK.licht({ map: ATLAS!, vertexColors: true, alphaTest: 0.45, alphaToCoverage: true, roughness: 0.95, metalness: 0 }, 1.2, this.maskeTex, 0.75) : null;
+    const impGeo = new Map<number, THREE.BufferGeometry>(); for (const [a, z] of impZellen) impGeo.set(a, imposterKreuz(z!));
+    const zahlEi = new Array(NB * NB).fill(0), zahlImp = new Map<number, number>();
+    for (let i = 0; i < n; i++) { const a = liste[i * 4 + 3], b = bereich(liste[i * 4], liste[i * 4 + 2]); if (impZellen.has(a)) zahlImp.set(b * 16 + a, (zahlImp.get(b * 16 + a) ?? 0) + 1); else zahlEi[b]++; }
+    const alle: { mesh: THREE.InstancedMesh; orig: Float32Array }[] = [], eier = zahlEi.map((z: number) => { const stamm = new THREE.InstancedMesh(box, mat, Math.max(1, z)), krone = new THREE.InstancedMesh(kron, mat, Math.max(1, z)); stamm.count = krone.count = 0; stamm.receiveShadow = krone.receiveShadow = true; return { stamm, krone, si: -1, ki: -1 }; });
+    const impM = new Map<number, THREE.InstancedMesh>();
     for (let i = 0; i < n; i++) {
-      const x = liste[i * 4] + 0.5, y = liste[i * 4 + 1], z = liste[i * 4 + 2] + 0.5, a = liste[i * 4 + 3];
-      const t = roh[bereich(liste[i * 4], liste[i * 4 + 2])], j = t.stamm.count++; t.krone.count++;
-      const [sh, kb, kh, sc, kc] = ART[a] || ART[0], v = 0.85 + h3(x, 3, z) * 0.3;
+      const x = liste[i * 4] + 0.5, y = liste[i * 4 + 1], z = liste[i * 4 + 2] + 0.5, a = liste[i * 4 + 3], b = bereich(liste[i * 4], liste[i * 4 + 2]), v = 0.85 + h3(x, 3, z) * 0.3, key = (Math.floor(x) + 600) * 2048 + (Math.floor(z) + 600);
+      const zz = impZellen.get(a);
+      if (zz) {
+        let mi = impM.get(b * 16 + a); if (!mi) { mi = new THREE.InstancedMesh(impGeo.get(a)!, impMat!, zahlImp.get(b * 16 + a)!); mi.count = 0; mi.receiveShadow = true; impM.set(b * 16 + a, mi); }
+        const j = mi.count++, s = impZiel[a] * v / (zz.hoehe * 0.96), br = 0.85 + h3(x, 5, z) * 0.3;
+        m.makeRotationY(h3(x, 6, z) * 6.283).scale(new THREE.Vector3(s * br, s, s * br)).setPosition(x, y, z); mi.setMatrixAt(j, m);
+        mi.setColorAt(j, c.setRGB(0.9 + h3(x, 4, z) * 0.2, 0.9 + h3(x, 7, z) * 0.2, 0.9 + h3(x, 8, z) * 0.2)); index.set(key, { ms: [-b * 16 - a - 1], j }); continue;
+      }
+      const t = eier[b], j = t.stamm.count++; t.krone.count++;
+      const [sh, kb, kh, sc, kc] = ART[a] || ART[0];
       m.makeScale(a === 9 ? 0 : 0.55, sh * v || 0.001, a === 9 ? 0 : 0.55).setPosition(x, y, z); t.stamm.setMatrixAt(j, m); t.stamm.setColorAt(j, c.set(sc));
       m.makeScale(kb * v || 0.001, kh * v || 0.001, kb * v || 0.001).setPosition(x, y + (a === 9 ? 0 : sh * v - (a === 1 ? 0 : 2.4)), z); t.krone.setMatrixAt(j, m); t.krone.setColorAt(j, c.set(kc).multiplyScalar(0.9 + h3(x, 4, z) * 0.2));
-      index.set((Math.floor(x) + 600) * 2048 + (Math.floor(z) + 600), [bereich(liste[i * 4], liste[i * 4 + 2]), j]);
+      index.set(key, { ms: [-1000000 - b], j });
     }
-    for (const t of roh) {
-      if (!t.stamm.count) { teile.push({ ...t, matS: new Float32Array(0), matK: new Float32Array(0) }); continue; }
-      t.stamm.computeBoundingSphere(); t.krone.computeBoundingSphere();
-      this.gruppe.add(t.stamm, t.krone);
-      teile.push({ ...t, matS: (t.stamm.instanceMatrix.array as Float32Array).slice(), matK: (t.krone.instanceMatrix.array as Float32Array).slice() });
-    }
+    // Netze eintragen; die Kennung in index (ms) wird durch die Position in teile ersetzt
+    const pos = new Map<number, number>();
+    const trage = (kenn: number, mesh: THREE.InstancedMesh): void => { mesh.computeBoundingSphere(); this.gruppe.add(mesh); pos.set(kenn, alle.length); alle.push({ mesh, orig: (mesh.instanceMatrix.array as Float32Array).slice() }); };
+    eier.forEach((t, b) => { if (!t.stamm.count) return; trage(-2000000 - b * 2, t.stamm); trage(-2000000 - b * 2 - 1, t.krone); });
+    for (const [k, mesh] of impM) { const b = Math.floor(k / 16), a = k % 16; trage(-b * 16 - a - 1, mesh); }
+    for (const e of index.values()) { const k = e.ms[0]; if (k <= -1000000) { const b = -(k + 1000000); e.ms = [pos.get(-2000000 - b * 2)!, pos.get(-2000000 - b * 2 - 1)!]; } else e.ms = [pos.get(k)!]; }
+    const teile = alle;
     this.wald = { teile, index };
   }
   /** groben Baum an (x, z) aus- oder wieder einblenden */
   grobDeko(x: number, z: number, sichtbar: boolean): void {
     const w = this.wald; if (!w) return;
-    const ij = w.index.get((Math.floor(x) + 600) * 2048 + (Math.floor(z) + 600)); if (!ij) return;
-    const [b, i] = ij, t = w.teile[b];
-    for (const [mesh, orig] of [[t.stamm, t.matS], [t.krone, t.matK]] as [THREE.InstancedMesh, Float32Array][]) {
-      const a = mesh.instanceMatrix.array as Float32Array;
-      if (sichtbar) a.set(orig.subarray(i * 16, i * 16 + 16), i * 16); else { const m = new THREE.Matrix4().makeScale(0, 0, 0); m.toArray(a, i * 16); }
-      mesh.instanceMatrix.needsUpdate = true;
+    const e = w.index.get((Math.floor(x) + 600) * 2048 + (Math.floor(z) + 600)); if (!e) return;
+    for (const mi of e.ms) {
+      const t = w.teile[mi], a = t.mesh.instanceMatrix.array as Float32Array;
+      if (sichtbar) a.set(t.orig.subarray(e.j * 16, e.j * 16 + 16), e.j * 16); else new THREE.Matrix4().makeScale(0, 0, 0).toArray(a, e.j * 16);
+      t.mesh.instanceMatrix.needsUpdate = true;
     }
   }
   /** Kacheln um den Blickpunkt anfordern (Sichtbares zuerst), ferne freigeben */
@@ -178,7 +199,7 @@ export class WeltAnsicht {
     { const nahR = this.nahRadius(dist), r0 = 12 + 0.1 * dist, r1 = Math.min(nahR * 0.7, 30 + 0.4 * dist); GRAS_FOKUS.value.set(ziel.x, ziel.z, r0, Math.max(r0 + 20, r1));
       const rb = Math.min(80, 34 + 0.3 * dist) * Math.min(1, this.detail); // Bäume: nah feine Fassung, weiter weg die grobe (spart viele Dreiecke)
       for (const g of this.geladen.values()) if (g.lodNah.length) { const nah = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < rb + CH * 0.5; for (const o of g.lodNah) o.visible = nah; for (const o of g.lodFern) o.visible = !nah; }
-      for (const g of this.geladen.values()) if (g.gras.length) { const sichtbar = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < GRAS_FOKUS.value.w + CH * 0.75; for (const o of g.gras) o.visible = sichtbar; } }
+      for (const g of this.geladen.values()) if (g.gras.length) { const sichtbar = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < GRAS_FOKUS.value.w + CH * 0.75; const dF = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < 22 + 0.08 * dist; for (const o of g.gras) o.visible = sichtbar && (o.userData.grasFein ? dF : !dF); } }
     const kugel = new THREE.Sphere(new THREE.Vector3(), CH * 0.75);
     const R = dist > 420 ? 0 : THREE.MathUtils.clamp(dist * 1.15, 80, 190), NCH = this.NCH;
     const wunsch: { cx: number; cz: number; d: number; k: number; stufe: number }[] = [];
@@ -211,7 +232,7 @@ export class WeltAnsicht {
   /** zum Messen: Teile aus- und einblenden */
   messSichtbar(nebel: boolean, wald: boolean, kacheln: boolean): void {
     for (const n of this.nebelSchichten) n.visible = nebel;
-    if (this.wald) for (const t of this.wald.teile) { t.stamm.visible = t.krone.visible = wald && t.stamm.count > 0; }
+    if (this.wald) for (const t of this.wald.teile) t.mesh.visible = wald && t.mesh.count > 0;
     for (const g of this.geladen.values()) { g.grp.visible = kacheln; for (const e of g.extra) e.visible = kacheln; }
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */

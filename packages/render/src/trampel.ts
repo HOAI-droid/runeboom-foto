@@ -20,3 +20,10 @@ export function trampelNetz(gebs: Geb[], nacht: number): number[] {
   }
   return aus;
 }
+
+/** Grundrisse der Gebäude (außer Mauern und Fallen) als [x, z, w, d, id, …]: der Boden (gelaende.ts) wird dort erdig, Gras und Bäume weichen zurück */
+export function bautenListe(gebs: Geb[]): number[] {
+  const aus: number[] = [];
+  for (const g of gebs) if (!AUS.has(g.typ) && !GEBAEUDE[g.typ].falle) aus.push(g.x, g.z, g.w, g.d, g.id);
+  return aus;
+}

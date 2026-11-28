@@ -356,3 +356,86 @@ export function glatteHaus(stufe: number, volk = '', v = 0): THREE.Group {
   if (n >= 3) { kristall(g, face + 0.05, 2.2, 1.0, 0, -1.0, 0.6); teil(g, new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), matGold(), 0, y + h + 0.5, 0, false); teil(g, new THREE.ConeGeometry(0.16, 0.4, 6), matGold(), 0, y + h + 1.1, 0, false); }
   return verschmelzen(g);
 }
+
+const matFarbe = (hex: string, rauh = 0.95) => stoff('farbe' + hex, () => FABRIK.licht({ color: hex, roughness: rauh, metalness: 0 }, 1.2));
+const rundholz = (g: THREE.Group, x: number, y: number, z: number, laenge: number, r: number, achseX: boolean, mat: THREE.Material = matHolzD()): void => {
+  const m = teil(g, new THREE.CylinderGeometry(r, r, laenge, 8), mat, x, y, z); if (achseX) m.rotation.z = Math.PI / 2; else m.rotation.x = Math.PI / 2;
+};
+/** Rundturm mit Kegeldach (Silo, Mühle) */
+function silo(g: THREE.Group, x: number, z: number, h: number, r: number, dach: string): void {
+  bruchstein(g, x, z, r * 2 - 0.2, r * 2 - 0.2, 0.3, 0.9, 40);
+  teil(g, new THREE.CylinderGeometry(r, r * 1.05, h, 20), matPutz(), x, 1.2 + h / 2, z); for (const f of [0.35, 0.7]) teil(g, new THREE.CylinderGeometry(r * 1.03, r * 1.03, 0.14, 20), matHolzD(), x, 1.2 + h * f, z);
+  teil(g, kegel(r * 1.3, r * 2.4, 20), matDach(dach), x, 1.2 + h + r * 1.2, z); teil(g, new THREE.CylinderGeometry(r * 1.3, r * 1.3, 0.1, 20), matDach(dach), x, 1.22 + h, z);
+  teil(g, new THREE.BoxGeometry(0.4, 0.5, 0.06), matFenster(), x, 1.2 + h * 0.6, z + r + 0.02, false);
+}
+/**
+ * Bauernhof (6 × 6): Feldstreifen, Scheune in Fachwerk mit großem Tor und Heuboden, Zaun, Heuballen; II: Silo; III: Windmühle mit Flügeln.
+ */
+export function glatterHof(stufe: number, volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), dach = DACH_VOLK[volk] ?? ['#8a3a2c', '#6c4a36', '#5a4a3a'][v % 3];
+  teil(g, quader(6.2, 0.2, 6.2), matSteinMoos(), 0, 0.1, 0);
+  // Felder: Furchenstreifen in Gold und Grün
+  for (let i = 0; i < 6; i++) { const farbe = ['#b8a040', '#7a9a3a', '#c9b04a', '#6a8a34', '#9a8a3a', '#8aa63e'][(i + v) % 6]; teil(g, quader(2.3, 0.22, 0.42), matFarbe('#4a3524', 1), 1.55, 0.3, -2.2 + i * 0.85 + 0.2, false); for (let k = 0; k < 6; k++) teil(g, new THREE.BoxGeometry(0.25 + 0.05 * ((i + k) % 3), 0.34, 0.3), matFarbe(farbe), 0.45 + k * 0.4 + 0.2, 0.45, -2.2 + i * 0.85 + 0.2, false); }
+  // Scheune: Steinfuß, Fachwerkwand, Satteldach, Tor
+  bruchstein(g, -1.4, -1.2, 3.6, 2.8, 0.2, 0.7, 45 + v);
+  obergeschoss(g, -1.4, 0.9, -1.2, 3.4, 2.6, 1.9, [1.1]);
+  satteldach(g, -1.4, 2.8, -1.2, 3.4, 2.6, 1.6, 0, dach);
+  for (const sg of [-1, 1]) { const t = teil(g, quader(0.62, 1.7, 0.08), matHolzD(), -1.4 + sg * 0.33, 0.9 + 0.85, 0.2); void t; teil(g, quader(0.08, 1.9, 0.1), matHolzD(), -1.4 + sg * 0.33, 0.9 + 0.85, 0.24); for (const d of [-1, 1]) { const b = teil(g, new THREE.BoxGeometry(0.07, 1.9, 0.08), matHolzD(), -1.4 + sg * 0.33, 1.75, 0.25); b.rotation.z = d * 0.32; } }
+  teil(g, quader(1.6, 0.14, 0.2), matHolzD(), -1.4, 2.68, 0.22);
+  // Heu, Zaun, Fass
+  for (let i = 0; i < 3; i++) teil(g, new THREE.CylinderGeometry(0.34, 0.34, 0.5, 12), matFarbe('#cbb25a'), 0.2 + i * 0.7, 0.45, 2.55, false).rotation.z = Math.PI / 2;
+  for (let i = 0; i < 9; i++) teil(g, quader(0.1, 0.8, 0.1), matHolzD(), -2.8 + i * 0.7, 0.2, 2.85); teil(g, quader(6.0, 0.08, 0.08), matHolzD(), 0, 0.55, 2.85); teil(g, quader(6.0, 0.08, 0.08), matHolzD(), 0, 0.85, 2.85);
+  if (n >= 2) silo(g, 2.4, -2.3, 2.6, 0.85, dach);
+  if (n >= 3) { // Windmühle: Steinturm mit Haube und vier Flügeln
+    bruchstein(g, -2.3, 1.2, 1.5, 1.5, 0.2, 3.2, 52); teil(g, kegel(1.15, 1.8, 16), matDach(dach), -2.3, 4.3, 1.2);
+    const fl = new THREE.Group(); fl.position.set(-2.3, 3.5, 2.05); g.add(fl);
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4, arm = teil(fl, quader(0.12, 2.0, 0.08), matHolzD(), Math.cos(a + Math.PI / 2) * 0.0, 0, 0); arm.rotation.z = a; arm.position.set(-Math.sin(a) * 1.0, Math.cos(a) * 1.0, 0); const sb = teil(fl, quader(0.55, 1.3, 0.04), matPutz(), 0, 0, 0.04); sb.rotation.z = a; sb.position.set(-Math.sin(a) * 1.4 - Math.cos(a) * 0.3, Math.cos(a) * 1.4 - Math.sin(a) * 0.3, 0.04); }
+    kristall(g, 2.9, 0.4, 2.4, 0, -0.9, 0.5);
+  }
+  return verschmelzen(g);
+}
+/**
+ * Fischerhütte (4 × 4): Hütte auf Stelzen mit Bretterwand und Schindeldach, Steg, Trockengestell mit Netz, Boot; II: Balkon und Fenster; III: Schornstein und Laterne.
+ */
+export function glatteFischerhuette(stufe: number, volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), dach = DACH_VOLK[volk] ?? ['#6a5a3a', '#4a5a4a', '#7a5a3a'][v % 3];
+  for (const [x, z] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.1], [1.3, 1.1]]) teil(g, new THREE.CylinderGeometry(0.14, 0.17, 1.4, 8), matHolzD(), x, 0.7, z);
+  teil(g, quader(3.2, 0.2, 3.0), matHolzD(), 0, 1.4, -0.1);
+  // Bretterwand: senkrechte Bohlen
+  for (const [w, d, x, z] of [[3.0, 0.12, 0, -1.4], [3.0, 0.12, 0, 1.2], [0.12, 2.6, -1.4, -0.1], [0.12, 2.6, 1.4, -0.1]] as number[][]) teil(g, quader(w, 2.0, d), matHolzD(), x, 1.5, z);
+  for (const [x, z] of [[-1.5, -1.4], [1.5, -1.4], [-1.5, 1.2], [1.5, 1.2]]) teil(g, quader(0.18, 2.1, 0.18), matHolz(), x, 1.5, z);
+  satteldach(g, 0, 3.5, -0.1, 3.2, 3.0, 1.5, v % 2 ? Math.PI / 2 : 0, dach, false);
+  const tx = n >= 2 ? -0.5 : 0;
+  teil(g, rahmen(0.8, 1.5, 0.12, 0.3), matHolz(), tx, 1.6, 1.15); teil(g, quader(0.8, 1.5, 0.1), matHolzD(), tx, 1.6, 1.22);
+  fenster(g, 0.9, 2.1, 1.2, 0, 0.5, 0.7, true); fenster(g, 1.4, 2.1, -0.1, Math.PI / 2, 0.5, 0.7, false);
+  // Steg, Trockengestell, Boot
+  for (let i = 0; i < 6; i++) teil(g, quader(1.0, 0.1, 0.38), matHolzD(), -0.2 + (i - 2) * 0.0, 0.5 - 0.0, 1.9 + i * 0.42).position.y = 1.0 - i * 0.0;
+  for (const sx of [-1, 1]) teil(g, quader(0.1, 1.5, 0.1), matHolz(), -2.2 + sx * 0.0 + (sx > 0 ? 0.8 : 0), 0.75, 0.2);
+  teil(g, quader(0.9, 0.08, 0.08), matHolz(), -1.8, 1.5, 0.2); for (let i = 0; i < 4; i++) teil(g, quader(0.05, 0.8, 0.05), matFarbe('#7f8fa0'), -2.1 + i * 0.22, 1.05, 0.2, false);
+  { const s = new THREE.Shape(); s.moveTo(-0.9, 0); s.lineTo(0.9, 0); s.quadraticCurveTo(1.4, 0.15, 1.5, 0.45); s.lineTo(-1.5, 0.45); s.quadraticCurveTo(-1.4, 0.15, -0.9, 0); const bg = new THREE.ExtrudeGeometry(s, { depth: 0.7, bevelEnabled: false }); bg.translate(0, 0, -0.35); const boot = teil(g, bg, matHolzD(), 1.9, 0.2, 1.7); boot.rotation.y = 0.3 + v * 0.25; }
+  if (n >= 2) { teil(g, quader(1.4, 0.12, 0.8), matHolzD(), 0.8, 2.75, 1.7); for (const x of [0.2, 1.4]) teil(g, quader(0.08, 0.5, 0.08), matHolz(), x, 3.0, 2.05); teil(g, quader(1.4, 0.06, 0.06), matHolz(), 0.8, 3.25, 2.05); }
+  if (n >= 3) { teil(g, quader(0.6, 2.6, 0.6), matStein(), -0.9, 3.4, -0.9); teil(g, quader(0.8, 0.18, 0.8), matStein(), -0.9, 4.8, -0.9); teil(g, new THREE.BoxGeometry(0.2, 0.26, 0.2), matFenster(), 1.4, 2.2, 1.5, false); teil(g, quader(0.05, 0.6, 0.05), matEisen(), 1.4, 1.5, 1.5); kristall(g, -2.0, 0.3, 1.6, 0, 0.8, 0.5); }
+  return verschmelzen(g);
+}
+/**
+ * Holzfällerhütte (5 × 6): Blockhaus aus Rundhölzern, Satteldach, Hackklotz mit Axt, Holzstapel, Sägebock; II: Anbau mit Pultdach; III: zweiter Raum mit Laterne und Kristall.
+ */
+export function glatterHolzfaeller(stufe: number, volk = '', v = 0): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe)), dach = DACH_VOLK[volk] ?? ['#4a5a3a', '#5a4a36', '#3a4660'][v % 3];
+  teil(g, quader(5.2, 0.2, 6.2), matSteinMoos(), 0, 0.1, 0);
+  const W = 3.4, D = 3.0, x0 = -0.5, z0 = -1.0, reihen = 6;
+  bruchstein(g, x0, z0, W + 0.2, D + 0.2, 0.2, 0.3, 60);
+  for (let i = 0; i < reihen; i++) { const y = 0.65 + i * 0.36, versatz = (i % 2) * 0.12; for (const sg of [-1, 1]) { rundholz(g, x0, y, z0 + sg * D / 2, W + 0.3 + versatz, 0.19, true); rundholz(g, x0 + sg * W / 2, y, z0, D + 0.3 - versatz, 0.19, false); } }
+  satteldach(g, x0, 0.65 + reihen * 0.36 - 0.2, z0, W + 0.1, D + 0.2, 1.6, 0, dach, true);
+  teil(g, rahmen(0.8, 1.4, 0.12, 0.3), matHolz(), x0 + (v - 1) * 0.5, 0.55, z0 + D / 2 - 0.1); teil(g, quader(0.8, 1.4, 0.1), matHolzD(), x0 + (v - 1) * 0.5, 0.55, z0 + D / 2 + 0.05);
+  fenster(g, x0 + 1.0 - (v - 1) * 0.3, 1.1, z0 + D / 2 + 0.12, 0, 0.5, 0.6, true);
+  // Schornstein
+  teil(g, quader(0.6, 2.6, 0.6), matStein(), x0 + 1.1, 2.1, z0 - 0.6); teil(g, quader(0.8, 0.16, 0.8), matStein(), x0 + 1.1, 3.4, z0 - 0.6);
+  // Holzstapel (rechts), Hackklotz mit Axt, Sägebock
+  for (let r = 0; r < 4; r++) for (let i = 0; i < 5 - r; i++) rundholz(g, 1.8, 0.3 + r * 0.34, -2.2 + i * 0.36 + r * 0.18, 1.0, 0.17, true, matHolz());
+  teil(g, new THREE.CylinderGeometry(0.34, 0.36, 0.5, 12), matHolz(), 1.4, 0.45, 1.6); { const ax = teil(g, quader(0.08, 0.55, 0.08), matHolzD(), 1.4, 0.8, 1.6); ax.rotation.z = 0.5; teil(g, quader(0.22, 0.2, 0.05), matEisen(), 1.55, 0.98, 1.6); }
+  for (const sg of [-1, 1]) { const b = teil(g, quader(0.1, 0.9, 0.1), matHolzD(), -1.9 + sg * 0.35, 0.5, 2.1); b.rotation.x = sg * 0.35; } rundholz(g, -1.9, 0.78, 2.1, 1.1, 0.12, true);
+  if (n >= 2) { teil(g, quader(1.6, 1.3, 2.2), matHolzD(), x0 + W / 2 + 0.9, 0.85, z0 + 0.2); const p = teil(g, new THREE.BoxGeometry(2.0, 0.14, 2.6), matDach(dach), x0 + W / 2 + 0.95, 1.65, z0 + 0.2); p.rotation.z = -0.18; for (let i = 0; i < 4; i++) rundholz(g, x0 + W / 2 + 1.0, 0.3 + (i % 2) * 0.34, z0 - 0.5 + i * 0.4, 1.2, 0.16, true, matHolz()); }
+  if (n >= 3) { teil(g, quader(0.05, 0.7, 0.05), matEisen(), x0 - 1.8, 1.6, z0 + 1.4); teil(g, new THREE.BoxGeometry(0.22, 0.28, 0.22), matFenster(), x0 - 1.8, 2.15, z0 + 1.4, false); teil(g, quader(0.3, 0.06, 0.3), matEisen(), x0 - 1.8, 2.45, z0 + 1.4); kristall(g, -2.3, 0.3, -2.5, 0, 0.9, 0.6); for (let i = 0; i < 6; i++) rundholz(g, -1.4 + i * 0.3, 0.2, -2.7, 0.9, 0.15, false, matHolz()); }
+  return verschmelzen(g);
+}
