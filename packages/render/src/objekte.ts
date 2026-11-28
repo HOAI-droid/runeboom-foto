@@ -18,6 +18,7 @@ import { Sockelrand } from './sockel.ts';
 import { Dampf, type Quelle } from './dampf.ts';
 import { GlattSchar, glatteWesen, glatterMensch, type WesenArt, type MenschOpt } from './wesen.ts';
 import { personTeile } from './leute.ts';
+import { tierTeile, tiereBereit } from './tiere.ts';
 
 // ---------- Modelle der Gebäude (halbe Voxel, Mitte bei 0) ----------
 const modellCache = new Map<string, THREE.Group>();
@@ -225,16 +226,23 @@ function fischModell(g: Grid): void {
 const REH = B([{ art: 'bein', seite: 1, p: [0, 7, 4.5] }, { art: 'bein', seite: -1, p: [0, 7, 4.5] }, { art: 'bein', seite: -1, p: [0, 7, -3.5] }, { art: 'bein', seite: 1, p: [0, 7, -3.5] }],
   (x, y, z) => (y <= 7 && Math.abs(z) >= 4 ? (z > 0 ? 0 : 2) + (x < 0 ? 0 : 1) : -1));
 const VOGEL = B([{ art: 'fluegel', seite: -1, p: [-1.5, 1, 0] }, { art: 'fluegel', seite: 1, p: [1.5, 1, 0] }], (x) => (x <= -2 ? 0 : x >= 2 ? 1 : -1));
-type Reh = { x: number; z: number; ziel: [number, number]; warte: number; richtung: number; phase: number; gang: number; flieht: boolean; tempo: number };
+type Reh = { art: number; x: number; z: number; ziel: [number, number]; warte: number; richtung: number; phase: number; gang: number; flieht: boolean; tempo: number };
 type Schwarm = { x: number; z: number; y: number; w: number; r: number; v: number; n: number; flieht: number };
 type Sprung = { x: number; z: number; y: number; t: number; dauer: number; richtung: number };
 class Tierwelt {
   private rehe: Reh[] = []; private schwaerme: Schwarm[] = []; private spruenge: Sprung[] = [];
-  private rehSchar: Schar; private vogelSchar: Schar; private fischSchar: Schar; private sucheZeit = 0;
+  private schars: (Schar | GlattSchar)[]; private vogelSchar: Schar | GlattSchar; private eule: boolean; private fischSchar: Schar; private sucheZeit = 0;
+  /** Tierarten (Name der gebackenen Figur, Schrittlänge, Gehtempo, Fluchttempo, Schatten) */
+  private arten: { name: string; schritt: number; tempo: number; flucht: number; max: number; schatten: boolean }[] = [];
   constructor(scene: THREE.Scene, private spiel: Spiel) {
     const mk = (fn: (g: Grid) => void) => { const g = new Grid(); fn(g); return g; };
-    this.rehSchar = new Schar(mk(rehModell), 0.13, 40, scene, true, REH);
-    this.vogelSchar = new Schar(mk(vogelModell), 0.1, 60, scene, false, VOGEL);
+    if (GLATT.an && tiereBereit() && tierTeile('deer_1')) {
+      this.arten = [{ name: 'deer_1', schritt: 0.9, tempo: 1.1, flucht: 7, max: 8, schatten: true }, { name: 'deer_2', schritt: 0.8, tempo: 1.1, flucht: 7, max: 24, schatten: true }, { name: 'fox', schritt: 0.55, tempo: 1.3, flucht: 8, max: 6, schatten: true }, { name: 'rabbit', schritt: 0.35, tempo: 1.0, flucht: 8, max: 16, schatten: false },
+        { name: 'squirrel', schritt: 0.25, tempo: 1.2, flucht: 7, max: 10, schatten: false }, { name: 'hedgehog', schritt: 0.1, tempo: 0.4, flucht: 1, max: 6, schatten: false }, { name: 'boar', schritt: 0.55, tempo: 1.2, flucht: 7, max: 12, schatten: true }];
+      this.schars = this.arten.map((a) => new GlattSchar(tierTeile(a.name)!, a.max, scene, a.schatten));
+    } else { this.arten = [{ name: 'reh', schritt: 0.6, tempo: 1.2, flucht: 6, max: 40, schatten: true }]; this.schars = [new Schar(mk(rehModell), 0.13, 40, scene, true, REH)]; }
+    this.eule = GLATT.an && tiereBereit() && !!tierTeile('owl');
+    this.vogelSchar = this.eule ? new GlattSchar(tierTeile('owl')!, 60, scene, false) : new Schar(mk(vogelModell), 0.1, 60, scene, false, VOGEL);
     this.fischSchar = new Schar(mk(fischModell), 0.09, 12, scene, false);
   }
   private frei(x: number, z: number): boolean { return trocken(x, z) && !this.spiel.bebaut(x, z) && this.spiel.erkundetAn(x, z); }
@@ -254,9 +262,13 @@ class Tierwelt {
       const h = S.haupt, weitWeg = (x: number, z: number) => !h || Math.hypot(x - h.x - h.w / 2, z - h.z - h.d / 2) > 34;
       if (this.rehe.filter((r) => !r.flieht).length < 10 * menge) {
         const a = Math.random() * 6.28, d = 30 + Math.random() * 50, x = ziel.x + Math.cos(a) * d, z = ziel.z + Math.sin(a) * d;
-        if (this.wiese(x, z) && weitWeg(x, z) && !gefahr(x, z)) for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) {
-          const rx = x + (Math.random() - 0.5) * 5, rz = z + (Math.random() - 0.5) * 5;
-          if (this.wiese(rx, rz)) this.rehe.push({ x: rx, z: rz, ziel: [rx, rz], warte: Math.random() * 4, richtung: Math.random() * 6.28, phase: Math.random() * 6, gang: 0, flieht: false, tempo: 1 + Math.random() * 0.5 });
+        if (this.wiese(x, z) && weitWeg(x, z) && !gefahr(x, z)) {
+          // Gruppe: Hirschfamilie, Fuchs, Hasen, Eichhörnchen, Igel oder Wildschweine (ohne gebackene Tiere nur Rehe)
+          const wahl = this.arten.length > 1 ? [[0, 3], [2, 1], [3, 3], [4, 2], [5, 1], [6, 3], [1, 4]][Math.floor(Math.random() * 7)] : [0, 2 + Math.floor(Math.random() * 3)];
+          for (let i = 0; i < wahl[1]; i++) {
+            const rx = x + (Math.random() - 0.5) * 5, rz = z + (Math.random() - 0.5) * 5, art = wahl[0] === 0 ? (i === 0 ? 0 : 1) : wahl[0], A = this.arten[art] ?? this.arten[0];
+            if (this.wiese(rx, rz)) this.rehe.push({ art: this.arten[art] ? art : 0, x: rx, z: rz, ziel: [rx, rz], warte: Math.random() * 4, richtung: Math.random() * 6.28, phase: Math.random() * 6, gang: 0, flieht: false, tempo: A.tempo * (0.8 + Math.random() * 0.5) });
+          }
         }
       }
       if (this.schwaerme.length < 2 * menge) this.schwaerme.push({ x: ziel.x + (Math.random() - 0.5) * 80, z: ziel.z + (Math.random() - 0.5) * 80, y: ziel.y + 22 + Math.random() * 10, w: Math.random() * 6.28, r: 10 + Math.random() * 14, v: 0.25 + Math.random() * 0.2, n: 5 + Math.floor(Math.random() * 6), flieht: 0 });
@@ -266,22 +278,23 @@ class Tierwelt {
       }
     }
     // Rehe: grasen, ziehen umher, fliehen vor Wesen und vor der Nacht
-    this.rehSchar.beginn();
+    for (const s of this.schars) s.beginn();
     for (const r of this.rehe) {
-      if (!r.flieht && gefahr(r.x, r.z)) { r.flieht = true; const a = Math.atan2(r.z - ziel.z, r.x - ziel.x); r.ziel = [r.x + Math.cos(a) * 120, r.z + Math.sin(a) * 120]; r.tempo = 6; }
+      const A = this.arten[r.art];
+      if (!r.flieht && gefahr(r.x, r.z)) { r.flieht = true; const a = Math.atan2(r.z - ziel.z, r.x - ziel.x); r.ziel = [r.x + Math.cos(a) * 120, r.z + Math.sin(a) * 120]; r.tempo = A.flucht; }
       const dx = r.ziel[0] - r.x, dz = r.ziel[1] - r.z, d = Math.hypot(dx, dz); let geht = false;
       if (r.warte > 0) r.warte -= dt;
       else if (d < 0.3) { r.warte = 2 + Math.random() * 6; const a = Math.random() * 6.28, w = 3 + Math.random() * 8, nx = r.x + Math.cos(a) * w, nz = r.z + Math.sin(a) * w; if (this.wiese(nx, nz)) r.ziel = [nx, nz]; }
       else {
         const sp = Math.min(d, r.tempo * dt), nx = r.x + (dx / d) * sp, nz = r.z + (dz / d) * sp;
-        if (r.flieht || this.frei(nx, nz)) { r.x = nx; r.z = nz; r.richtung = Math.atan2(dx, dz); geht = true; r.phase += (sp / 0.6) * Math.PI; } else r.ziel = [r.x, r.z];
+        if (r.flieht || this.frei(nx, nz)) { r.x = nx; r.z = nz; r.richtung = Math.atan2(dx, dz); geht = true; r.phase += (sp / A.schritt) * Math.PI; } else r.ziel = [r.x, r.z];
       }
       r.gang += ((geht ? 1 : 0) - r.gang) * Math.min(1, dt * 6);
       const kopf = !geht && r.warte > 0 && Math.sin(t * 0.7 + r.phase) > 0.2 ? 0.35 : 0; // grasen: nach vorn geneigt
-      this.rehSchar.setze(r.x, hoehe(r.x, r.z), r.z, r.richtung, 0, kopf, 1, { phase: r.phase, gang: r.gang });
+      this.schars[r.art].setze(r.x, hoehe(r.x, r.z), r.z, r.richtung, 0, kopf, 1, { phase: r.phase, gang: r.gang });
     }
     this.rehe = this.rehe.filter((r) => Math.hypot(r.x - ziel.x, r.z - ziel.z) < 140 && !(r.flieht && Math.hypot(r.x - ziel.x, r.z - ziel.z) > 90));
-    this.rehSchar.ende();
+    for (const s of this.schars) s.ende();
     // Vögel: Schwärme kreisen, fliegen bei Gefahr davon
     this.vogelSchar.beginn();
     for (const s of this.schwaerme) {
@@ -289,7 +302,7 @@ class Tierwelt {
       s.w += s.v * dt; const weg = s.flieht * 30;
       for (let i = 0; i < s.n; i++) {
         const a = s.w + (i / s.n) * 0.9, rr = s.r + (i % 3) * 1.6, x = s.x + Math.cos(a) * rr + weg, z = s.z + Math.sin(a) * rr + weg * 0.4, y = s.y + Math.sin(t * 0.8 + i) * 1.2 + weg * 0.5;
-        this.vogelSchar.setze(x, y, z, a + Math.PI, Math.sin(t + i) * 0.15, 0, 1, { phase: t * 9 + i * 1.7, gang: 0, flug: 0.9 });
+        this.vogelSchar.setze(x, y, z, a + Math.PI, Math.sin(t + i) * 0.15, 0, this.eule ? 0.7 : 1, { phase: t * 9 + i * 1.7, gang: 0, flug: 0.9 });
       }
     }
     this.schwaerme = this.schwaerme.filter((s) => s.flieht < 6 && Math.hypot(s.x - ziel.x, s.z - ziel.z) < 160);
