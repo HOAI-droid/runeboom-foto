@@ -769,3 +769,86 @@ export function glatterFackelmast(stufe: number, volk = ''): THREE.Group {
   void volk;
   return verschmelzen(g);
 }
+
+// ---------- Türme: Bolzen-Repetierer, Kanonenturm, Leuchtfeuer ----------
+/**
+ * Bolzen-Repetierer (Uhrwerk & Dampf): hoher Steinturm mit Eisenstreben, großen Messing-Zahnrädern an der Fassade, Dampfkamin und oben ein Bolzenwerfer mit Magazin auf Messingplattform.
+ * Stufe 1–3: höher, zweites Rad, Kristallkern. zw = Zweig (Banner).
+ */
+export function glatterRepetierer(stufe: number, zw = -1, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.4, 0.35, 6.2), matSteinMoos(), 0, 0.175, 0);
+  const H = 9.5 + n * 1.0;
+  bruchstein(g, 0, 0, 5.0, 5.0, 0.3, H, 33);
+  for (const [x, z] of [[-2.55, -2.55], [2.55, -2.55], [-2.55, 2.55], [2.55, 2.55]]) { teil(g, quader(0.5, H, 0.5), matEisen(), x, H / 2 + 0.3, z); for (const f of [0.3, 0.6, 0.9]) teil(g, quader(0.7, 0.18, 0.7), matEisen(), x, H * f + 0.3, z); }
+  zahnrad(g, -0.6, H * 0.55, 2.7, 1.9, matGold()); zahnrad(g, 1.9, H * 0.3, 2.7, 1.0, matKupfer()); if (n >= 2) zahnrad(g, 1.5, H * 0.78, 2.7, 1.0, matGold());
+  teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matStein(), -1.4, 0.3, 2.45); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.0, 1.7), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matEisen(), -1.4, 0.3, 2.55);
+  for (const [x, y, z, r] of [[-2.55, H * 0.7, 0.8, -Math.PI / 2], [1.2, H * 0.8, -2.55, Math.PI]] as number[][]) scharte(g, x, y, z, r);
+  // Dampfkamin an der Rückseite
+  teil(g, new THREE.CylinderGeometry(0.4, 0.5, H + 2.0, 10), matKupfer(), -1.6, (H + 2.0) / 2, -2.0); teil(g, new THREE.CylinderGeometry(0.55, 0.45, 0.4, 10), matEisen(), -1.6, H + 2.1, -2.0);
+  for (let i = 0; i < 3; i++) teil(g, new THREE.SphereGeometry(0.5 + i * 0.25, 8, 6), matFarbe('#dcd9d3'), -1.6 + i * 0.25, H + 2.9 + i * 0.9, -2.0 - i * 0.1, false);
+  // Plattform mit Bolzenwerfer
+  const y0 = H + 0.3;
+  teil(g, quader(6.0, 0.35, 6.0), matGold(), 0, y0 + 0.17, 0);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; if (i % 3 === 0) continue; teil(g, quader(0.4, 0.8, 0.4), matStein(), Math.cos(a) * 2.8, y0 + 0.75, Math.sin(a) * 2.8).rotation.y = -a; }
+  teil(g, quader(2.0, 1.2, 2.0), matEisen(), 0, y0 + 1.0, 0); teil(g, quader(0.5, 0.5, 3.4), matEisen(), 0, y0 + 1.9, 1.2);
+  for (const sx of [-0.55, 0, 0.55]) teil(g, quader(0.12, 0.12, 3.0), matGold(), sx, y0 + 2.25, 1.3, false);
+  teil(g, quader(0.9, 0.9, 0.5), matHolzD(), 0, y0 + 2.5, -0.6); for (let i = 0; i < 4; i++) teil(g, quader(0.08, 0.5, 0.08), matEisen(), -0.3 + i * 0.2, y0 + 3.2, -0.6, false);
+  if (n >= 3) { const k = teil(g, new THREE.OctahedronGeometry(1, 0), matKristall(), 0, y0 + 3.2, 0.2, false); k.scale.set(0.5, 1.1, 0.5); kristall(g, 2.6, 2.0, 1.6, 0.3, -0.8, 0.5); }
+  turmBanner(g, 3.2, y0 - 2.0, 0, zw);
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Kanonenturm (Uhrwerk & Dampf): dicker grauer Rundturm mit Eisenringen, Plattform mit schwerem Rohr auf Lafette, Kugelstapel, Zahnrad und Pulverfässern.
+ * Stufe 1–3: höher, zweites Rohr, Kristall. zw = Zweig (Banner).
+ */
+export function glatterKanone(stufe: number, zw = -1, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.4, 0.35, 6.2), matSteinMoos(), 0, 0.175, 0);
+  const H = 7.6 + n * 0.9, r = 2.6;
+  teil(g, new THREE.CylinderGeometry(r * 1.2, r * 1.3, 1.0, 26), matStein(), 0, 0.55, 0); teil(g, zyl(r, H), matStein(), 0, H / 2 + 0.3, 0);
+  teil(g, new THREE.CylinderGeometry(r * 1.1, r * 1.0, 0.7, 26), matSteinMoos(), 0, 1.0, 0);
+  for (const f of [0.3, 0.68, 1.0]) teil(g, new THREE.CylinderGeometry(r * 1.07, r * 1.07, 0.3, 26), matEisen(), 0, H * f + 0.3, 0);
+  for (const [x, y, z, ry] of [[-r + 0.05, 3.4, 0.4, -Math.PI / 2], [r - 0.05, 4.4, 0.4, Math.PI / 2], [0.5, 5.0, -r + 0.05, Math.PI]] as number[][]) scharte(g, x, y, z, ry);
+  teil(g, rahmen(1.1, 1.8, 0.2, 0.45), matStein(), 0, 0.3, r + 0.1); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.1, 1.8), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matEisen(), 0, 0.3, r + 0.2);
+  zahnrad(g, 0, H * 0.62, r + 0.12, 1.2, matGold());
+  const y0 = H + 0.6;
+  teil(g, new THREE.CylinderGeometry(r * 1.3, r * 1.2, 0.5, 26), matStein(), 0, y0 - 0.1, 0);
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; if (Math.abs(Math.sin(a - 1.4)) < 0.22 && Math.cos(a - 1.4) > 0) continue; teil(g, quader(0.42, 0.7, 0.44), matStein(), Math.cos(a) * r * 1.18, y0 + 0.5, Math.sin(a) * r * 1.18).rotation.y = -a; }
+  // Lafette und Rohr nach vorn
+  teil(g, quader(1.6, 0.5, 1.8), matHolzD(), 0, y0 + 0.4, 0); for (const sx of [-0.7, 0.7]) teil(g, new THREE.CylinderGeometry(0.4, 0.4, 0.2, 10).rotateZ(Math.PI / 2), matEisen(), sx, y0 + 0.5, 0.1);
+  const rohr = new THREE.Group(); rohr.position.set(0, y0 + 1.1, 0); rohr.rotation.x = 0.16; g.add(rohr);
+  teil(rohr, new THREE.CylinderGeometry(0.42, 0.55, 4.2, 14).rotateX(Math.PI / 2), matEisen(), 0, 0, 1.3); teil(rohr, new THREE.TorusGeometry(0.5, 0.1, 6, 14), matGold(), 0, 0, 3.1, false); teil(rohr, new THREE.CylinderGeometry(0.28, 0.28, 0.05, 12).rotateX(Math.PI / 2), matSchatten(), 0, 0, 3.4, false);
+  if (n >= 2) { const r2 = teil(g, new THREE.CylinderGeometry(0.3, 0.38, 3.0, 12).rotateX(Math.PI / 2), matEisen(), -1.5, y0 + 1.0, 1.0); r2.rotation.x = 0.16; }
+  for (const [x, z] of [[1.4, -1.4], [1.9, -0.8], [1.2, -0.7], [1.55, -1.1]] as number[][]) teil(g, new THREE.SphereGeometry(0.28, 8, 6), matEisen(), x, y0 + 0.4 + (z > -1 ? 0 : 0.2), z);
+  for (const [x, z] of [[-3.0, 2.4], [-3.4, 1.6]] as number[][]) { teil(g, new THREE.CylinderGeometry(0.45, 0.45, 0.9, 10), matHolzD(), x, 0.75, z); teil(g, new THREE.TorusGeometry(0.45, 0.04, 4, 10).rotateX(Math.PI / 2), matEisen(), x, 0.75, z, false); }
+  if (n >= 3) { const k = teil(g, new THREE.OctahedronGeometry(1, 0), matKristall(), 0.2, y0 + 2.5, -1.2, false); k.scale.set(0.45, 1.0, 0.45); kristall(g, 2.4, 1.6, 1.8, 0.3, -0.8, 0.55); }
+  turmBanner(g, -3.0, 1.4, 0.2, zw);
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Leuchtfeuer (2 × 2, Glut & Alchemie): schlanker Steinturm mit Kupferbändern, Fenster, oben große Feuerschale unter Kupferhaube mit Rauchabzug, Flamme leuchtend.
+ * Stufe 1–3: höher, mehr Bänder, Kristalle.
+ */
+export function glatteLeuchtfeuer(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(2.5, 0.3, 2.5), matSteinMoos(), 0, 0.15, 0);
+  const H = 6.6 + n * 0.9;
+  bruchstein(g, 0, 0, 1.9, 1.9, 0.3, H, 44);
+  for (let i = 0; i < 2 + n; i++) teil(g, quader(2.0, 0.16, 2.0), matKupfer(), 0, 1.5 + i * (H / (3 + n)), 0);
+  teil(g, rahmen(0.6, 1.2, 0.12, 0.3), matStein(), 0, 0.3, 0.95); teil(g, quader(0.6, 1.1, 0.06), matHolzD(), 0, 0.85, 1.05);
+  fenster(g, 0, H * 0.6, 0.95, 0, 0.35, 0.8, false);
+  const y = H + 0.3;
+  teil(g, quader(2.7, 0.3, 2.7), matStein(), 0, y, 0);
+  for (const [x, z] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) teil(g, quader(0.2, 2.0, 0.2), matKupfer(), x, y + 1.15, z);
+  teil(g, new THREE.CylinderGeometry(0.9, 0.5, 0.5, 12), matEisen(), 0, y + 0.45, 0);
+  const f = teil(g, new THREE.ConeGeometry(0.75, 1.9, 10), matOfenglut(), 0, y + 1.45, 0, false); f.scale.set(1, 1, 0.9);
+  teil(g, new THREE.ConeGeometry(0.4, 1.1, 8), matFarbe('#ffe9a8'), 0.05, y + 1.2, 0, false);
+  teil(g, new THREE.ConeGeometry(1.7, 1.0, 4).rotateY(Math.PI / 4), matKupfer(), 0, y + 2.65, 0); teil(g, new THREE.CylinderGeometry(0.15, 0.15, 0.6, 6), matKupfer(), 0, y + 3.3, 0, false);
+  if (n >= 2) for (const s of [-1, 1]) { teil(g, quader(0.05, 0.7, 0.05), matEisen(), s * 1.25, H * 0.5, 1.0, false); teil(g, new THREE.BoxGeometry(0.24, 0.32, 0.24), matFenster(), s * 1.25, H * 0.5 + 0.5, 1.0, false); }
+  if (n >= 3) { kristall(g, 1.1, 1.2, 0.9, 0.2, -0.6, 0.45); kristall(g, -1.0, y + 0.5, 1.0, 0.3, 0.6, 0.4); }
+  void volk;
+  return verschmelzen(g);
+}
