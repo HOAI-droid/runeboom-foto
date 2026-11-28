@@ -3,6 +3,7 @@
  * Schwanz, beim Vogel Flügel. Daten: apps/web/public/tiere/tiere.json + tiere.bin. Fehlen sie, bleiben die Voxel-Tiere.
  */
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Teil, Glied } from './wesen.ts';
 
 interface TeilMeta { glied: 'koerper' | 'bein' | 'knie' | 'schwanz' | 'fluegel'; seite: number; key: string; p: [number, number, number]; off: number; n: number }
@@ -27,7 +28,7 @@ export function tierTeile(name: string): Teil[] | null {
   const geo = (m: TeilMeta): THREE.BufferGeometry => {
     const P = new Int16Array(BIN!, m.off * 6, m.n * 3), C = new Uint8Array(BIN!, PUNKTE * 6 + m.off * 3, m.n * 3), pos = new Float32Array(m.n * 3), col = new Float32Array(m.n * 3);
     for (let i = 0; i < pos.length; i++) { pos[i] = P[i] / SKALA; col[i] = LINEAR[C[i]]; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const w = toCreasedNormals(g, 1.25); w.computeBoundingSphere(); return w; // weiche Flächen, scharfe Knicke bleiben
   };
   const rang = (g: string) => ['koerper', 'bein', 'schwanz', 'fluegel', 'knie'].indexOf(g);
   for (const m of [...t.teile].sort((a, b) => rang(a.glied) - rang(b.glied))) {

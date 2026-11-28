@@ -4,6 +4,7 @@
  * Daten: apps/web/public/leute/leute.json + leute.bin. Fehlen sie, bleiben die selbst gebauten Menschen (`glatterMensch` in wesen.ts).
  */
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { werkzeugGeo, type Teil, type Glied } from './wesen.ts';
 
 interface TeilMeta { glied: 'koerper' | 'bein' | 'knie' | 'arm' | 'ellbogen'; seite: number; p: [number, number, number]; hueft?: [number, number, number]; schulter?: [number, number, number]; off: number; n: number }
@@ -28,7 +29,7 @@ export function personTeile(name: string, werkzeug = ''): Teil[] | null {
   const geo = (m: TeilMeta): THREE.BufferGeometry => {
     const P = new Int16Array(BIN!, m.off * 6, m.n * 3), C = new Uint8Array(BIN!, PUNKTE * 6 + m.off * 3, m.n * 3), pos = new Float32Array(m.n * 3), col = new Float32Array(m.n * 3);
     for (let i = 0; i < pos.length; i++) { pos[i] = P[i] / SKALA; col[i] = LINEAR[C[i]]; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const w = toCreasedNormals(g, 1.25); w.computeBoundingSphere(); return w; // weiche Flächen, scharfe Knicke bleiben
   };
   // Eltern zuerst (Oberschenkel/Oberarm), damit Knie und Ellbogen sie finden
   const reihe = [...f.teile].sort((a, b) => ['koerper', 'bein', 'arm', 'knie', 'ellbogen'].indexOf(a.glied) - ['koerper', 'bein', 'arm', 'knie', 'ellbogen'].indexOf(b.glied));

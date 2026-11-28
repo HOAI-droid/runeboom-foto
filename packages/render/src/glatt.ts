@@ -1063,3 +1063,81 @@ export function glatteLichtsaeule(stufe: number, volk = ''): THREE.Group {
   void volk;
   return verschmelzen(g);
 }
+
+// ---------- Völkertürme des 5. Zeitalters: Sonnenstrahl (Hainmar), Plasmawerfer (Glutborn), Sturmturm (Sturmweber) ----------
+const matSonne = () => stoff('sonne', () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd470').multiplyScalar(1.7), toneMapped: false }));
+const matPlasma = () => stoff('plasma', () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff5fa8').multiplyScalar(1.6), toneMapped: false }));
+const matBlitz = () => stoff('blitzblau', () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#bcd8ff').multiplyScalar(1.7), toneMapped: false }));
+/**
+ * Sonnenstrahl (Hainmar): lebender Holzturm – dicker Stamm auf Wurzelwerk, Laubkranz, oben eine goldene Sonnenscheibe mit Strahlenkranz, aus der der Strahl nach vorn geht.
+ * Stufe 1–3: höher, größerer Strahlenkranz, Blüten.
+ */
+export function glatterSonnenstrahl(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.4, 0.3, 6.2), matSteinMoos(), 0, 0.15, 0);
+  const H = 9.0 + n * 1.0, r = 1.9;
+  teil(g, new THREE.CylinderGeometry(r * 0.95, r * 1.2, H, 14, 4), matHolz(), 0, H / 2 + 0.3, 0);
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + 0.3, w = teil(g, new THREE.CylinderGeometry(0.28, 0.5, 3.2, 7), matHolzD(), Math.cos(a) * 2.1, 1.0, Math.sin(a) * 2.1); w.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6); }
+  for (const yy of [0.25, 0.55, 0.8]) for (let i = 0; i < 5; i++) { const a = i * 1.3 + yy * 7, bl = teil(g, new THREE.SphereGeometry(0.7 - yy * 0.2, 8, 6), matFarbe('#4f8a3c'), Math.cos(a) * (r + 0.1), H * yy + 0.3, Math.sin(a) * (r + 0.1)); bl.scale.set(1, 0.7, 1); }
+  teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matHolzD(), 0, 0.3, r + 0.15); teil(g, quader(0.9, 1.5, 0.1), matHolz(), 0, 1.1, r + 0.35);
+  const y = H + 0.6;
+  teil(g, new THREE.CylinderGeometry(2.4, 1.2, 1.0, 14), matHolzD(), 0, y, 0);
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, b = teil(g, new THREE.SphereGeometry(0.55, 8, 6), matFarbe('#5fa04a'), Math.cos(a) * 2.2, y + 0.5, Math.sin(a) * 2.2); b.scale.set(1, 0.6, 1); }
+  const R = 1.3 + n * 0.3, sc = teil(g, new THREE.CylinderGeometry(R, R, 0.3, 24).rotateX(Math.PI / 2), matSonne(), 0, y + 2.3, 0.2, false);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, k = teil(g, new THREE.ConeGeometry(0.25, 1.0 + (i % 2) * 0.5, 5), matSonne(), Math.cos(a) * (R + 0.7), y + 2.3 + Math.sin(a) * (R + 0.7), 0.2, false); k.rotation.z = a - Math.PI / 2; }
+  teil(g, new THREE.CylinderGeometry(0.28, 0.28, 3.2, 8).rotateX(Math.PI / 2), matSonne(), 0, y + 2.3, 2.1, false);
+  teil(g, new THREE.TorusGeometry(R + 0.15, 0.12, 6, 24), matHolzD(), 0, y + 2.3, 0.05, false);
+  teil(g, quader(0.5, 2.2, 0.5), matHolzD(), 0, y + 1.2, -0.1);
+  if (n >= 3) for (let i = 0; i < 5; i++) { const a = i * 1.2, bl = teil(g, new THREE.SphereGeometry(0.22, 6, 5), matFarbe(i % 2 ? '#ffd470' : '#ff9ad0'), Math.cos(a) * 2.0, y + 0.9, Math.sin(a) * 2.0, false); void bl; }
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Plasmawerfer (Glutborn): dunkler Basaltturm mit Kupferbändern und Glutadern, oben ein Käfig aus Kupferzinken um eine leuchtende Plasmakugel, Kupferrohre am Schaft, Plasmakanone nach vorn.
+ * Stufe 1–3: höher, größere Kugel, zweiter Zinkenring.
+ */
+export function glatterPlasmawerfer(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.4, 0.35, 6.2), matSteinMoos(), 0, 0.175, 0);
+  const H = 8.4 + n * 0.9, r = 2.6;
+  teil(g, new THREE.CylinderGeometry(r * 1.2, r * 1.3, 1.0, 8), matStein(), 0, 0.55, 0); teil(g, new THREE.CylinderGeometry(r, r * 1.08, H, 8), matSteinMoos(), 0, H / 2 + 0.3, 0);
+  for (const f of [0.28, 0.6, 0.95]) teil(g, new THREE.CylinderGeometry(r * 1.06, r * 1.06, 0.3, 8), matKupfer(), 0, H * f + 0.3, 0);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.4; teil(g, new THREE.BoxGeometry(0.12, H * 0.55, 0.05), matOfenglut(), Math.cos(a) * (r * 0.95), H * 0.45, Math.sin(a) * (r * 0.95), false).rotation.y = -a; }
+  for (const sx of [-1, 1]) { teil(g, quader(0.24, H * 0.8, 0.24), matKupfer(), sx * (r + 0.5), H * 0.45, -0.4); teil(g, quader(0.9, 0.22, 0.22), matKupfer(), sx * (r + 0.1), H * 0.8, -0.4); }
+  teil(g, rahmen(1.1, 1.8, 0.2, 0.45), matStein(), 0, 0.3, r * 0.92 + 0.1); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.1, 1.8), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matEisen(), 0, 0.3, r * 0.92 + 0.2);
+  const y0 = H + 0.6;
+  teil(g, new THREE.CylinderGeometry(r * 1.2, r * 1.1, 0.5, 8), matStein(), 0, y0 - 0.1, 0);
+  const rb = 0.9 + n * 0.25;
+  teil(g, new THREE.SphereGeometry(rb, 16, 12), matPlasma(), 0, y0 + 2.6, 0, false);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, z = teil(g, new THREE.ConeGeometry(0.2, 3.2, 6), matKupfer(), Math.cos(a) * (rb + 0.7), y0 + 1.7, Math.sin(a) * (rb + 0.7)); z.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); }
+  teil(g, new THREE.TorusGeometry(rb + 0.9, 0.12, 6, 24).rotateX(Math.PI / 2), matKupfer(), 0, y0 + 0.9, 0, false);
+  if (n >= 2) teil(g, new THREE.TorusGeometry(rb + 0.4, 0.1, 6, 24).rotateX(Math.PI / 2), matKupfer(), 0, y0 + 3.6, 0, false);
+  const rohr = teil(g, new THREE.CylinderGeometry(0.5, 0.7, 3.4, 12).rotateX(Math.PI / 2), matKupfer(), 0, y0 + 1.1, 2.6); rohr.rotation.x = -0.12;
+  teil(g, new THREE.CylinderGeometry(0.36, 0.36, 0.06, 12).rotateX(Math.PI / 2), matPlasma(), 0, y0 + 1.15, 4.35, false);
+  if (n >= 3) { kristall(g, 2.6, 1.3, 2.0, 0.3, -0.8, 0.6); kristall(g, -2.5, H * 0.6, 1.2, 0.2, 0.8, 0.5); }
+  void volk;
+  return verschmelzen(g);
+}
+/**
+ * Sturmturm (Sturmweber): heller Marmorturm mit Messingbändern, an der Spitze ein Ring aus Messing-Windrädern und Blitzableitern um eine bläulich leuchtende Sturmkrone.
+ * Stufe 1–3: höher, mehr Windräder, größere Krone.
+ */
+export function glatterSturmturm(stufe: number, volk = ''): THREE.Group {
+  const g = new THREE.Group(), n = Math.max(1, Math.min(3, stufe));
+  teil(g, quader(6.4, 0.35, 6.2), matSteinMoos(), 0, 0.175, 0);
+  const H = 9.6 + n * 1.0;
+  teil(g, quader(5.0, 1.4, 5.0), matSteinHell(), 0, 1.0, 0); teil(g, quader(3.5, H - 1.4, 3.5), matSteinHell(), 0, 0.3 + 1.4 + (H - 1.4) / 2, 0);
+  for (const f of [0.28, 0.55, 0.82]) teil(g, quader(3.75, 0.2, 3.75), matGold(), 0, H * f + 0.3, 0);
+  for (const [x, z] of [[-1.85, -1.85], [1.85, -1.85], [-1.85, 1.85], [1.85, 1.85]]) { teil(g, quader(0.35, H - 1.2, 0.35), matStein(), x, 1.2 + (H - 1.2) / 2, z); teil(g, quader(0.08, 2.4, 0.08), matEisen(), x, H + 1.4, z); teil(g, new THREE.SphereGeometry(0.13, 8, 6), matBlitz(), x, H + 2.7, z, false); }
+  for (const sx of [-0.8, 0.8]) teil(g, quader(0.1, H - 3.0, 0.05), matBlitz(), sx, 2.7 + (H - 3.0) / 2, 1.78, false);
+  teil(g, rahmen(1.0, 1.7, 0.2, 0.45), matStein(), 0, 0.3, 2.5); teil(g, weltUV(new THREE.ExtrudeGeometry(bogen(1.0, 1.7), { depth: 0.14, bevelEnabled: false, curveSegments: 10 }), 2), matHolzD(), 0, 0.3, 2.6);
+  const y = H + 0.5;
+  teil(g, quader(4.4, 0.4, 4.4), matGold(), 0, y, 0);
+  const nR = 3 + n;
+  for (let i = 0; i < nR; i++) { const a = i / nR * Math.PI * 2, x = Math.cos(a) * 1.9, z = Math.sin(a) * 1.9, mast = teil(g, quader(0.12, 1.8, 0.12), matGold(), x, y + 1.1, z); void mast; for (let k = 0; k < 4; k++) { const fl = teil(g, new THREE.BoxGeometry(0.9, 0.12, 0.28), matGold(), x, y + 2.0, z, false); fl.rotation.y = k * Math.PI / 4 + a; } }
+  const sr = 0.7 + n * 0.2; teil(g, new THREE.SphereGeometry(sr, 14, 10), matBlitz(), 0, y + 1.7, 0, false);
+  teil(g, new THREE.TorusGeometry(sr + 0.6, 0.1, 6, 24).rotateX(Math.PI / 2), matGold(), 0, y + 1.7, 0, false);
+  if (n >= 3) { kristall(g, 2.4, 1.3, 2.0, 0.3, -0.8, 0.6); teil(g, new THREE.TorusGeometry(sr + 1.2, 0.08, 6, 24).rotateX(Math.PI / 2), matBlitz(), 0, y + 3.0, 0, false); }
+  void volk;
+  return verschmelzen(g);
+}
