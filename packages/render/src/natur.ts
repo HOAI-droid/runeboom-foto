@@ -492,7 +492,11 @@ function imposterNetz(liste: Float32Array, items: { art: number; v: number; i: n
 const GEBIRGE = new THREE.Color(0.98, 0.7, 0.96);
 const IMP_ARTEN = new Set<number>([NAT.laub, NAT.tanne, NAT.herbst, NAT.leucht]);
 /** Instanzliste einer Kachel in Netze verwandeln; Rückgabe gehört der Kachel (`userData.geteilt`: Netze nicht freigeben) */
-export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3D[] {
+/** Baum einer Kachel für die gemeinsamen Baum-Sammlungen (weltansicht.ts): Art, Variante, Matrizen (je 16) und Farben (je 3) in Kachelkoordinaten */
+export interface BaumInstanzen { art: number; v: number; m: Float32Array; c: Float32Array }
+/** Instanzliste einer Kachel in Netze verwandeln; Rückgabe gehört der Kachel (`userData.geteilt`: Netze nicht freigeben).
+ *  Mit `baeume`: fertige Baummodelle werden nicht als eigene Netze gebaut, sondern als Instanzdaten gesammelt (gemeinsame Sammlungen je Modell und Detailstufe). */
+export function baueNatur(liste: Float32Array, schatten: boolean, baeume?: BaumInstanzen[]): THREE.Object3D[] {
   const M = material(), gruppen = new Map<string, number[]>();
   for (let i = 0; i < liste.length; i += NAT_SCHRITT) {
     const art = liste[i], v = liste[i + 6], key = `${art}/${v % (baumZahl(art) || (NV[art] ?? 2))}`; (gruppen.get(key) ?? gruppen.set(key, []).get(key)!).push(i);
@@ -512,6 +516,10 @@ export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3
   const fern: { art: number; v: number; i: number }[] = [], weit: { art: number; v: number; i: number }[] = [];
   for (const [key, idx] of gruppen) {
     const art = +key.split('/')[0], v = +key.split('/')[1];
+    if (baeume && baumNetz(art, v, true)) { // gemeinsame Sammlung: nur Matrizen und Farben weitergeben
+      const tmp = new THREE.InstancedMesh(new THREE.BufferGeometry(), M.laub, idx.length); tmp.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(idx.length * 3), 3);
+      fuelle(tmp, idx, art); aus.pop(); baeume.push({ art, v, m: tmp.instanceMatrix.array as Float32Array, c: tmp.instanceColor.array as Float32Array }); continue;
+    }
     if (!schatten && IMP_ARTEN.has(art) && imposterBereit()) { for (const i of idx) fern.push({ art, v, i }); continue; } // weit weg: Fernbilder (ein Netz je Kachel)
     if (schatten && IMP_ARTEN.has(art) && imposterBereit()) for (const i of idx) weit.push({ art, v, i }); // nahe Kacheln bekommen zusätzlich Fernbilder für den weiten Zoom
     const modell = baumNetz(art, v, schatten ? true : 'weit'); // fertige Baummodelle: Holz und Laub als zwei Instanzgruppen

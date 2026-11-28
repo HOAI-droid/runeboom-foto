@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { CH, WR, NZ, NN, h3 } from '@runeboom/core';
 import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS } from './grafik.ts';
-import { baueNatur } from './natur.ts';
+import { baueNatur, type BaumInstanzen } from './natur.ts';
 import { ATLAS, imposterBereit, imposterZelle, imposterKreuz } from './imposter.ts';
-import { baumModellId } from './baeume.ts';
+import { baumModellId, baumNetz } from './baeume.ts';
 import { bauChunk, uebersicht, type ChunkDaten, type UebersichtDaten } from './chunk.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bodenTex, bodenDetailTex } from './texturen.ts';
@@ -18,7 +18,7 @@ export class WeltAnsicht {
   uebersicht: UebersichtDaten | null = null;
   private NCH = (2 * WR) / CH;
   /** geladene Kacheln; stufe 1 = Boden ohne Pflanzen (fern), 2 = Bäume in ganzen Voxeln (mittel), 3 = alles (nah) */
-  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; gras: THREE.Object3D[]; lodNah: THREE.Object3D[]; lodFern: THREE.Object3D[]; lodWeit: THREE.Object3D[]; klein: THREE.Object3D[]; lodZ?: number; kleinAn?: boolean }>();
+  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; gras: THREE.Object3D[]; lodNah: THREE.Object3D[]; lodFern: THREE.Object3D[]; lodWeit: THREE.Object3D[]; klein: THREE.Object3D[]; lodZ?: number; kleinAn?: boolean; baeume: BaumInstanzen[]; baumLod?: number }>();
   private inArbeit = new Set<number>();
   private rechner: Worker[] = [];
   private frei: Worker[] = [];
@@ -108,12 +108,48 @@ export class WeltAnsicht {
       geo.computeBoundingSphere(); const m = new THREE.Mesh(geo, this.BODEN); m.castShadow = stufe >= 3; m.receiveShadow = true; grp.add(m);
     }
     const gras: THREE.Object3D[] = [], lodNah: THREE.Object3D[] = [], lodFern: THREE.Object3D[] = [], lodWeit: THREE.Object3D[] = [], klein: THREE.Object3D[] = [];
-    if (r.natur.length) for (const o of baueNatur(r.natur, stufe >= 3)) { grp.add(o); if (o.userData.gras) gras.push(o); if (o.userData.lod === 'nah') lodNah.push(o); else if (o.userData.lod === 'fern') lodFern.push(o); else if (o.userData.lod === 'weit') lodWeit.push(o); if (o.userData.klein) klein.push(o); }
+    const baeume: BaumInstanzen[] = [];
+    if (r.natur.length) for (const o of baueNatur(r.natur, stufe >= 3, baeume)) { grp.add(o); if (o.userData.gras) gras.push(o); if (o.userData.lod === 'nah') lodNah.push(o); else if (o.userData.lod === 'fern') lodFern.push(o); else if (o.userData.lod === 'weit') lodWeit.push(o); if (o.userData.klein) klein.push(o); }
     const extra: THREE.Object3D[] = [];
     if (r.wasser.length) extra.push(becken(r.wasser, WASSER)); if (r.lava.length) { extra.push(becken(r.lava, LAVA)); if (stufe >= 2 && this.detail >= 0.7) for (const [lage, hoch] of [[0, 0.55], [1, 1.5]]) { const d = becken(r.lava, (this.dampfMat ??= [FABRIK.dampf(0), FABRIK.dampf(1)])[lage]); d.position.y = hoch; d.renderOrder = 6; extra.push(d); } } // Dampf: zwei Schichten über der Lava
     for (const e of extra) this.gruppe.add(e);
-    this.gruppe.add(grp); this.geladen.set(k, { grp, extra, cx, cz, stufe, gras, lodNah, lodFern, lodWeit, klein });
-    this.maske[(cz + this.NCH / 2) * this.NCH + (cx + this.NCH / 2)] = stufe >= 3 ? 255 : stufe === 2 ? 210 : 128; this.maskeTex.needsUpdate = true;
+    this.gruppe.add(grp); for (const b of baeume) for (let i = 0; i < b.m.length; i += 16) { b.m[i + 12] += cx * CH; b.m[i + 14] += cz * CH; } // Kachel → Welt
+    const eintrag = { grp, extra, cx, cz, stufe, gras, lodNah, lodFern, lodWeit, klein, baeume } as WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never;
+    this.geladen.set(k, eintrag);
+    if (this.lz) { eintrag.baumLod = this.baumLodFuer(Math.hypot((cx + 0.5) * CH - this.lz.x, (cz + 0.5) * CH - this.lz.z), -2); }
+    this.maskeSetzen(this.geladen.get(k)!); this.poolBauen();
+  }
+  /** Ganzwelt-Wald (Bildkarten) nur dort, wo die Kachel keine 3D-Bäume zeigt; Übersichtsboden unter jeder geladenen Kachel aus */
+  private maskeSetzen(g: { cx: number; cz: number; stufe: number; baumLod?: number }): void {
+    this.maske[(g.cz + this.NCH / 2) * this.NCH + (g.cx + this.NCH / 2)] = g.stufe >= 2 && (g.baumLod ?? -1) >= 0 ? (g.stufe >= 3 ? 255 : 210) : 128; this.maskeTex.needsUpdate = true;
+  }
+  /** Detailstufe der Bäume einer Kachel: 0 fein, 1 mittel, 2 grob (alles 3D), -1 keine (dort zeigt der Ganzwelt-Wald Bildkarten); mit 10 Blöcken Puffer an jeder Grenze */
+  private baumLodFuer(d: number, alt: number): number {
+    const s = this.zoom, det = Math.min(1, this.detail), Z = WeltAnsicht.ZR, thr = [Z.baum[s] * det, Z.fern[s] * det, Z.weit[s] * Math.max(0.8, det)];
+    for (let i = 0; i < 3; i++) if (d < thr[i] + CH * 0.5 + (alt >= 0 && alt <= i ? 10 : 0)) return i;
+    return -1;
+  }
+  /** gemeinsame Baum-Sammlungen: je Modell (Art/Variante) und Detailstufe ein Instanznetz für Holz und Laub – wenige Zeichenaufrufe, unabhängig von der Kachelzahl */
+  private pool = new Map<string, { holz: THREE.InstancedMesh; laub: THREE.InstancedMesh; kap: number }>();
+  private lz: THREE.Vector3 | null = null;
+  private poolBauen(): void {
+    const zahl = new Map<string, number>(), key = (b: BaumInstanzen, lod: number) => b.art + '/' + b.v + '/' + lod;
+    for (const g of this.geladen.values()) if ((g.baumLod ?? -1) >= 0) for (const b of g.baeume) { const k = key(b, g.baumLod!); zahl.set(k, (zahl.get(k) ?? 0) + b.m.length / 16); }
+    for (const [k, n] of zahl) {
+      let p = this.pool.get(k); if (p && p.kap >= n) continue;
+      if (p) { this.gruppe.remove(p.holz, p.laub); p.holz.dispose(); p.laub.dispose(); }
+      const [art, v, lod] = k.split('/').map(Number), netz = baumNetz(art, v, lod === 0 ? true : lod === 1 ? false : 'weit'); if (!netz) continue;
+      const kap = Math.ceil(n * 1.5) + 16;
+      const mk = (geo: THREE.BufferGeometry, mat: THREE.Material): THREE.InstancedMesh => { const m = new THREE.InstancedMesh(geo, mat, kap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(kap * 3), 3); m.frustumCulled = false; m.castShadow = lod === 0; m.receiveShadow = true; m.count = 0; m.userData.geteilt = true; this.gruppe.add(m); return m; };
+      p = { holz: mk(netz.holz, netz.matHolz), laub: mk(netz.laub, netz.matLaub), kap }; this.pool.set(k, p);
+    }
+    const voll = new Map<string, number>();
+    for (const g of this.geladen.values()) if ((g.baumLod ?? -1) >= 0) for (const b of g.baeume) {
+      const k = key(b, g.baumLod!), p = this.pool.get(k); if (!p) continue; const o = voll.get(k) ?? 0;
+      for (const m of [p.holz, p.laub]) { (m.instanceMatrix.array as Float32Array).set(b.m, o * 16); (m.instanceColor!.array as Float32Array).set(b.c, o * 3); }
+      voll.set(k, o + b.m.length / 16);
+    }
+    for (const [k, p] of this.pool) { const n = voll.get(k) ?? 0; for (const m of [p.holz, p.laub]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; } }
   }
   private uebersichtFertig(u: UebersichtDaten): void {
     this.uebersicht = u;
@@ -213,6 +249,9 @@ export class WeltAnsicht {
       const rb = Z.baum[s] * det; // feine Baumfassung nur nah am Blickpunkt, mit Puffer je Kachel
       // drei Baumfassungen je naher Kachel: fein (nah), mittel (3D, wenige Dreiecke), Fernbild – mit Puffer, damit nichts flackert
       const rf = Z.fern[s] * det;
+      this.lz = ziel.clone(); let neu = false;
+      for (const g of this.geladen.values()) if (g.baeume.length) { const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), z = this.baumLodFuer(d, g.baumLod ?? -2); if (z !== g.baumLod) { g.baumLod = z; this.maskeSetzen(g); neu = true; } }
+      if (neu || this.poolNeu) { this.poolNeu = false; this.poolBauen(); }
       for (const g of this.geladen.values()) {
         const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), z0 = g.lodZ ?? -1;
         if (g.lodNah.length) {
@@ -247,11 +286,12 @@ export class WeltAnsicht {
       const alle = [...this.geladen.values()].map((g) => ({ g, d: Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) })).sort((a, b) => b.d - a.d);
       for (const { g, d } of alle.slice(0, this.geladen.size - 280)) {
         if (d < R + 40) break;
-        weg(g.grp); g.extra.forEach(weg); this.geladen.delete(g.cx * 1000 + g.cz);
+        weg(g.grp); g.extra.forEach(weg); this.geladen.delete(g.cx * 1000 + g.cz); this.poolNeu = true;
         this.maske[(g.cz + NCH / 2) * NCH + (g.cx + NCH / 2)] = 0; this.maskeTex.needsUpdate = true;
       }
     }
   }
+  private poolNeu = false;
   geladenAnzahl(): number { return this.geladen.size; }
   /** zum Messen: Teile aus- und einblenden */
   messSichtbar(nebel: boolean, wald: boolean, kacheln: boolean): void {
@@ -261,7 +301,7 @@ export class WeltAnsicht {
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
   /** Radien je Zoomstufe (nah, mittel, weit, sehr weit): feine Kacheln, Kacheln mit Fernbild-Bäumen, Ladegrenze, feine Baumfassung */
-  private static ZR = { nah: [70, 54, 0, 0], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [52, 36, 0, 0], fern: [100, 70, 0, 0] };
+  private static ZR = { nah: [70, 54, 0, 0], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [44, 30, 0, 0], fern: [85, 65, 45, 0], weit: [150, 165, 180, 160] };
   private zoom = 0;
   /** Zoomstufe mit 10 % Puffer an jeder Grenze, damit nichts beim leichten Zoomen hin- und herspringt */
   private zoomStufe(dist: number): number { const G = [85, 180, 420]; let s = this.zoom; while (s < 3 && dist > G[s] * 1.1) s++; while (s > 0 && dist < G[s - 1] * 0.9) s--; this.zoom = s; return s; }
