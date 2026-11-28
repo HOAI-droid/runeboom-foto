@@ -29,7 +29,8 @@ const JAHR_GLSL = `vec3 jahreszeit(vec3 c, vec3 n) {
   return c; }`;
 /** uSonne: Einheitsvektor zur Sonne (bzw. zum Mond), uSonneC: Farbe × Stärke – für das Durchleuchten von Laub gegen das Licht */
 /** Tiefenwirkung: ferne Dinge gehen in einen hellblauen (nachts dunklen) Dunst über, so heben sich nahe Gebäude und Bäume ab */
-const DUNST_GLSL = `{ float dz = smoothstep(80.0, 340.0, length(cameraPosition - vWP)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.5, 0.6), vec3(0.05, 0.06, 0.1), uNacht), dz * 0.34); }`;
+const DUNST_GLSL = `{ float dz = smoothstep(90.0, 360.0, length(vWP.xz - uBlick)); // Tiefenwirkung ab dem Blickpunkt: die Bildmitte bleibt beim Rauszoomen klar
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.5, 0.6), vec3(0.05, 0.06, 0.1), uNacht), dz * 0.34); }`;
 /** Bodenshader: Detailmuster nach Bodenart (aus der Vertexfarbe abgeleitet: grün → Gras, grau → Stein, sonst Erde), drei Maßstäbe, ersetzt die Kartenabfrage; gleiche Rechnung in knoten.ts */
 const BODEN_GLSL = `
 #ifdef USE_MAP
@@ -63,7 +64,7 @@ vec2 wph = vec2(0.0);
 float wt = uZeit * 0.9 + (wph.x * 0.07 + wph.y * 0.05); // eine gemeinsame Welle, die langsam über die Fläche läuft (kein Tanzen der Nachbarn)
 transformed.x += (sin(wt) * 0.75 + sin(wt * 2.1 + 1.3) * 0.25) * ${w[0].toFixed(3)} * wh * wk;
 transformed.z += (cos(wt * 0.8 + 0.6) * 0.75 + sin(wt * 1.7) * 0.25) * ${w[0].toFixed(3)} * wh * wk;`;
-export const LICHT_U = { uLicht: { value: lichtTex }, uNacht: { value: 0 }, uLichtFarbe: { value: new THREE.Color('#ffb36a') }, uSonne: { value: new THREE.Vector3(0, 1, 0) }, uSonneC: { value: new THREE.Color('#ffbe6e') } };
+export const LICHT_U = { uLicht: { value: lichtTex }, uNacht: { value: 0 }, uBlick: { value: new THREE.Vector2() }, uLichtFarbe: { value: new THREE.Color('#ffb36a') }, uSonne: { value: new THREE.Vector3(0, 1, 0) }, uSonneC: { value: new THREE.Color('#ffbe6e') } };
 type Lichtquelle = { x: number; z: number; r: number; kegel?: number; geb?: { zielen: number } };
 const LK_FEST = new Uint8Array(LK * LK);
 let lkKegelAn = false;
@@ -109,7 +110,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
     Object.assign(sh.uniforms, JAHR_U); sh.uniforms.uZeit = ZEIT;
     if (fade) { sh.uniforms.uGrasFokus = GRAS_FOKUS; sh.uniforms.uBauMaske = BAU_MASKE; }
     sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
-    sh.fragmentShader = 'uniform sampler2D uLicht; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + (boden ? sh.fragmentShader.replace('#include <map_fragment>', BODEN_GLSL) : sh.fragmentShader).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);\n' + DUNST_GLSL).replace('#include <emissivemap_fragment>',
+    sh.fragmentShader = 'uniform sampler2D uLicht; uniform vec2 uBlick; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + (boden ? sh.fragmentShader.replace('#include <map_fragment>', BODEN_GLSL) : sh.fragmentShader).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);\n' + DUNST_GLSL).replace('#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
     if (maske) { // unter fertigen Kacheln ausblenden
       sh.uniforms.uMaske = { value: maske };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CH, WR, NZ, NN, h3 } from '@runeboom/core';
-import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS } from './grafik.ts';
+import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS, LICHT_U } from './grafik.ts';
 import { baueNatur, type BaumInstanzen } from './natur.ts';
 import { ATLAS, imposterBereit, imposterZelle, imposterKreuz } from './imposter.ts';
 import { baumModellId, baumNetz } from './baeume.ts';
@@ -241,6 +241,7 @@ export class WeltAnsicht {
   }
   planen(ziel0: THREE.Vector3, dist: number, kamera?: THREE.Camera): void {
     const ziel = this.vorausschau(ziel0);
+    LICHT_U.uBlick.value.set(ziel0.x, ziel0.z); this.dunstZoom = 1 - THREE.MathUtils.smoothstep(dist, 110, 320) * 0.85;
     if (kamera) { this.pm.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm); }
     // Feste Zoomstufen mit Puffer: nah Gras + feine Bäume, weiter weg kein Gras, dafür Bäume (Fernbilder) in größerem Umkreis.
     // Die Radien hängen nur an der Stufe, nicht am stufenlosen Zoom – so wird beim Zoomen nichts ständig neu gebaut oder umgeschaltet.
@@ -250,13 +251,23 @@ export class WeltAnsicht {
       // drei Baumfassungen je naher Kachel: fein (nah), mittel (3D, wenige Dreiecke), Fernbild – mit Puffer, damit nichts flackert
       const rf = Z.fern[s] * det;
       this.lz = ziel.clone(); let neu = false;
-      for (const g of this.geladen.values()) if (g.baeume.length) { const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), z = this.baumLodFuer(d, g.baumLod ?? -2); if (z !== g.baumLod) { g.baumLod = z; this.maskeSetzen(g); neu = true; } }
+      // Wechsel der Baumdarstellung nur außerhalb des Bildschirms (beim Zoomen springt nichts sichtbar um);
+      // einzige Ausnahme: ein Waldstück nah an der Bildmitte, das noch Bildkarten zeigt, wird sofort 3D
+      const tk = new THREE.Sphere(new THREE.Vector3(), CH * 0.8), naheMitte = Z.fern[0] * det;
+      for (const g of this.geladen.values()) if (g.baeume.length) {
+        const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), alt = g.baumLod ?? -2, z = this.baumLodFuer(d, alt); if (z === alt) continue;
+        tk.center.set((g.cx + 0.5) * CH, 8, (g.cz + 0.5) * CH);
+        const sichtbar = !!kamera && this.frustum.intersectsSphere(tk), noetig = alt < 0 && z >= 0 && d < naheMitte;
+        if (sichtbar && !noetig) continue;
+        g.baumLod = z; this.maskeSetzen(g); neu = true;
+      }
       if (neu || this.poolNeu) { this.poolNeu = false; this.poolBauen(); }
       for (const g of this.geladen.values()) {
         const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), z0 = g.lodZ ?? -1;
         if (g.lodNah.length) {
           const p1 = z0 === 0 ? 10 : 0, p2 = z0 === 2 ? -10 : 10;
           let z = d < rb + CH * 0.5 + p1 ? 0 : d < rf + CH * 0.5 + p2 ? 1 : 2;
+          if (z !== z0 && z0 >= 0 && kamera) { tk.center.set((g.cx + 0.5) * CH, 8, (g.cz + 0.5) * CH); if (this.frustum.intersectsSphere(tk) && !(z < z0 && d < naheMitte)) z = z0; }
           if (z !== z0) { g.lodZ = z; for (const o of g.lodNah) o.visible = z === 0; for (const o of g.lodFern) o.visible = z >= 1; for (const o of g.lodWeit) o.visible = false; }
         }
         // Blumen, Farne, Schilf nur nah und nur beim nahen Zoom (aus der Ferne nicht zu erkennen)
@@ -360,7 +371,9 @@ export class WeltAnsicht {
     this.nebelTex.needsUpdate = true;
   }
   /** Farbe des Bodennebels und Dunst über Erkundetem (0 = keiner; in niedriger Grafik immer aus) */
-  nebelFarbe(c: THREE.Color, dunst = 0): void { this.NEBEL_U.uFarbe.value.copy(c); this.NEBEL_U.uDunst.value = this.detail < 0.7 ? 0 : dunst; }
+  /** Dunstschwaden über Erkundetem: beim Rauszoomen schwächer (von hoch oben blickt man durch viel mehr Schwaden, das Bild würde weißlich) */
+  private dunstZoom = 1;
+  nebelFarbe(c: THREE.Color, dunst = 0): void { this.NEBEL_U.uFarbe.value.copy(c); this.NEBEL_U.uDunst.value = this.detail < 0.7 ? 0 : dunst * this.dunstZoom; }
 
   /** Farbbild der Übersichtskarte (N × N), Unerkundetes als Dunst */
   kartenBild(ctx: CanvasRenderingContext2D): void {

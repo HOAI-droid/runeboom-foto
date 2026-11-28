@@ -17,6 +17,7 @@ type N = any; // TSL-Knoten sind in den Typen sehr verschachtelt
 // ---------- gemeinsame Werte ----------
 const uZeit = uniform(0).onFrameUpdate(() => ZEIT.value);
 const uNacht = uniform(0).onFrameUpdate(() => LICHT_U.uNacht.value);
+const uBlick = uniform(new THREE.Vector2()).onFrameUpdate(() => LICHT_U.uBlick.value);
 const uLichtFarbe = uniform(LICHT_U.uLichtFarbe.value);
 const weltUV = (p: N) => p.xz.add(WR).div(2 * WR);
 const lichtWert = () => texture(lichtTex, weltUV(positionWorld)).r;
@@ -69,7 +70,7 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
   // nach dem Zusammensetzen der Grundfarbe (Material, Ecken- und Instanzfarbe) die Jahreszeit anwenden
   const grund = (m as any).setupDiffuseColor.bind(m);
   (m as any).setupDiffuseColor = (b: unknown) => {
-    grund(b); const jz = jahreszeit(diffuseColor.rgb, normalWorld), dz = smoothstep(80, 340, length(cameraPosition.sub(positionWorld))); // Tiefenwirkung wie DUNST_GLSL
+    grund(b); const jz = jahreszeit(diffuseColor.rgb, normalWorld), dz = smoothstep(90, 360, length(positionWorld.xz.sub(uBlick))); // Tiefenwirkung wie DUNST_GLSL (ab dem Blickpunkt)
     const dunst: N = mix(jz, mix(vec3(0.42, 0.5, 0.6), vec3(0.05, 0.06, 0.1), uNacht), dz.mul(0.34)); diffuseColor.assign(vec4(dunst, diffuseColor.a));
   };
   const lm = lichtWert();
