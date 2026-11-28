@@ -12,7 +12,7 @@ interface Teil { x: number; y: number; z: number; vx: number; vy: number; vz: nu
 export interface Quelle { x: number; y: number; z: number; art: DampfArt; rate: number; s?: number; breite?: number; tint?: number; acc?: number }
 interface Stoss { von: THREE.Vector3; nach: THREE.Vector3; t: number; dauer: number; acc: number; ziel: number }
 
-const STUFEN = [0.1, 0.2, 0.31, 0.43, 0.55];
+const STUFEN = [0.14, 0.28, 0.42, 0.56, 0.7];
 const MAX_RAUCH = 700, MAX_FEUER = 700, MAX_GESAMT = 1400;
 const FEUER_FARBEN: [number, number, number, number][] = [[0, 1.7, 1.5, 1.0], [0.22, 1.6, 0.85, 0.22], [0.5, 1.1, 0.36, 0.05], [0.8, 0.42, 0.07, 0.0], [1, 0, 0, 0]];
 const TINTEN = [[0.86, 0.85, 0.83], [0.7, 0.9, 0.7], [0.3, 0.29, 0.28]]; // 0 Dampf weiß, 1 grünlich (Alchemie), 2 Ruß
@@ -21,9 +21,9 @@ function wolkenTex(art: 'weich' | 'flamme'): THREE.CanvasTexture {
   const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
   const x = c.getContext('2d')!;
   let seed = art === 'weich' ? 7 : 3; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = 0; i < (art === 'weich' ? 16 : 10); i++) {
+  for (let i = 0; i < (art === 'weich' ? 26 : 14); i++) {
     const px = N / 2 + (r() - 0.5) * N * 0.4, py = N / 2 + (r() - 0.5) * N * (art === 'weich' ? 0.4 : 0.5), rad = N * (0.14 + r() * 0.16);
-    const g = x.createRadialGradient(px, py, 0, px, py, rad); g.addColorStop(0, `rgba(255,255,255,${art === 'weich' ? 0.5 : 0.7})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    const g = x.createRadialGradient(px, py, 0, px, py, rad); g.addColorStop(0, `rgba(255,255,255,${art === 'weich' ? 0.3 : 0.95})`); g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g; x.fillRect(0, 0, N, N);
   }
   x.globalCompositeOperation = 'destination-in';
@@ -72,11 +72,11 @@ export class Dampf {
     // Feuerstöße
     for (const S of this.stoesse) {
       S.t += dt; const dir = new THREE.Vector3().subVectors(S.nach, S.von), len = dir.length() || 1; dir.divideScalar(len);
-      const rate = 150 * (1 - Math.abs(S.t / S.dauer - 0.4) * 0.7);
+      const rate = 260 * (1 - Math.abs(S.t / S.dauer - 0.4) * 0.6);
       S.acc += Math.max(20, rate) * dt;
       while (S.acc >= 1 && S.t < S.dauer) {
         S.acc -= 1; const v = len / 0.55 * (0.7 + this.r() * 0.5), sp = 0.07 + this.r() * 0.09;
-        this.teil('feuer', S.von.x, S.von.y, S.von.z, { vx: dir.x * v + (this.r() - 0.5) * v * sp * 4, vy: dir.y * v + (this.r() - 0.5) * v * sp * 4, vz: dir.z * v + (this.r() - 0.5) * v * sp * 4, dauer: 0.5 + this.r() * 0.35, s0: 0.35, s1: 2.0 + this.r() * 1.2 });
+        this.teil('feuer', S.von.x, S.von.y, S.von.z, { vx: dir.x * v + (this.r() - 0.5) * v * sp * 4, vy: dir.y * v + (this.r() - 0.5) * v * sp * 4, vz: dir.z * v + (this.r() - 0.5) * v * sp * 4, dauer: 0.55 + this.r() * 0.4, s0: 0.5, s1: 3.0 + this.r() * 1.6 });
         if (this.r() < 0.22) this.teil('rauch', S.von.x + dir.x * len * this.r() * 0.9, S.von.y + dir.y * len * this.r() * 0.9 + 0.5, S.von.z + dir.z * len * this.r() * 0.9, { vy: 1.4, vx: (this.r() - 0.5), vz: (this.r() - 0.5), dauer: 2.4, s0: 0.7, s1: 3.0, peak: 0.8 });
       }
       // Einschlagfeuer: nach dem Strahl lodert es am Ziel noch eine Weile
