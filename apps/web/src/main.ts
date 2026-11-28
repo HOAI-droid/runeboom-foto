@@ -1419,7 +1419,7 @@ renderer.setAnimationLoop(() => {
       if (!prolog) menueKamera(enth.aktiv && enth.phase === 0 ? 0 : dt);
       const dist = camera.position.distanceTo(controls.target);
       licht.fog.far = 360 + dist * 2.4; licht.fog.near = licht.fog.far * 0.45; licht.folge(controls.target, camera);
-      planZeit -= dt; if (planZeit <= 0) { welt.planen(controls.target, dist, camera); planZeit = 0.25; }
+      planZeit -= dt; if (planZeit <= 0) { welt.planen(controls.target, dist, camera); planZeit = 0.12; }
       zeichnen();
       return;
     }
@@ -1512,7 +1512,7 @@ renderer.setAnimationLoop(() => {
     const dist = camera.position.distanceTo(tg);
     licht.fog.far = 360 + dist * 2.4; licht.fog.near = licht.fog.far * 0.45;
     licht.folge(tg, camera);
-    planZeit -= dt; if (planZeit <= 0) { welt.planen(tg, dist, camera); planZeit = 0.25; }
+    planZeit -= dt; if (planZeit <= 0) { welt.planen(tg, dist, camera); planZeit = 0.12; }
     uiZeit -= dt; if (uiZeit <= 0) { anzeige(); zeichneKarte(); uiZeit = 0.15; }
   } else controls.update();
   zeichnen();

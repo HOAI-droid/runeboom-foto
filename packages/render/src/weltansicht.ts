@@ -76,7 +76,7 @@ export class WeltAnsicht {
     const mt = this.maskeTex;
     this.UEBER = FABRIK.licht({ vertexColors: true, map: bodenTex(), roughness: 0.96 }, 1.2, mt, 0.25);
     this.BODEN = FABRIK.licht({ vertexColors: true, map: bodenDetailTex(), roughness: 0.97, metalness: 0 }, 1.2, undefined, 0.5, 0, 0, false, true);
-    const zahl = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
+    const zahl = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
     try { for (let i = 0; i < zahl; i++) { const w = new WeltRechner(); w.onmessage = (e) => this.antwort(w, e.data); w.postMessage({ art: 'seed', seed }); this.rechner.push(w); this.frei.push(w); } }
     catch (e) { console.warn('Kein Hintergrund-Rechner, baue auf der Seite', e); }
     scene.add(this.gruppe);
@@ -193,7 +193,18 @@ export class WeltAnsicht {
     }
   }
   /** Kacheln um den Blickpunkt anfordern (Sichtbares zuerst), ferne freigeben */
-  planen(ziel: THREE.Vector3, dist: number, kamera?: THREE.Camera): void {
+  private vorZiel = new THREE.Vector3(); private vorZeit = 0; private vorV = new THREE.Vector2();
+  /** Blickpunkt mit Bewegungsrichtung: Kacheln werden dort geladen, wohin die Kamera gerade fährt (Puffer gegen aufpoppende Landschaft) */
+  private vorausschau(ziel: THREE.Vector3): THREE.Vector3 {
+    const jetzt = performance.now() / 1000, dt = jetzt - this.vorZeit;
+    if (dt > 0.05 && dt < 2) { const vx = (ziel.x - this.vorZiel.x) / dt, vz = (ziel.z - this.vorZiel.z) / dt; this.vorV.x += (vx - this.vorV.x) * 0.5; this.vorV.y += (vz - this.vorV.y) * 0.5; }
+    if (dt > 0.05) { this.vorZiel.copy(ziel); this.vorZeit = jetzt; }
+    if (dt >= 2) this.vorV.set(0, 0);
+    const l = Math.hypot(this.vorV.x, this.vorV.y), s = l > 0.5 ? Math.min(70, l * 1.5) / l : 0;
+    return new THREE.Vector3(ziel.x + this.vorV.x * s, ziel.y, ziel.z + this.vorV.y * s);
+  }
+  planen(ziel0: THREE.Vector3, dist: number, kamera?: THREE.Camera): void {
+    const ziel = this.vorausschau(ziel0);
     if (kamera) { this.pm.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm); }
     // Grasdichte: voll nah am Blickpunkt, weicher Abfall bis r1 (Shader, grafik.ts); ganze Kacheln jenseits r1 gar nicht erst zeichnen
     { const nahR = this.nahRadius(dist), r0 = 12 + 0.1 * dist, r1 = Math.min(nahR * 0.7, 30 + 0.4 * dist); GRAS_FOKUS.value.set(ziel.x, ziel.z, r0, Math.max(r0 + 20, r1));
@@ -201,7 +212,7 @@ export class WeltAnsicht {
       for (const g of this.geladen.values()) if (g.lodNah.length) { const nah = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < rb + CH * 0.5; for (const o of g.lodNah) o.visible = nah; for (const o of g.lodFern) o.visible = !nah; }
       for (const g of this.geladen.values()) if (g.gras.length) { const sichtbar = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < GRAS_FOKUS.value.w + CH * 0.75; const dF = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) < 22 + 0.08 * dist; for (const o of g.gras) o.visible = sichtbar && (o.userData.grasFein ? dF : !dF); } }
     const kugel = new THREE.Sphere(new THREE.Vector3(), CH * 0.75);
-    const R = dist > 420 ? 0 : THREE.MathUtils.clamp(dist * 1.15, 80, 190), NCH = this.NCH;
+    const R = dist > 480 ? 0 : THREE.MathUtils.clamp(dist * 1.4, 120, 250), NCH = this.NCH;
     const wunsch: { cx: number; cz: number; d: number; k: number; stufe: number }[] = [];
     // nah alles, weiter weg nur Boden (mit etwas Spielraum, damit Kacheln am Rand nicht hin- und herwechseln)
     const NAH = this.nahRadius(dist);
@@ -219,9 +230,9 @@ export class WeltAnsicht {
     }
     wunsch.sort((a, b) => a.d - b.d);
     for (const w of wunsch) { if (!this.auftrag({ art: 'chunk', cx: w.cx, cz: w.cz, stufe: w.stufe })) break; this.inArbeit.add(w.k); }
-    if (this.geladen.size > 150) {
+    if (this.geladen.size > 280) {
       const alle = [...this.geladen.values()].map((g) => ({ g, d: Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) })).sort((a, b) => b.d - a.d);
-      for (const { g, d } of alle.slice(0, this.geladen.size - 150)) {
+      for (const { g, d } of alle.slice(0, this.geladen.size - 280)) {
         if (d < R + 40) break;
         weg(g.grp); g.extra.forEach(weg); this.geladen.delete(g.cx * 1000 + g.cz);
         this.maske[(g.cz + NCH / 2) * NCH + (g.cx + NCH / 2)] = 0; this.maskeTex.needsUpdate = true;
@@ -236,9 +247,9 @@ export class WeltAnsicht {
     for (const g of this.geladen.values()) { g.grp.visible = kacheln; for (const e of g.extra) e.visible = kacheln; }
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
-  nahRadius(dist: number): number { return THREE.MathUtils.clamp(dist * 0.7, 56, 100) * this.detail; }
+  nahRadius(dist: number): number { return THREE.MathUtils.clamp(dist * 0.9, 70, 130) * this.detail; }
   /** bis hierhin Bäume in ganzen Voxeln, danach der grobe Wald */
-  mittelRadius(dist: number): number { return this.nahRadius(dist) + 60 * this.detail; }
+  mittelRadius(dist: number): number { return this.nahRadius(dist) + 90 * this.detail; }
   /** Detailfaktor (hoch 1, mittel 0,8, niedrig 0,6) */
   detail = 1;
   /** Ist alles Sichtbare fertig gebaut? (Übersicht da, keine fehlende Kachel im Blickfeld) */
@@ -246,7 +257,7 @@ export class WeltAnsicht {
     if (!this.uebersicht) return false;
     this.pm.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm);
     const kugel = new THREE.Sphere(new THREE.Vector3(), CH * 0.75), NCH = this.NCH;
-    const R = dist > 420 ? 0 : THREE.MathUtils.clamp(dist * 1.15, 80, 190);
+    const R = dist > 480 ? 0 : THREE.MathUtils.clamp(dist * 1.4, 120, 250);
     const c0x = Math.floor(ziel.x / CH), c0z = Math.floor(ziel.z / CH), n = Math.ceil(R / CH) + 1;
     for (let cx = c0x - n; cx <= c0x + n; cx++) for (let cz = c0z - n; cz <= c0z + n; cz++) {
       if (cx < -NCH / 2 || cz < -NCH / 2 || cx >= NCH / 2 || cz >= NCH / 2) continue;

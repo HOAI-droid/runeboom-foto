@@ -978,8 +978,11 @@ export class Spiel {
       const sp = tempo * DT * (sp0?.a === 'w' ? 0.5 : this.dekoJetzt(Math.floor(e.x), Math.floor(e.z), sp0)?.art === 'baum' ? 0.75 : 1);
       // seitlicher Versatz, damit nicht alle auf einer Linie laufen
       const nx = -dz / dist, nz = dx / dist;
-      e.x += (dx / dist) * Math.min(sp, dist) + nx * e.versatz * DT * 0.6;
-      e.z += (dz / dist) * Math.min(sp, dist) + nz * e.versatz * DT * 0.6;
+      const px = e.x + (dx / dist) * Math.min(sp, dist) + nx * e.versatz * DT * 0.6, pz = e.z + (dz / dist) * Math.min(sp, dist) + nz * e.versatz * DT * 0.6;
+      // Mauern und Gebäude halten Bodenwesen auf: ein Schritt in ein Gebäude (auch seitlich oder an der Körperkante) wird zum Angriff darauf
+      { const vor = Math.min(1.0, def.radius * 0.5), hin = this.gebAn(px, pz) ?? this.gebAn(px + (dx / dist) * vor, pz + (dz / dist) * vor), sp2 = hin && !GEBAEUDE[hin.typ].falle ? hin : undefined;
+        if (sp2) { this.schlage(e, sp2); e.richtung = matan2(dx, dz); continue; } }
+      e.x = px; e.z = pz;
       e.richtung = matan2(dx, dz);
       e.y = hoehe(e.x, e.z); e.angriff = 0;
     }

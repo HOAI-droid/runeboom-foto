@@ -725,11 +725,23 @@ export class Objekte {
     }
     return g;
   }
+  /** Anzeigeposition je Wesen: die Simulation rechnet 20-mal je Sekunde, hier wird dazwischen weich geglättet (flüssige Bewegung, sanftes Drehen); Flieger steigen über Gebäude hinweg */
+  private anzeige = new Map<number, { x: number; y: number; z: number; r: number }>();
+  private anzeigeVon(e: { id: number; x: number; y: number; z: number; richtung: number; flug?: boolean }, dt: number): { x: number; y: number; z: number; r: number } {
+    let a = this.anzeige.get(e.id);
+    let ziel = e.y;
+    if (e.flug) { let top = 0; for (const g of this.spiel.gebaeude) { if (e.x > g.x - 4 && e.x < g.x + g.w + 4 && e.z > g.z - 4 && e.z < g.z + g.d + 4) top = Math.max(top, g.y + (GEB_HOEHE[g.typ] || 8) + 4); } ziel = Math.max(e.y, top); }
+    if (!a) { a = { x: e.x, y: ziel, z: e.z, r: e.richtung }; this.anzeige.set(e.id, a); return a; }
+    const k = 1 - Math.exp(-dt * 16), ky = 1 - Math.exp(-dt * (ziel > a.y ? 3.5 : 2)), kr = 1 - Math.exp(-dt * 10);
+    a.x += (e.x - a.x) * k; a.z += (e.z - a.z) * k; a.y += (ziel - a.y) * (e.flug ? ky : k);
+    let d = e.richtung - a.r; d = Math.atan2(Math.sin(d), Math.cos(d)); a.r += d * kr;
+    return a;
+  }
   /** jedes Bild: Wesen, Arbeiter, Schützen, Geschosse, Balken */
   bild(dt: number, licht: (x: number, z: number) => { wert: number; enthuellt: boolean }, nacht: boolean, kamera: THREE.Camera, wegStaerke: number): void {
     this.zeit += dt; this.gangBild++;
     const S = this.spiel, t = this.zeit;
-    if (this.gangBild % 300 === 0) { const lebend = new Set(S.gegner.map((e) => e.id)); for (const id of this.gaenge.keys()) if (!lebend.has(id)) this.gaenge.delete(id); }
+    if (this.gangBild % 300 === 0) { const lebend = new Set(S.gegner.map((e) => e.id)); for (const id of this.gaenge.keys()) if (!lebend.has(id)) this.gaenge.delete(id); for (const id of this.anzeige.keys()) if (!lebend.has(id)) this.anzeige.delete(id); }
     this.balken.beginn(kamera);
     // ---- Lichtsäulen über den Rissen ----
     { const offen = new Set(S.offeneRisse().map((q) => q.name));
@@ -750,13 +762,14 @@ export class Objekte {
     this.feuer.beginn(); this.panzer.beginn();
     for (const e of S.gegner) {
       if (!S.erkundetAn(e.x, e.z)) continue;
-      const lauf = Math.abs(Math.sin(this.gangVon(e, 0).phase)) * 0.18;
+      const an = this.anzeigeVon(e, dt), ge = { id: e.id, x: an.x, z: an.z, typ: e.typ };
+      const lauf = Math.abs(Math.sin(this.gangVon(ge, 0).phase)) * 0.18;
       let schar = this.wesen[e.typ], dunkel = false;
       if (e.typ === 'wolf' && nacht) { const l = licht(e.x, e.z); if (l.wert < 0.3 && !l.enthuellt) { schar = this.wesen.wolfDunkel; dunkel = true; } }
-      schar.setze(e.x, e.y + (e.flug ? 0 : lauf * this.gangVon(e, dt).gang), e.z, e.richtung, e.flug ? Math.sin(t * 2 + e.id) * 0.08 : 0, e.typ === 'rochen' ? Math.sin(t * 1.6 + e.id) * 0.1 : 0, 1,
-        e.flug ? { phase: t * (e.typ === 'rochen' ? 2.2 : 7) + e.id, gang: 0, flug: e.typ === 'rochen' ? 0.35 : 1 } : this.gangVon(e, dt));
-      if (e.feuer > 0 && e.typ === 'drachling') this.feuer.setze(e.x, e.y, e.z, e.richtung, Math.sin(t * 2 + e.id) * 0.08, 0, 0.7 + Math.min(1, e.feuer) * 0.4);
-      if (e.panzer && !dunkel) this.panzer.setze(e.x, e.y + lauf, e.z, e.richtung);
+      schar.setze(an.x, an.y + (e.flug ? 0 : lauf * this.gangVon(ge, dt).gang), an.z, an.r, e.flug ? Math.sin(t * 2 + e.id) * 0.08 : 0, e.typ === 'rochen' ? Math.sin(t * 1.6 + e.id) * 0.1 : 0, 1,
+        e.flug ? { phase: t * (e.typ === 'rochen' ? 2.2 : 7) + e.id, gang: 0, flug: e.typ === 'rochen' ? 0.35 : 1 } : this.gangVon(ge, dt));
+      if (!GLATT.an && e.feuer > 0 && e.typ === 'drachling') this.feuer.setze(e.x, e.y, e.z, e.richtung, Math.sin(t * 2 + e.id) * 0.08, 0, 0.7 + Math.min(1, e.feuer) * 0.4);
+      if (e.panzer && !dunkel) this.panzer.setze(an.x, an.y + lauf, an.z, an.r);
       if (e.brand > 0 && Math.random() < dt * 8) this.teilchen.wurf(e.x, e.y + WESEN_HOEHE[e.typ] * 0.6, e.z, 1, ['#ff8a2a', '#ffb347'], 0.8, 1, 0.16);
       if (e.bossSchild > 0 && Math.random() < dt * 30) { const a = Math.random() * 6.28; this.teilchen.wurf(e.x + Math.cos(a) * 4, e.y + 2 + Math.random() * 8, e.z + Math.sin(a) * 4, 1, ['#c9a2ff', '#efe2ff'], 0.4, 1, 0.2); }
       if (e.hp < e.max && !dunkel) this.balken.setze(e.x, e.y + WESEN_HOEHE[e.typ] + 0.4, e.z, e.typ === 'rissfuerst' ? 6 : e.typ === 'troll' || e.typ === 'steinwerfer' || e.typ === 'schildwaechter' ? 2.4 : 1.4, e.hp / e.max, e.typ === 'rissfuerst' ? '#b07cff' : '#e5735f');
