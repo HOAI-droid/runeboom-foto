@@ -1,4 +1,4 @@
-# Browser-Version auf GitHub Pages: https://hoai-droid.github.io/RuneBoom/
+# Browser-Version auf GitHub Pages: https://hoai-droid.github.io/runeboom-foto/
 # Jeder Push auf main prüft die Simulation und veröffentlicht den aktuellen Web-Build.
 # Einmalig nötig: Repository → Settings → Pages → Source: „GitHub Actions“.
 name: Browser-Version (GitHub Pages)

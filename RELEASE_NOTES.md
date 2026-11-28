@@ -184,7 +184,7 @@ Alles aus 0.8 („Lebendige Welt“) steht unten.
 
 ## runeBOOM 0.8 · Lebendige Welt
 
-Im Browser: <https://hoai-droid.github.io/RuneBoom/> · Apps für Mac, Windows, Linux und jetzt auch Android unten.
+Im Browser: <https://hoai-droid.github.io/runeboom-foto/> · Apps für Mac, Windows, Linux und jetzt auch Android unten.
 
 ### Neu in 0.8
 

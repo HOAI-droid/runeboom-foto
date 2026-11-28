@@ -1,15 +1,15 @@
 # runeBOOM · Die Feste der Erfinder
 
-> **▶ Jetzt online spielen · Play online now: <https://hoai-droid.github.io/RuneBoom/>**  
-> Projektseite · Project page: <https://hoai-droid.github.io/RuneBoom/docs/>
+> **▶ Jetzt online spielen · Play online now: <https://hoai-droid.github.io/runeboom-foto/>**  
+> Projektseite · Project page: <https://hoai-droid.github.io/runeboom-foto/docs/>
 
 **⬇ Apps herunterladen · Download the apps:**
-[Windows](https://github.com/HOAI-droid/RuneBoom/releases/latest/download/runeBOOM-windows-setup.exe) ·
-[macOS](https://github.com/HOAI-droid/RuneBoom/releases/latest/download/runeBOOM-mac.dmg) ·
-[Linux (AppImage)](https://github.com/HOAI-droid/RuneBoom/releases/latest/download/runeBOOM-linux.AppImage) ·
-[Linux (.deb)](https://github.com/HOAI-droid/RuneBoom/releases/latest/download/runeBOOM-linux.deb) ·
-[Android (APK)](https://github.com/HOAI-droid/RuneBoom/releases/latest/download/runeBOOM-android.apk) ·
-[alle Dateien · all files](https://github.com/HOAI-droid/RuneBoom/releases/latest)
+[Windows](https://github.com/HOAI-droid/runeboom-foto/releases/latest/download/runeBOOM-windows-setup.exe) ·
+[macOS](https://github.com/HOAI-droid/runeboom-foto/releases/latest/download/runeBOOM-mac.dmg) ·
+[Linux (AppImage)](https://github.com/HOAI-droid/runeboom-foto/releases/latest/download/runeBOOM-linux.AppImage) ·
+[Linux (.deb)](https://github.com/HOAI-droid/runeboom-foto/releases/latest/download/runeBOOM-linux.deb) ·
+[Android (APK)](https://github.com/HOAI-droid/runeboom-foto/releases/latest/download/runeBOOM-android.apk) ·
+[alle Dateien · all files](https://github.com/HOAI-droid/runeboom-foto/releases/latest)
 
 > **macOS:** Meldet macOS „runeBOOM ist beschädigt“, die App in „Programme“ ziehen und im Terminal eingeben ·
 > *If macOS says “runeBOOM is damaged”, move it to Applications and run in Terminal:*
@@ -21,13 +21,13 @@
 <p align="center"><img src="docs/bilder/runeboom-titel-quer.jpg" width="900" alt="runeBOOM – Die Feste der Erfinder: die Feste am goldenen Tag und in der Nacht, während Leuchttürme, Türme und Kristall-Laser die Welle abwehren"></p>
 
 <p align="center">
-  <a href="https://hoai-droid.github.io/RuneBoom/"><b>▶ Im Browser spielen · Play in your browser</b></a><br>
-  <a href="https://hoai-droid.github.io/RuneBoom/docs/">Projektseite · Project page</a> ·
+  <a href="https://hoai-droid.github.io/runeboom-foto/"><b>▶ Im Browser spielen · Play in your browser</b></a><br>
+  <a href="https://hoai-droid.github.io/runeboom-foto/docs/">Projektseite · Project page</a> ·
   <a href="docs/konzeptbuch.html">Konzeptbuch</a> ·
   <a href="#english">English</a>
 </p>
 
-**Ein episches Fantasy-Tower-Defense in Voxeln.** Am Tag baust du deine Feste, versorgst ihre Bewohner und
+**Ein episches Fantasy-Tower-Defense im Foto-Look** (Voxel-Spielwelt mit glatter, fotorealistischer Landschaft, Gebäuden, Menschen und Tieren). Am Tag baust du deine Feste, versorgst ihre Bewohner und
 erfindest dich vom Holzturm bis zum Kristall-Laser. In der Nacht brechen die Wesen der Wildnis aus den Rissen
 hervor, am Boden und aus der Luft. 40 Nächte, vier Akte, drei Völker. Am Ende versiegelst du die Risse oder
 fällst.
@@ -63,13 +63,13 @@ seal the rifts or fall.
 - **World codes:** every 1024 × 1024 world grows from a code and can be shared offline.
 - **Play together:** classic co-op for 2–4 players, one castle, each player holds one direction (main menu → “Play together”).
 
-Play it in your browser: <https://hoai-droid.github.io/RuneBoom/> · Project page: <https://hoai-droid.github.io/RuneBoom/docs/>.
+Play it in your browser: <https://hoai-droid.github.io/runeboom-foto/> · Project page: <https://hoai-droid.github.io/runeboom-foto/docs/>.
 The game speaks German, English, French and Spanish. Apps for Windows, macOS and Linux: see the download links at the top.
 </details>
 
 ## Spielen
 
-- **Im Browser:** nach dem Einrichten von GitHub Pages unter <https://hoai-droid.github.io/RuneBoom/>
+- **Im Browser:** nach dem Einrichten von GitHub Pages unter <https://hoai-droid.github.io/runeboom-foto/>
   (Repository → Settings → Pages → Source: „GitHub Actions“; jeder Push auf `main` veröffentlicht neu).
 - **Selbst bauen:** `npm install`, dann `npm run dev` und die angezeigte Adresse öffnen.
 
@@ -166,7 +166,7 @@ Technik: Der Gastgeber gibt den Takt vor und verteilt alle Befehle, jedes Gerät
 - **Fallen und Tore:** Dornenfeld, Ölgraben, Sprengfalle.
 - **Bauleiste in Gruppen** (Dorf, Rohstoffe, Abwehr, Wunder), die sich aufklappen. Nach dem Setzen ist die Auswahl wieder frei
   (Umschalttaste hält sie). Gebäudefenster und Erfindungsbaum kommen ohne Scrollen aus.
-- **Projektseite** auf Deutsch und Englisch unter <https://hoai-droid.github.io/RuneBoom/docs/>.
+- **Projektseite** auf Deutsch und Englisch unter <https://hoai-droid.github.io/runeboom-foto/docs/>.
 
 ### Neu in 0.4
 
