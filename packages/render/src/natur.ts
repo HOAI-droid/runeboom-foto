@@ -12,7 +12,7 @@ import { felsTex, grasTex } from './texturen.ts';
  */
 
 /** Arten in der Instanzliste (Stufe je Instanz: 8 Werte) */
-export const NAT = { laub: 0, tanne: 1, herbst: 2, leucht: 3, busch: 4, tot: 5, fels: 6, gras: 7, blume: 8, farn: 9, bluete: 10, schilf: 11, kristall: 12 } as const;
+export const NAT = { laub: 0, tanne: 1, herbst: 2, leucht: 3, busch: 4, tot: 5, fels: 6, gras: 7, blume: 8, farn: 9, bluete: 10, schilf: 11, kristall: 12, stumpf: 13, setzling: 14 } as const;
 /** Listenaufbau je Instanz: Art, x, y, z (Kachel-Koordinaten), Drehung, Größe, Variante, Tönung (0 normal, 1 Asche) */
 export const NAT_SCHRITT = 8;
 // Arten, für die fertige Baummodelle (baeume.ts) geladen werden können; sonst bleiben die selbst gebauten Bäume
@@ -285,6 +285,20 @@ function busch(v: number, fein = true): THREE.BufferGeometry {
   if (R(3) > 0.45) t.push(karten([1.1 * g, 0.55, 0.4], 0.9 * g, 0.6, fein ? 18 : 6, 1.0, s + 3, farbe, [0.6, 1.05]));
   return vereint(t, true);
 }
+/** Baumstumpf: kurzer, unten verbreiterter Stamm mit hellem Schnitt, Wurzelanläufen und einem Moosfleck */
+function baumstumpf(v: number): THREE.BufferGeometry {
+  const R = (i: number) => rz(i, v, 6, 90), h = 0.45 + 0.3 * R(1), r = 0.4 + 0.1 * R(2), rinde = ['#2f241b', '#5a4634'], t: THREE.BufferGeometry[] = [ast(0, -0.15, 0, 0.03, h, 0, r * 1.15, r, rinde, 10), ast(0.03, h - 0.02, 0, 0.03, h + 0.05, 0, r * 0.97, r * 0.95, ['#a8895c', '#d4b88a'], 10)];
+  for (let i = 0; i < 4; i++) { const a = i * 1.7 + R(3) * 2; t.push(ast(Math.cos(a) * r * 0.6, 0.12, Math.sin(a) * r * 0.6, Math.cos(a) * r * 1.5, -0.05, Math.sin(a) * r * 1.5, 0.12, 0.05, rinde, 6)); }
+  t.push(buschel(0.16, 0.08, 0.14, r * 0.9, h * 0.35, 0.1, v * 3.1, () => new THREE.Color('#3f6a2c'), 1, 0.2));
+  return vereint(t, true);
+}
+/** junger Baum (Setzling): dünner, leicht gebogener Stamm mit kleiner Laubkrone */
+function setzlingBaum(v: number, fein = true): THREE.BufferGeometry {
+  const R = (i: number) => rz(i, v, 7, 95), h = 1.5 + 0.7 * R(1), s = v * 4.1 + 3, farbe = kronenFarbe(0.5, 0.5, 0.7, s, '#2c5a26', '#5a9a3c', '#9cc65a');
+  const t: THREE.BufferGeometry[] = [ast(0, -0.1, 0, 0.1 * (R(2) - 0.5), h * 0.6, 0, 0.07, 0.05, ['#3e2b1c', '#6d4c30'], 6), ast(0.1 * (R(2) - 0.5), h * 0.6, 0, 0.08, h, 0.05, 0.05, 0.03, ['#3e2b1c', '#6d4c30'], 6)];
+  t.push(buschel(0.45, 0.4, 0.45, 0.08, h + 0.05, 0.05, s, farbe, 1, 0.3), buschel(0.3, 0.26, 0.3, -0.18, h * 0.72, 0.1, s + 2, farbe, 1, 0.3), buschel(0.26, 0.24, 0.26, 0.22, h * 0.82, -0.12, s + 4, farbe, 1, 0.3));
+  void fein; return vereint(t, true);
+}
 function toterBaum(v: number): THREE.BufferGeometry {
   const s = v * 2.7, t: THREE.BufferGeometry[] = [ast(0, -0.2, 0, 0.2, 5.6, 0, 0.42, 0.12, ['#241d1a', '#4a3d35'])];
   for (let i = 0; i < 5; i++) { const a = rz(i, 1, v, 8) * 6.28, y = 2.2 + i * 0.7, l = 1.3 + rz(i, 2, v, 8); t.push(ast(0, y, 0, Math.cos(a) * l, y + 0.9 + rz(i, 3, v, 8), Math.sin(a) * l, 0.14, 0.04, ['#241d1a', '#4a3d35'])); }
@@ -416,7 +430,7 @@ let MAT: { fest: THREE.Material; gras: THREE.Material; halm: THREE.Material; lau
 /** Netze je Detailstufe (1 = nah, fein; 0 = mittlere Entfernung, wenige Dreiecke); einmal je Art, geteilt von allen Kacheln */
 /** Zahl der Varianten je Art (prozedural erzeugt, Instanzen wählen eine aus) */
 // weniger Varianten = weniger Zeichenaufrufe (jede Variante je Kachel ist ein eigener Aufruf, bei WebGPU doppelt durch den Schattendurchgang)
-const NV: Record<number, number> = { [NAT.laub]: 16, [NAT.tanne]: 12, [NAT.herbst]: 16, [NAT.leucht]: 8, [NAT.busch]: 5, [NAT.tot]: 2, [NAT.fels]: 3, [NAT.gras]: 3, [NAT.blume]: 2, [NAT.farn]: 2, [NAT.bluete]: 2, [NAT.schilf]: 2, [NAT.kristall]: 3 };
+const NV: Record<number, number> = { [NAT.laub]: 16, [NAT.tanne]: 12, [NAT.herbst]: 16, [NAT.leucht]: 8, [NAT.busch]: 5, [NAT.tot]: 2, [NAT.fels]: 3, [NAT.gras]: 3, [NAT.blume]: 2, [NAT.farn]: 2, [NAT.bluete]: 2, [NAT.schilf]: 2, [NAT.kristall]: 3, [NAT.stumpf]: 3, [NAT.setzling]: 3 };
 /** Netz einer Art und Variante, erst beim ersten Bedarf gebaut (die Baumgerüste kosten etwas Rechenzeit) */
 function netzFuer(fein: boolean, key: string): THREE.BufferGeometry | undefined {
   const L = fein ? 1 : 0, cache = (NETZE[L] ??= new Map<string, THREE.BufferGeometry>()); let g = cache.get(key); if (g) return g;
@@ -432,6 +446,8 @@ function netzFuer(fein: boolean, key: string): THREE.BufferGeometry | undefined 
     case NAT.farn: g = farn(v, fein); break;
     case NAT.schilf: g = schilf(v, fein); break;
     case NAT.kristall: g = kristall(v); break;
+    case NAT.stumpf: g = baumstumpf(v); break;
+    case NAT.setzling: g = setzlingBaum(v, fein); break;
     case NAT.bluete: g = bluetenbusch(v, fein); break;
     case NAT.gras: g = gras(v, fein); break;
     case NAT.blume: g = blume(v, BLUMEN[v % BLUMEN.length]); break;
@@ -509,7 +525,7 @@ export function baueNatur(liste: Float32Array, schatten: boolean): THREE.Object3
       continue;
     }
     const geo = netzFuer(schatten, key); if (!geo) continue; const klein = art === NAT.gras || art === NAT.blume || art === NAT.farn || art === NAT.schilf || art === NAT.kristall;
-    const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : art === NAT.gras ? M.halm : klein ? M.gras : art === NAT.fels ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
+    const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : art === NAT.gras ? M.halm : klein ? M.gras : art === NAT.fels || art === NAT.stumpf ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
     fuelle(mesh, idx, art); mesh.castShadow = schatten && !klein;
     if (art === NAT.gras) {
       mesh.userData.gras = true; mesh.userData.grasFein = schatten; // nahe Kacheln: feine Halme, daneben dieselben Büschel in grober Fassung

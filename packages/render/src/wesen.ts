@@ -9,7 +9,7 @@ import { FABRIK, GLOW } from './grafik.ts';
  */
 type GliedArt = 'bein' | 'knie' | 'arm' | 'ellbogen' | 'werkzeug' | 'fluegel' | 'fluegelHand' | 'schwanz';
 /** eltern: übergeordnetes Gelenk (Knie hängt an der Hüfte, Ellbogen an der Schulter, Flügelhand am Flügelarm) */
-export interface Glied { art: GliedArt; seite: number; p: [number, number, number]; eltern?: Glied }
+export interface Glied { art: GliedArt; seite: number; p: [number, number, number]; eltern?: Glied; /** Stärke der Gangbewegung (1 = voll; kleiner bei Menschen, damit Arme und Beine nicht schlenkern) */ staerke?: number }
 export interface Regung { phase: number; gang: number; hieb?: number; flug?: number }
 /** ein Teil eines Wesens: feste Körperteile (Rumpf) oder ein Glied mit Gelenkpunkt; koerper wird beleuchtet, glow leuchtet von selbst */
 export interface Teil { koerper: THREE.BufferGeometry[]; glow: THREE.BufferGeometry[]; glied?: Glied }
@@ -286,10 +286,12 @@ export function werkzeugGeo(art: string, hand: V3): THREE.BufferGeometry[] {
 }
 
 export type WesenArt = 'moorwicht' | 'wolf' | 'wolfDunkel' | 'troll' | 'drachling' | 'rochen' | 'aschegeist' | 'steinwerfer' | 'schamane' | 'schildwaechter' | 'rissfuerst' | 'trollPanzer' | 'drachenFeuer';
+/** große Wesen mit feinerer Oberfläche (weichere Silhouette, mehr Dreiecke) – es gibt nur wenige gleichzeitig */
+const fein3 = (f: () => Teil[]): Teil[] => { DETAIL = 3; try { return f(); } finally { DETAIL = 2; } };
 export function glatteWesen(art: WesenArt): Teil[] {
   switch (art) {
-    case 'moorwicht': return moorwicht(); case 'wolf': return wolf(false); case 'wolfDunkel': return wolf(true); case 'troll': return troll(); case 'drachling': return drachling(); case 'rochen': return rochen();
-    case 'aschegeist': return aschegeist(); case 'steinwerfer': return steinwerfer(); case 'schamane': return schamane(); case 'schildwaechter': return schildwaechter(); case 'rissfuerst': return rissfuerst();
+    case 'moorwicht': return moorwicht(); case 'wolf': return wolf(false); case 'wolfDunkel': return wolf(true); case 'troll': return fein3(troll); case 'drachling': return drachling(); case 'rochen': return rochen();
+    case 'aschegeist': return aschegeist(); case 'steinwerfer': return fein3(steinwerfer); case 'schamane': return schamane(); case 'schildwaechter': return fein3(schildwaechter); case 'rissfuerst': return fein3(rissfuerst);
     case 'trollPanzer': return trollPanzer(); case 'drachenFeuer': return drachenFeuer();
   }
 }
@@ -314,7 +316,7 @@ export class GlattSchar {
   private lok = new THREE.Matrix4(); private dreh = new THREE.Matrix4(); private hin = new THREE.Matrix4(); private ges = new THREE.Matrix4();
   /** Drehachse und Winkel eines Gelenks: Hüfte/Schulter schwingen, Knie knickt beim Vorschwingen ein, Ellbogen hängt leicht angewinkelt (Hieb: Schlag nach oben) */
   private winkel(G: Glied, r: Regung): [THREE.Vector3, number] {
-    const ph = r.phase, sw = Math.sin(ph), cs = Math.cos(ph), gang = r.gang, hieb = r.hieb ?? 0;
+    const ph = r.phase, sw = Math.sin(ph), cs = Math.cos(ph), gang = r.gang * (G.staerke ?? 1), hieb = r.hieb ?? 0;
     switch (G.art) {
       case 'bein': return [X_ACHSE, G.seite * sw * 0.6 * gang];
       case 'knie': return [X_ACHSE, Math.max(0, G.seite * cs) * 0.95 * gang];

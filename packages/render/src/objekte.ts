@@ -479,7 +479,7 @@ const SPAENE: Record<Res, string[]> = { holz: ['#c9a36a', '#8a6340', '#b48a5a'],
 export class Objekte {
   private gebaeude = new Map<number, THREE.Group>();
   private sockel: Sockelrand;
-  private wesen: Record<string, Schar | GlattSchar>;
+  private wesen: Record<string, Schar | GlattSchar>; private wolfGroesse = 1;
   private arbeiter: Record<Res, Schar | GlattSchar>;
   private baumeister: Schar | GlattSchar; private schuetzen: Schar | GlattSchar;
   private traglast: Record<Res, THREE.InstancedMesh>;
@@ -515,8 +515,12 @@ export class Objekte {
     this.tiere = new Tierwelt(scene, spiel);
     const mk = (fn: (g: Grid) => void) => { const g = new Grid(); fn(g); return g; };
     const gs = (art: WesenArt, max: number, schatten = true) => new GlattSchar(glatteWesen(art), max, scene, schatten); // glatte Wesen (Foto-Look)
+    // Schattenwolf: das fein gebackene Wolfsmodell (dunkel violett getönt, Leuchtaugen), etwas größer als ein echter Wolf
+    const augen: [number, number, number][] = [[-0.07, 0.99, 0.78], [0.07, 0.99, 0.78]];
+    const bakeWolf = (dunkel: boolean): GlattSchar | null => { if (!GLATT.an || !tiereBereit()) return null; const tl = tierTeile('wolf', dunkel ? [0.16, 0.14, 0.2] : [0.55, 0.5, 0.7], augen, dunkel ? '#6a3a9a' : '#ffd34a'); return tl ? new GlattSchar(tl, 150, scene, true) : null; };
+    const wolfNeu = bakeWolf(false), wolfDunkelNeu = bakeWolf(true); this.wolfGroesse = wolfNeu ? 1.75 : 1;
     this.wesen = GLATT.an ? {
-      moorwicht: gs('moorwicht', 500), wolf: gs('wolf', 150), wolfDunkel: gs('wolfDunkel', 150), troll: gs('troll', 60), drachling: gs('drachling', 60), rochen: gs('rochen', 40), aschegeist: gs('aschegeist', 60),
+      moorwicht: gs('moorwicht', 500), wolf: wolfNeu ?? gs('wolf', 150), wolfDunkel: wolfDunkelNeu ?? gs('wolfDunkel', 150), troll: gs('troll', 60), drachling: gs('drachling', 60), rochen: gs('rochen', 40), aschegeist: gs('aschegeist', 60),
       steinwerfer: gs('steinwerfer', 60), schamane: gs('schamane', 40), schildwaechter: gs('schildwaechter', 60), rissfuerst: gs('rissfuerst', 6)
     } : {
       moorwicht: new Schar(mk((g) => moorwicht(g, 0, 0, 0, 0)), 0.2, 500, scene, true, BAUPLAN.moorwicht),
@@ -766,7 +770,7 @@ export class Objekte {
       const lauf = Math.abs(Math.sin(this.gangVon(ge, 0).phase)) * 0.18;
       let schar = this.wesen[e.typ], dunkel = false;
       if (e.typ === 'wolf' && nacht) { const l = licht(e.x, e.z); if (l.wert < 0.3 && !l.enthuellt) { schar = this.wesen.wolfDunkel; dunkel = true; } }
-      schar.setze(an.x, an.y + (e.flug ? 0 : lauf * this.gangVon(ge, dt).gang), an.z, an.r, e.flug ? Math.sin(t * 2 + e.id) * 0.08 : 0, e.typ === 'rochen' ? Math.sin(t * 1.6 + e.id) * 0.1 : 0, 1,
+      schar.setze(an.x, an.y + (e.flug ? 0 : lauf * this.gangVon(ge, dt).gang), an.z, an.r, e.flug ? Math.sin(t * 2 + e.id) * 0.08 : 0, e.typ === 'rochen' ? Math.sin(t * 1.6 + e.id) * 0.1 : 0, e.typ === 'wolf' ? this.wolfGroesse : 1,
         e.flug ? { phase: t * (e.typ === 'rochen' ? 2.2 : 7) + e.id, gang: 0, flug: e.typ === 'rochen' ? 0.35 : 1 } : this.gangVon(ge, dt));
       if (!GLATT.an && e.feuer > 0 && e.typ === 'drachling') this.feuer.setze(e.x, e.y, e.z, e.richtung, Math.sin(t * 2 + e.id) * 0.08, 0, 0.7 + Math.min(1, e.feuer) * 0.4);
       if (e.panzer && !dunkel) this.panzer.setze(an.x, an.y + lauf, an.z, an.r);

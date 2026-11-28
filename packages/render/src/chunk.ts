@@ -48,7 +48,13 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     const [X, Y, Z] = fein(x, z);
     const zu = aend.get(x * 4096 + z);
     if (zu === 'weg' && dk.art !== 'gras') continue;
-    if (dk.art === 'baum' && zu) { if (zu === 'stumpf') stumpf(F, X, Y, Z, dk.typ); else setzling(F, X, Y, Z, r, dk.typ); continue; }
+    if (dk.art === 'baum' && zu) {
+      if (GLATT.an) { // glatter Stumpf bzw. junger Baum statt Voxelklötzen
+        const lx = x - ox + 0.2 + r() * 0.6, lz = z - oz + 0.2 + r() * 0.6, ly = bodenHoehe(ox + lx, oz + lz);
+        natur.push(zu === 'stumpf' ? 13 : 14, lx, ly - 0.05, lz, r() * 6.283, 0.85 + r() * 0.35, Math.floor(r() * 3), 0);
+      } else if (zu === 'stumpf') stumpf(F, X, Y, Z, dk.typ); else setzling(F, X, Y, Z, r, dk.typ);
+      continue;
+    }
     if (GLATT.an && (dk.art !== 'gras' || stufe >= 3)) { // glatte Natur: nur Zahlen für die Darstellung (siehe natur.ts)
       // Stelle in der Kachel mit leichtem Versatz (nicht auf dem Blockraster), Höhe aus dem glatten Boden
       const lx = x - ox + 0.2 + r() * 0.6, lz = z - oz + 0.2 + r() * 0.6, ly = bodenHoehe(x + (lx - (x - ox)), z + (lz - (z - oz))), dreh = r() * 6.283, v = Math.floor(r() * 6), asche = s.a === 'asche' ? 1 : 0;
