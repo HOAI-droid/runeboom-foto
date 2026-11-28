@@ -20,7 +20,7 @@ export async function leuteLaden(basis = new URL('leute/', document.baseURI).hre
 export const leuteBereit = (): boolean => !!BIN && FIGUREN.length > 0;
 export const leuteNamen = (): string[] => FIGUREN.map((f) => f.name);
 
-const LINEAR: number[] = []; for (let i = 0; i < 256; i++) LINEAR.push(new THREE.Color().setRGB(i / 255, i / 255, i / 255, THREE.SRGBColorSpace).r);
+const LINEAR: number[] = []; for (let i = 0; i < 256; i++) LINEAR.push(new THREE.Color().setRGB(i / 255, i / 255, i / 255, THREE.SRGBColorSpace).r * 0.72); // gedämpft, sonst blenden die weißen Ärmel im Bloom
 /** Teile einer Figur (Name wie `peasant_3`, `king`); werkzeug: axt/hacke (rechte Hand) oder sack (Rücken); null, wenn nicht geladen */
 export function personTeile(name: string, werkzeug = ''): Teil[] | null {
   const f = FIGUREN.find((x) => x.name === name); if (!f || !BIN) return null;
