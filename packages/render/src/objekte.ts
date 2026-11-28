@@ -827,7 +827,7 @@ export class Objekte {
       else if (g.typ === 'schmelze') { const h = n >= 3 ? 5.8 : 4.2; q.push({ x: cx + 0.5, y: y + 2.1 + h, z: cz - 1.3, art: 'rauch', rate: 4.5, s: 0.9 }); if (n >= 2) q.push({ x: cx - 1.7, y: y + 1.1 + h, z: cz - 1.5, art: 'rauch', rate: 3, s: 0.8 }); }
       else if (g.typ === 'werkstatt') q.push({ x: cx + 1.4, y: y + 8.7, z: cz - 1.6, art: 'rauch', rate: 2.5, s: 0.8, tint: 0 });
       else if (g.typ === 'leuchtfeuer') q.push({ x: cx, y: y + 6.6 + 0.9 * n + 0.3 + 3.6, z: cz, art: 'rauch', rate: 2, s: 0.55 });
-      else if (g.typ === 'brandturm') q.push({ x: cx - 2.3, y: y + 11.6, z: cz + 2.3, art: 'feuer', rate: 5, s: 0.7 }, { x: cx + 2.3, y: y + 11.6, z: cz + 2.3, art: 'feuer', rate: 5, s: 0.7 }, { x: cx, y: y + 12.5, z: cz, art: 'rauch', rate: 2.5, s: 0.9 });
+      else if (g.typ === 'brandturm') for (const [dx, dz] of [[-3.1, 3.1], [3.1, 3.1], [-3.1, -3.1], [3.1, -3.1]]) q.push({ x: cx + dx, y: y + 2.1, z: cz + dz, art: 'feuer', rate: 5, s: 0.8 }, { x: cx + dx, y: y + 3.2, z: cz + dz, art: 'rauch', rate: 1.2, s: 0.6 });
       else if (g.typ === 'glutmoerser') q.push({ x: cx - 1.6, y: y + (6.6 + 0.9 * n + 0.4 + 1.7) * 0.66, z: cz, art: 'dampf', rate: 3, s: 0.8, tint: 1 }, { x: cx + 1.6, y: y + (6.6 + 0.9 * n + 0.4 + 1.7) * 0.66, z: cz, art: 'dampf', rate: 3, s: 0.8, tint: 1 }, { x: cx, y: y + 6.9, z: cz + 0.6, art: 'rauch', rate: 2, s: 0.8 });
       else if (g.typ === 'fackel') q.push({ x: cx, y: y + 4.6 + 0.9 * n + 0.3 + 1.6, z: cz, art: 'rauch', rate: 1.2, s: 0.4 });
     }

@@ -958,16 +958,16 @@ function feuerschale(g: THREE.Group, x: number, y: number, z: number, s = 1): vo
 /** Brandpfeilturm (Wachturm + Feuertopf): Wachturm mit Feuerschalen auf der Plattform, Pechfässern und Rußspuren; Dach in Glutrot. Stufe 1–3 wie der Wachturm. */
 export function glatterBrandturm(stufe: number, volk = ''): THREE.Group {
   const g = new THREE.Group(); g.add(glatteWachturm(stufe, volk || 'glutborn'));
-  for (const [x, z] of [[-2.3, 2.3], [2.3, 2.3], [-2.3, -2.3], [2.3, -2.3]]) feuerschale(g, x, 10.2, z, 0.9);
+  for (const [x, z] of [[-3.1, 3.1], [3.1, 3.1], [-3.1, -3.1], [3.1, -3.1]]) feuerschale(g, x, 0.3, z, 1.5);
   for (const [x, z] of [[2.9, -1.4], [3.2, -0.5], [2.9, 0.4]]) { teil(g, new THREE.CylinderGeometry(0.42, 0.42, 0.9, 10), matHolzD(), x, 0.75, z); teil(g, new THREE.TorusGeometry(0.42, 0.04, 4, 10).rotateX(Math.PI / 2), matEisen(), x, 0.75, z, false); }
   return verschmelzen(g);
 }
 /** Leuchtpfeilturm (Wachturm + Licht): Wachturm mit großer Kristall-Laterne unter der Spitze, Lampen an der Plattform und einem Spiegelring. */
 export function glatterLeuchtpfeil(stufe: number, volk = ''): THREE.Group {
   const g = new THREE.Group(); g.add(glatteWachturm(stufe, volk));
-  for (const [x, z] of [[-2.5, 2.5], [2.5, 2.5], [-2.5, -2.5], [2.5, -2.5]]) { teil(g, quader(0.1, 0.8, 0.1), matEisen(), x, 10.5, z); teil(g, new THREE.BoxGeometry(0.34, 0.44, 0.34), matFenster(), x, 11.1, z, false); teil(g, quader(0.46, 0.06, 0.46), matEisen(), x, 11.4, z); }
-  teil(g, new THREE.TorusGeometry(1.4, 0.1, 6, 24).rotateX(Math.PI / 2), matGold(), 0, 13.3, 0, false);
-  teil(g, new THREE.SphereGeometry(0.55, 14, 10), matKristallGlut(), 0, 13.3, 0, false);
+  for (const [x, z] of [[-3.1, 3.1], [3.1, 3.1], [-3.1, -3.1], [3.1, -3.1]]) laterneStab(g, x, z, 3.2);
+  teil(g, new THREE.TorusGeometry(0.9, 0.08, 6, 24).rotateX(Math.PI / 2), matGold(), 0, 16.4, 0, false);
+  teil(g, new THREE.SphereGeometry(0.6, 14, 10), matKristallGlut(), 0, 16.7, 0, false);
   return verschmelzen(g);
 }
 /** Zwillingsturm: zwei Wachtürme nebeneinander, verbunden durch Holzbrücke und Mauerstück, gemeinsame Fahne. */
