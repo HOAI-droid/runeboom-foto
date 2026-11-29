@@ -22,7 +22,7 @@ function segAbstand(px: number, pz: number, x0: number, z0: number, x1: number, 
   return Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t));
 }
 export interface BodenNetz { p: Float32Array; n: Float32Array; c: Float32Array; i: Uint32Array; uv: Float32Array; b1?: Float32Array; b2?: Float32Array; weg?: Float32Array }
-/** Fotoböden (Reihenfolge der Ebenen im Texturstapel, siehe boden.ts): Gewichte je Eckpunkt in b1 (Wiese, Moos, Waldboden, Licht) und b2 (Pfad, Dorf, Geröll, Ufer); dahinter die Wegbänder (weg: entlang, quer, halbe Breite, Pflaster 0/1);
+/** Fotoböden (Reihenfolge der Ebenen im Texturstapel, siehe boden.ts): Gewichte je Eckpunkt in b1 (Wiese, Moos, Waldboden, Licht) und b2 (Pfad, Dorf, Geröll, Ufer); dahinter das Straßenband (weg: entlang, quer, halbe Breite, Pflaster 0/1);
  *  Rest auf 1 = alter Boden (Vertexfarbe × Muster) für Schnee, Asche, Lava, Wassergrund */
 export const BODEN_ARTEN = ['wiese', 'moos', 'wald', 'pfad', 'dorf', 'geroell', 'ufer', 'wegerde', 'pflaster'] as const;
 
@@ -121,7 +121,9 @@ function bodenGewichte(gw: number[], wx: number, wz: number, art: string, db: nu
   let dw = 99; for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { const q = S(Math.floor(wx) + dx, Math.floor(wz) + dz); if (q && q.a === 'w') dw = Math.min(dw, Math.hypot(Math.floor(wx) + dx + 0.5 - wx, Math.floor(wz) + dz + 0.5 - wz) - 0.5); }
   if (dw < 4) { ufer = glatt(1.3 + 1.0 * m3, 0.15, dw + n * 1.1); moos = Math.max(moos, glatt(3.2, 1.2, dw + n * 1.5) * (1 - ufer) * 0.8); }
   geroell = Math.max(geroell, glatt(0.2, 0.4, 1 - ny + n * 0.12)); // Steilhang
-  // Wege selbst sind Bänder entlang der Wegrichtung (wegAn), hier nur der Boden daneben
+  // die Straße vom Riss zur Burg ist ein Band entlang der Wegrichtung (wegAn); hier Trampelpfade zwischen Gebäuden und kahle Stellen
+  pfad = Math.max(pfad, glatt(0.66, 0.8, m3 + n * 0.25) * 0.8); // kahle Stellen
+  if (TRAMPEL.length) { let w = 0; for (let i = 0; i < TRAMPEL.length; i += 5) w = Math.max(w, glatt(1.5, 0.35, segAbstand(wx, wz, TRAMPEL[i], TRAMPEL[i + 1], TRAMPEL[i + 2], TRAMPEL[i + 3]) + n * 1.1) * TRAMPEL[i + 4]); if (db < 24 && m1 + n > 0.55) dorf = Math.max(dorf, w); else pfad = Math.max(pfad, w); }
   if (BAUTEN.length) { let w = 0; for (let i = 0; i < BAUTEN.length; i += 5) { const dx = Math.max(BAUTEN[i] - wx, 0, wx - (BAUTEN[i] + BAUTEN[i + 2])), dz = Math.max(BAUTEN[i + 1] - wz, 0, wz - (BAUTEN[i + 1] + BAUTEN[i + 3])); w = Math.max(w, glatt(3.6, 0.8, Math.hypot(dx, dz) + n * 2.4 + n2 * 2)); } dorf = Math.max(dorf, w); }
   dorf = Math.max(dorf, (1 - glatt(5, 12, db + n * 6)) * 0.85); // Platz direkt an der Burg
   // Vorrang: Dorf > Pfad > Geröll > Wald > Moos > Wiese (jede Lage nimmt vom Rest)
@@ -138,24 +140,11 @@ function randWand(p: Float32Array, e0: number, e1: number, dx: number, dz: numbe
   if (dx === 1 || dz === -1) ski.push(base, base + 1, base + 2, base + 1, base + 3, base + 2); else ski.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
 }
 
-/** Wegband an einer Stelle: [entlang (m), quer (m, mit Vorzeichen), halbe Breite (0 = kein Weg in der Nähe), Pflaster 0/1].
- *  Hauptweg (pfadMitte, entlang = z) und Trampelpfade (Teilstücke, entlang fortlaufend je Pfad); der nächste gewinnt. In der Siedlung Pflaster. */
-function wegAn(wx: number, wz: number, db: number, sd: number, aus: number[]): void {
-  let best = 1e9; aus[0] = 0; aus[1] = 0; aus[2] = 0; aus[3] = 0;
+/** Straßenband an einer Stelle (nur die Straße vom Riss zur Burg, pfadMitte; entlang = z): [entlang (m), quer (m, mit Vorzeichen), halbe Breite (0 = weit weg), 1 = Pflaster] */
+function wegAn(wx: number, wz: number, aus: number[]): void {
+  aus[0] = 0; aus[1] = 0; aus[2] = 0; aus[3] = 0;
   const pr = pfadRand(wx, wz);
-  if (pr < 4) { const d = wx - pfadMitte(wz), hb = Math.abs(d) - pr; best = pr; aus[0] = wz; aus[1] = d; aus[2] = hb; }
-  if (TRAMPEL.length) {
-    let sAcc = 0, px = NaN, pz = NaN;
-    for (let i = 0; i < TRAMPEL.length; i += 5) {
-      const x0 = TRAMPEL[i], z0 = TRAMPEL[i + 1], x1 = TRAMPEL[i + 2], z1 = TRAMPEL[i + 3], dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1;
-      if (x0 !== px || z0 !== pz) sAcc = (x0 * 0.37 + z0 * 0.61) % 50; // neuer Pfad
-      const t = Math.min(1, Math.max(0, ((wx - x0) * dx + (wz - z0) * dz) / (l * l))), qx = x0 + dx * t, qz = z0 + dz * t, ad = Math.hypot(wx - qx, wz - qz);
-      const hb = 0.55 + 0.6 * TRAMPEL[i + 4], rand = ad - hb;
-      if (rand < best && rand < 4) { best = rand; aus[0] = sAcc + t * l; aus[1] = Math.sign((wx - x0) * dz - (wz - z0) * dx) * ad; aus[2] = hb; }
-      sAcc += l; px = x1; pz = z1;
-    }
-  }
-  if (aus[2] > 0) aus[3] = db + (fbm(wx, wz, 0.15, sd + 71) - 0.5) * 10 < 20 ? 1 : 0;
+  if (pr < 4) { const d = wx - pfadMitte(wz); aus[0] = wz; aus[1] = d; aus[2] = Math.abs(d) - pr; aus[3] = 1; }
 }
 
 /** Boden einer Kachel. fein: 2 × 2 Eckpunkte je Block mit feinem Farbrauschen und leichten Unebenheiten, sonst 1 × 1. */
@@ -174,7 +163,7 @@ export function bodenNetz(cx: number, cz: number, fein: boolean, S: (x: number, 
     const streu = Math.min(0.7, occ * 1.1), schatten = (1 - Math.min(0.34, occ)) * (1 - Math.min(0.2, mulde * 0.7)), col = farbeAn(wx, wz, h, nm[1], S, sd, gw, occ).map((q, k) => (q + ([0.2, 0.12, 0.055][k] - q) * streu * 0.55) * 1.4 * schatten * (k === 2 ? 1.0 + (1 - schatten) * 0.25 : k === 0 ? 1 - (1 - schatten) * 0.1 : 1));
     uvk[(a * V + b) * 2] = wx / 6; uvk[(a * V + b) * 2 + 1] = wz / 6; p[o] = lx; p[o + 1] = h; p[o + 2] = lz; nn[o] = nm[0]; nn[o + 1] = nm[1]; nn[o + 2] = nm[2]; c[o] = col[0]; c[o + 1] = col[1]; c[o + 2] = col[2];
     { const q = (a * V + b) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = schatten * (1 - streu * 0.35) * (0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63)); b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = gw[6];
-      const sp = S(Math.floor(wx), Math.floor(wz)); if (sp && sp.a !== 'w') { wegAn(wx, wz, sp.db, sd, wa); wg[q] = wa[0]; wg[q + 1] = wa[1]; wg[q + 2] = wa[2]; wg[q + 3] = wa[3]; } } // .w: Licht (Verdeckung, Flecken)
+      const sp = S(Math.floor(wx), Math.floor(wz)); if (sp && sp.a !== 'w') { wegAn(wx, wz, wa); wg[q] = wa[0]; wg[q + 1] = wa[1]; wg[q + 2] = wa[2]; wg[q + 3] = wa[3]; } } // .w: Licht (Verdeckung, Flecken)
   }
   const idx: number[] = [], skp: number[] = [], skn: number[] = [], skc: number[] = [], ski: number[] = [];
   const hat = (x: number, z: number) => !!S(x, z);
