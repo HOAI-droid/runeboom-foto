@@ -11,7 +11,7 @@ ich.onmessage = (e: MessageEvent) => {
     hoehenLeeren(); for (const [x, z, h] of m.hoehen || []) setzeHoehe(x, z, h);
     const r = bauChunk(m.cx, m.cz, m.aend || [], m.stufe ?? 3, m.pfade || [], m.bauten || []); const tr: ArrayBuffer[] = [];
     for (const set of [r.grob, r.fein]) for (const b of set) if (b) tr.push(b.p.buffer as ArrayBuffer, b.n.buffer as ArrayBuffer, b.c.buffer as ArrayBuffer, b.i.buffer as ArrayBuffer);
-    if (r.boden) tr.push(r.boden.p.buffer as ArrayBuffer, r.boden.n.buffer as ArrayBuffer, r.boden.c.buffer as ArrayBuffer, r.boden.i.buffer as ArrayBuffer, r.boden.uv.buffer as ArrayBuffer); if (r.boden?.b1) tr.push(r.boden.b1.buffer as ArrayBuffer, r.boden.b2!.buffer as ArrayBuffer);
+    if (r.boden) tr.push(r.boden.p.buffer as ArrayBuffer, r.boden.n.buffer as ArrayBuffer, r.boden.c.buffer as ArrayBuffer, r.boden.i.buffer as ArrayBuffer, r.boden.uv.buffer as ArrayBuffer); if (r.boden?.b1) tr.push(r.boden.b1.buffer as ArrayBuffer, r.boden.b2!.buffer as ArrayBuffer, r.boden.weg!.buffer as ArrayBuffer);
     tr.push(r.wasser.buffer as ArrayBuffer, r.lava.buffer as ArrayBuffer, r.natur.buffer as ArrayBuffer);
     ich.postMessage({ art: 'chunk', cx: m.cx, cz: m.cz, gen: m.gen, stufe: m.stufe ?? 3, r }, tr);
   }

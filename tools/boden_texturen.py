@@ -12,6 +12,12 @@ QUELLEN = {  # Art: (Dateiname, Viertel ausschneiden)
   'pfad': ('Gemini_Generated_Image_t467kht467kht467.jpeg', False),
   'dorf': ('Gemini_Generated_Image_xzvi7uxzvi7uxzvi.jpeg', False),
   'geroell': ('Gemini_Generated_Image_gdh3q4gdh3q4gdh3.jpeg', False),
+  'ufer': ('61.webp', (600, 960, 1140, 1500)),   # Uferkies (Foto), nur der trockene Streifen; im Spiel kleiner (FOTO_MASSSTAB)
+}
+# Wegbänder: entlang = x (nahtlos nur in x), quer = y (Rand – Mitte – Rand); im Spiel entlang der Wegrichtung gelegt
+BAENDER = {
+  'wegerde': ('Gemini_Generated_Image_t467kht467kht467.jpeg', (0, 900, 2048, 1965)),  # eine Periode: Bewuchs – Erde mit Kies – Bewuchs
+  'pflaster': ('63.webp', (0, 62, 1068, 690)),                                       # Kopfsteinpflaster mit Erde an den Seiten
 }
 N = 1024
 ZIEL = os.path.join(os.path.dirname(__file__), '..', 'apps', 'web', 'public', 'boden')
@@ -21,11 +27,15 @@ def nahtlos(a):
     W = np.maximum(w[None, :], w[:, None])[..., None]
     return a * (1 - W) + r * W
 def lin(v): return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+def nahtlosX(a):
+    r = np.roll(a, N // 2, 1); x = np.abs(np.arange(N) - (N - 1) / 2) / (N / 2); w = np.clip((x - 0.7) / 0.3, 0, 1); w = (w * w * (3 - 2 * w))[None, :, None]
+    return a * (1 - w) + r * w
 mittel = {}
+QUELLEN.update(BAENDER)
 for art, (f, viertel) in QUELLEN.items():
     im = Image.open(os.path.join(sys.argv[1], f)).convert('RGB')
-    im = im.crop((0, 0, im.width // 2, im.height // 2)).resize((N, N), Image.LANCZOS) if viertel else im.resize((N, N), Image.LANCZOS)
-    a = nahtlos(np.asarray(im, dtype=np.float32) / 255)
+    im = im.crop(viertel).resize((N, N), Image.LANCZOS) if isinstance(viertel, tuple) else im.crop((0, 0, im.width // 2, im.height // 2)).resize((N, N), Image.LANCZOS) if viertel else im.resize((N, N), Image.LANCZOS)
+    a = nahtlos(np.asarray(im, dtype=np.float32) / 255) if art not in BAENDER else nahtlosX(np.asarray(im, dtype=np.float32) / 255)
     L = a @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
     def blur(x, r): return np.asarray(Image.fromarray(np.clip(x * 255, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), dtype=np.float32) / 255
     h = 0.5 + (L - blur(L, 20)) * 1.8 + (blur(L, 3) - blur(L, 40)) * 0.8

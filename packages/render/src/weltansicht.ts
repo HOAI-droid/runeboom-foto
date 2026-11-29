@@ -99,14 +99,14 @@ export class WeltAnsicht {
   private chunkFertig(cx: number, cz: number, r: ChunkDaten, stufe = 3): void {
     const k = cx * 1000 + cz; this.inArbeit.delete(k);
     // im Bild: neue Kachel blendet ein, eine alte Fassung blendet aus (kein Aufpoppen); außerhalb sofort
-    const alt = this.geladen.get(k), weich = !!this.lz && !!this.uebersicht && this.kachelImBild({ cx, cz });
+    const alt = this.geladen.get(k), weich = false; // kein Einblenden: neue Fassung sofort (Kacheln im Bild werden zuerst gebaut)
     if (alt) { alt.extra.forEach(weg); if (!weich) weg(alt.grp); }
     if (this.neuBauen.has(k)) { this.neuBauen.delete(k); setTimeout(() => this.kachelNeu(cx, cz), 0); }
     const grp = new THREE.Group(); grp.position.set(cx * CH, 0, cz * CH);
     const netz = zuGruppe(r.grob, 1); if (stufe < 3) netz.traverse((o) => { o.castShadow = false; }); grp.add(netz);
     if (r.boden) { // glatter Boden (Foto-Look)
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(r.boden.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.boden.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(r.boden.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(r.boden.uv, 2)); if (r.boden.b1) { geo.setAttribute('aB1', new THREE.BufferAttribute(r.boden.b1, 4)); geo.setAttribute('aB2', new THREE.BufferAttribute(r.boden.b2!, 4)); } geo.setIndex(new THREE.BufferAttribute(r.boden.i, 1));
+      geo.setAttribute('position', new THREE.BufferAttribute(r.boden.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.boden.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(r.boden.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(r.boden.uv, 2)); if (r.boden.b1) { geo.setAttribute('aB1', new THREE.BufferAttribute(r.boden.b1, 4)); geo.setAttribute('aB2', new THREE.BufferAttribute(r.boden.b2!, 4)); geo.setAttribute('aWeg', new THREE.BufferAttribute(r.boden.weg!, 4)); } geo.setIndex(new THREE.BufferAttribute(r.boden.i, 1));
       geo.computeBoundingSphere(); const m = new THREE.Mesh(geo, this.BODEN); m.castShadow = stufe >= 3; m.receiveShadow = true; grp.add(m);
     }
     const gras: THREE.Object3D[] = [], lodNah: THREE.Object3D[] = [], lodFern: THREE.Object3D[] = [], lodWeit: THREE.Object3D[] = [], klein: THREE.Object3D[] = [];
@@ -298,7 +298,7 @@ export class WeltAnsicht {
       if (da && (da.stufe === soll || (da.stufe > soll && d <= (da.stufe === 3 ? BLEIB3 : BLEIB2)))) continue;
       kugel.center.set((cx + 0.5) * CH, 8, (cz + 0.5) * CH);
       // fehlende Kacheln zuerst, Detailwechsel danach
-      wunsch.push({ cx, cz, d: (kamera && !this.frustum.intersectsSphere(kugel) ? d * 2.5 + 60 : d) + (da ? 400 : 0), k, stufe: soll });
+      const imB = !kamera || this.frustum.intersectsSphere(kugel); wunsch.push({ cx, cz, d: (imB ? d : d * 2.5 + 60) + (da ? (imB ? 30 : 400) : 0), k, stufe: soll }); // im Bild zuerst, auch Verfeinerungen
     }
     wunsch.sort((a, b) => a.d - b.d);
     for (const w of wunsch) { if (!this.auftrag({ art: 'chunk', cx: w.cx, cz: w.cz, stufe: w.stufe })) break; this.inArbeit.add(w.k); }
@@ -326,7 +326,7 @@ export class WeltAnsicht {
       if (z !== z0 && z0 >= 0 && imBild && !wechsel && !(z < z0 && d < Z.fern[0] * det)) z = z0;
       if (z !== z0) { for (const o of g.lodNah) setze(o, z === 0); for (const o of g.lodFern) setze(o, z >= 1); for (const o of g.lodWeit) o.visible = false; if (!blockiert) g.lodZ = z; }
     }
-    if (g.klein.length) { const an = s === 0 && d < (g.kleinAn ? 100 : 90); if (an !== g.kleinAn || neu) { const b0 = blockiert; blockiert = false; for (const o of g.klein) setze(o, an); if (!blockiert) g.kleinAn = an; blockiert = blockiert || b0; } }
+    // kleine Pflanzen (Ufergras, Farne, Blumen) bleiben sichtbar, solange die Kachel sie hat – kein Ein- und Ausblenden beim Zoomen
     g.offen = blockiert;
   }
   // ---------- Überblendung: alte und neue Fassung kurz zugleich, gegenläufiges Pixelmuster (keine Lücken, kein Durchscheinen) ----------
@@ -364,7 +364,7 @@ export class WeltAnsicht {
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
   /** Radien je Zoomstufe (nah, mittel, weit, sehr weit): feine Kacheln, Kacheln mit Fernbild-Bäumen, Ladegrenze, feine Baumfassung */
-  private static ZR = { nah: [70, 54, 0, 0], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [44, 30, 0, 0], fern: [85, 65, 45, 0], weit: [150, 165, 180, 160], fels: [40, 0, 0, 0] };
+  private static ZR = { nah: [70, 70, 0, 0], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [44, 30, 0, 0], fern: [85, 65, 45, 0], weit: [150, 165, 180, 160], fels: [40, 0, 0, 0] };
   private zoom = 0;
   /** Zoomstufe mit 10 % Puffer an jeder Grenze, damit nichts beim leichten Zoomen hin- und herspringt */
   private zoomStufe(dist: number): number { const G = [85, 180, 420]; let s = this.zoom; while (s < 3 && dist > G[s] * 1.1) s++; while (s > 0 && dist < G[s - 1] * 0.9) s--; this.zoom = s; return s; }

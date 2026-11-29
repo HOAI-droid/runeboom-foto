@@ -6,7 +6,7 @@ import {
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
 import type { WindWerte } from './grafik.ts';
-import { FABRIK, LICHT_U, UEB_KANAELE, BODEN_FOTO, BODEN_MITTEL, FOTO_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
+import { FABRIK, LICHT_U, UEB_KANAELE, BODEN_FOTO, BODEN_MITTEL, FOTO_W, FOTO_MASSSTAB, WEG_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
 
 /**
  * WebGPU-Fassung aller eigenen Materialien und der Nachbearbeitung, geschrieben in Three.js-Knoten (TSL).
@@ -45,27 +45,38 @@ const bhash = (p: N): N => fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec
 
 // ---------- Fotoboden wie FOTO_GLSL in grafik.ts ----------
 function fotoBoden(ft: THREE.Texture): { c: N; w: N } {
-  const b1: N = attribute('aB1', 'vec4'), b2: N = attribute('aB2', 'vec4'), vc: N = attribute('color', 'vec3'), fw: N[] = [b1.x, b1.y, b1.z, b2.x, b2.y, b2.z];
+  const b1: N = attribute('aB1', 'vec4'), b2: N = attribute('aB2', 'vec4'), wg: N = attribute('aWeg', 'vec4'), vc: N = attribute('color', 'vec3'), fw: N[] = [b1.x, b1.y, b1.z, b2.x, b2.y, b2.z, b2.w], Z = fw.length;
   let i1: N = float(0), v1: N = fw[0];
-  for (let k = 1; k < 6; k++) { const c = fw[k].greaterThan(v1); i1 = select(c, float(k), i1); v1 = max(v1, fw[k]); }
+  for (let k = 1; k < Z; k++) { const c = fw[k].greaterThan(v1); i1 = select(c, float(k), i1); v1 = max(v1, fw[k]); }
   let i2: N = select(i1.equal(0), float(1), float(0)), v2: N = select(i1.equal(0), fw[1], fw[0]);
-  for (let k = 0; k < 6; k++) { const c = fw[k].greaterThan(v2).and(i1.notEqual(k)); i2 = select(c, float(k), i2); v2 = select(c, fw[k], v2); }
-  const FM = (i: N): N => { let r: N = vec3(...BODEN_MITTEL[0]); for (let k = 1; k < 6; k++) r = select(i.equal(k), vec3(...BODEN_MITTEL[k]), r); return r; };
-  const su: N = fw[0].add(fw[1]).add(fw[2]).add(fw[3]).add(fw[4]).add(fw[5]), bW: N = clamp(su.mul(1.02), 0, 1);
-  const uv: N = positionWorld.xz.div(FOTO_W.m), g: N = uv.mul(2), sk: N = vec2(g.x.sub(g.y.mul(0.57735027)), g.y.mul(1.15470054)), b: N = floor(sk), fx: N = fract(sk.x), fy: N = fract(sk.y), fz: N = float(1).sub(fx).sub(fy);
-  const s: N = step(0, fz.negate()), s2: N = s.mul(2).sub(1), h0: N = vec3(fz.negate().mul(s2), s.sub(fy.mul(s2)), s.sub(fx.mul(s2))), h5: N = h0.mul(h0).mul(h0).mul(h0).mul(h0), hw: N = h5.div(h5.x.add(h5.y).add(h5.z));
-  const vs: N[] = [b.add(vec2(s, s)), b.add(vec2(s, s.oneMinus())), b.add(vec2(s.oneMinus(), s))];
-  const probe = (l: N, v: N): N => { const h: N = bhash(v), a: N = h.x.mul(6.2832), cs: N = cos(a), sn: N = sin(a); return texture(ft, vec2(uv.x.mul(cs).add(uv.y.mul(sn)), uv.y.mul(cs).sub(uv.x.mul(sn))).add(h.mul(7.31))).depth(int(l)); };
-  const lage = (l: N): N => probe(l, vs[0]).mul(hw.x).add(probe(l, vs[1]).mul(hw.y)).add(probe(l, vs[2]).mul(hw.z));
-  const ug: N = vec2(uv.x.mul(0.6).sub(uv.y.mul(0.8)), uv.x.mul(0.8).add(uv.y.mul(0.6))).mul(0.125).add(0.21);
-  const A0: N = lage(i1), B0: N = lage(i2), Ag: N = texture(ft, ug).depth(int(i1)), Bg: N = texture(ft, ug).depth(int(i2)), M1: N = FM(i1), M2: N = FM(i2);
+  for (let k = 0; k < Z; k++) { const c = fw[k].greaterThan(v2).and(i1.notEqual(k)); i2 = select(c, float(k), i2); v2 = select(c, fw[k], v2); }
+  const nachI = (i: N, liste: number[][]): N => { let r: N = vec3(...liste[0]); for (let k = 1; k < liste.length; k++) r = select(i.equal(k), vec3(...liste[k]), r); return r; };
+  const massI = (i: N): N => { let r: N = float(FOTO_MASSSTAB[0]); for (let k = 1; k < FOTO_MASSSTAB.length; k++) r = select(i.equal(k), float(FOTO_MASSSTAB[k]), r); return r; };
+  let su: N = fw[0]; for (let k = 1; k < Z; k++) su = su.add(fw[k]);
+  let bW: N = clamp(su.mul(1.02), 0, 1);
+  const uv: N = positionWorld.xz.div(FOTO_W.m), ug: N = vec2(uv.x.mul(0.6).sub(uv.y.mul(0.8)), uv.x.mul(0.8).add(uv.y.mul(0.6))).mul(0.125).add(0.21);
+  const lage = (l: N, u: N): N => { // Sechseck-Kachelung wie fotoHex in grafik.ts
+    const g: N = u.mul(2), sk: N = vec2(g.x.sub(g.y.mul(0.57735027)), g.y.mul(1.15470054)), b: N = floor(sk), fx: N = fract(sk.x), fy: N = fract(sk.y), fz: N = float(1).sub(fx).sub(fy);
+    const s: N = step(0, fz.negate()), s2: N = s.mul(2).sub(1), h0: N = vec3(fz.negate().mul(s2), s.sub(fy.mul(s2)), s.sub(fx.mul(s2))), h5: N = h0.mul(h0).mul(h0).mul(h0).mul(h0), hw: N = h5.div(h5.x.add(h5.y).add(h5.z));
+    const probe = (v: N): N => { const h: N = bhash(v), a: N = h.x.mul(6.2832), cs: N = cos(a), sn: N = sin(a); return texture(ft, vec2(u.x.mul(cs).add(u.y.mul(sn)), u.y.mul(cs).sub(u.x.mul(sn))).add(h.mul(7.31))).depth(int(l)); };
+    return probe(b.add(vec2(s, s))).mul(hw.x).add(probe(b.add(vec2(s, s.oneMinus()))).mul(hw.y)).add(probe(b.add(vec2(s.oneMinus(), s))).mul(hw.z));
+  };
+  const S1: N = massI(i1), S2: N = massI(i2), M1: N = nachI(i1, BODEN_MITTEL), M2: N = nachI(i2, BODEN_MITTEL);
+  const A0: N = lage(i1, uv.mul(S1)), B0: N = lage(i2, uv.mul(S2)), Ag: N = texture(ft, ug.mul(S1)).depth(int(i1)), Bg: N = texture(ft, ug.mul(S2)).depth(int(i2));
   const A: N = A0.rgb.mul(mix(vec3(1, 1, 1), Ag.rgb.div(M1), FOTO_W.grob)), B: N = B0.rgb.mul(mix(vec3(1, 1, 1), Bg.rgb.div(M2), FOTO_W.grob));
-  const sw: N = max(su, 1e-4), s1: N = v1.div(sw).add(A0.a.sub(0.75).mul(FOTO_W.hk * 2)), s3: N = v2.div(sw).add(B0.a.sub(0.75).mul(FOTO_W.hk * 2)), m: N = max(s1, s3).sub(FOTO_W.fuge);
+  const sw0: N = max(su, 1e-4), s1: N = v1.div(sw0).add(A0.a.sub(0.75).mul(FOTO_W.hk * 2)), s3: N = v2.div(sw0).add(B0.a.sub(0.75).mul(FOTO_W.hk * 2)), m: N = max(s1, s3).sub(FOTO_W.fuge);
   const g1: N = max(s1.sub(m), 0), g2: N = max(s3.sub(m), 0), gs: N = g1.add(g2).add(1e-5);
   const c0: N = A.mul(g1).add(B.mul(g2)).div(gs).mul(smoothstep(0.5, 0.95, max(g1, g2).div(gs)).mul(0.2).add(0.8));
   const L = vec3(0.2126, 0.7152, 0.0722), mn: N = M1.mul(g1).add(M2.mul(g2)).div(gs), lv: N = dot(vc, L).add(1e-4), lm: N = dot(mn, L);
-  const c: N = c0.mul(mix(vec3(1, 1, 1), vc.div(lv).div(mn.div(lm)), 0.25)).mul(b1.w).mul(FOTO_W.hell);
-  return { c, w: bW };
+  let c: N = c0.mul(mix(vec3(1, 1, 1), vc.div(lv).div(mn.div(lm)), 0.25));
+  // Wegband wie in FOTO_GLSL
+  const hb: N = max(wg.z, 0.05), pf: N = step(0.5, wg.w), wv: N = wg.y.div(hb.mul(WEG_W.quer)).add(0.5), wl: N = hb.mul(WEG_W.quer).mul(mix(float(WEG_W.laenge[0]), float(WEG_W.laenge[1]), pf));
+  const W: N = texture(ft, vec2(wg.x.div(wl), clamp(wv, 0.002, 0.998))).depth(int(pf.add(7)));
+  const wb: N = smoothstep(WEG_W.rand[0], WEG_W.rand[1], abs(wv.sub(0.5))).oneMinus().mul(step(0.05, wg.z)), swg: N = wb.add(W.a.sub(0.75).mul(1.2)), sb: N = wb.oneMinus().add(max(A0.a, B0.a).sub(0.75).mul(1.2)), mw: N = max(swg, sb).sub(0.22);
+  const gw2: N = max(swg.sub(mw), 0), gb: N = max(sb.sub(mw), 0), ww: N = gw2.div(gw2.add(gb).add(1e-5));
+  c = mix(c, W.rgb, ww).mul(smoothstep(0.15, 0.6, abs(ww.sub(0.5)).mul(2)).mul(0.18).add(0.82));
+  bW = max(bW, ww);
+  return { c: c.mul(b1.w).mul(FOTO_W.hell), w: bW };
 }
 
 // ---------- Jahreszeit (wie JAHR_GLSL) ----------
