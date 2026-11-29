@@ -107,7 +107,11 @@ export const BAU_MASKE_TEX = new THREE.DataTexture(BAU_MASKE_DATEN, 1024, 1024, 
 BAU_MASKE_TEX.magFilter = THREE.LinearFilter; BAU_MASKE_TEX.minFilter = THREE.LinearFilter; BAU_MASKE_TEX.needsUpdate = true;
 const BAU_MASKE = { value: BAU_MASKE_TEX };
 /** fade = Büschel nach Abstand zum Blickpunkt ausdünnen (Instanzen); nur WebGL-Fassung, bei WebGPU bleibt es bei der Kachelgrenze (weltansicht.ts) */
-export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false, boden = false): T {
+/** Überblendung (weicher Wechsel der Detailstufen): vier Kanäle, je Kanal ein Wert 0..1; Material-Fassungen „ein“ zeigen Pixel mit Muster < Wert, „aus“ die übrigen (gegenläufig, keine Lücken) */
+export const UEB_KANAELE = [{ value: 1 }, { value: 1 }, { value: 1 }, { value: 1 }];
+/** ueb: 0 = keine, 1–4 = Kanal 0–3 einblenden, 5–8 = Kanal 0–3 ausblenden */
+const UEB_GLSL = (aus: boolean) => `{ float ubd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ubd ${aus ? '<' : '>='} uUeb) discard; }\n#include <clipping_planes_fragment>`;
+export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false, boden = false, ueb = 0): T {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, LICHT_U);
     Object.assign(sh.uniforms, JAHR_U); sh.uniforms.uZeit = ZEIT;
@@ -119,8 +123,9 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
       sh.uniforms.uMaske = { value: maske };
       sh.fragmentShader = 'uniform sampler2D uMaske;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `if (texture2D(uMaske, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r > ${schwelle.toFixed(2)}) discard;\n#include <clipping_planes_fragment>`);
     }
+    if (ueb) { const aus = ueb > 4; sh.uniforms.uUeb = UEB_KANAELE[(ueb - 1) % 4]; sh.fragmentShader = 'uniform float uUeb;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', UEB_GLSL(aus)); }
   };
-  mat.customProgramCacheKey = () => `lichtkarte-${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}`;
+  mat.customProgramCacheKey = () => `lichtkarte-${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}`;
   return mat;
 }
 
@@ -130,7 +135,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
  */
 export const FABRIK = {
   gpu: false,
-  licht: (p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false, boden = false): THREE.Material => mitLichtkarte(new THREE.MeshStandardMaterial(p), staerke, maske, schwelle, durch, wind, fade, boden),
+  licht: (p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false, boden = false, ueb = 0): THREE.Material => { const m = mitLichtkarte(new THREE.MeshStandardMaterial(p), staerke, maske, schwelle, durch, wind, fade, boden, ueb); m.userData.fabrik = { p, a: [staerke, maske, schwelle, durch, wind, fade, boden] }; return m; },
   wasser: (): THREE.Material => wasserGL(),
   lava: (): THREE.Material => lavaGL(),
   dampf: (lage: number): THREE.Material => dampfGL(lage),
@@ -490,4 +495,13 @@ export async function neuerRenderer(canvas: HTMLCanvasElement, wunsch: Darstellu
     } catch (e) { console.warn('WebGPU nicht verfügbar, nehme WebGL', e); }
   }
   return { renderer: webglRenderer(canvas), weg: 'WebGL' };
+}
+
+/** Fassung eines Fabrik-Materials für die Überblendung (Kanal 0–3, ein- oder ausblenden); null bei fremden Materialien */
+const UEB_CACHE = new Map<string, THREE.Material>();
+export function uebFassung(mat: THREE.Material, kanal: number, aus: boolean): THREE.Material | null {
+  const f = mat.userData.fabrik as { p: THREE.MeshStandardMaterialParameters; a: [number, THREE.Texture | undefined, number, number, WindWerte | 0, boolean, boolean] } | undefined; if (!f) return null;
+  const k = mat.uuid + '/' + kanal + (aus ? 'a' : 'e'); let m = UEB_CACHE.get(k);
+  if (!m) { m = FABRIK.licht(f.p, ...f.a, (aus ? 5 : 1) + kanal); m.userData.uebVon = mat; UEB_CACHE.set(k, m); }
+  return m;
 }

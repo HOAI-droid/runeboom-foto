@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CH, WR, NZ, NN, h3 } from '@runeboom/core';
-import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS, LICHT_U } from './grafik.ts';
+import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS, LICHT_U, UEB_KANAELE, uebFassung } from './grafik.ts';
 import { baueNatur, type BaumInstanzen } from './natur.ts';
 import { ATLAS, imposterBereit, imposterZelle, imposterKreuz } from './imposter.ts';
 import { baumModellId, baumNetz } from './baeume.ts';
@@ -98,7 +98,9 @@ export class WeltAnsicht {
   }
   private chunkFertig(cx: number, cz: number, r: ChunkDaten, stufe = 3): void {
     const k = cx * 1000 + cz; this.inArbeit.delete(k);
-    const alt = this.geladen.get(k); if (alt) { weg(alt.grp); alt.extra.forEach(weg); }
+    // im Bild: neue Kachel blendet ein, eine alte Fassung blendet aus (kein Aufpoppen); außerhalb sofort
+    const alt = this.geladen.get(k), weich = !!this.lz && !!this.uebersicht && this.kachelImBild({ cx, cz });
+    if (alt) { alt.extra.forEach(weg); if (!weich) weg(alt.grp); }
     if (this.neuBauen.has(k)) { this.neuBauen.delete(k); setTimeout(() => this.kachelNeu(cx, cz), 0); }
     const grp = new THREE.Group(); grp.position.set(cx * CH, 0, cz * CH);
     const netz = zuGruppe(r.grob, 1); if (stufe < 3) netz.traverse((o) => { o.castShadow = false; }); grp.add(netz);
@@ -116,7 +118,8 @@ export class WeltAnsicht {
     this.gruppe.add(grp); for (const b of baeume) for (let i = 0; i < b.m.length; i += 16) { b.m[i + 12] += cx * CH; b.m[i + 14] += cz * CH; } // Kachel → Welt
     const eintrag = { grp, extra, cx, cz, stufe, gras, lodNah, lodFern, lodWeit, klein, baeume } as WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never;
     this.geladen.set(k, eintrag);
-    if (this.lz) { eintrag.baumLod = this.baumLodFuer(Math.hypot((cx + 0.5) * CH - this.lz.x, (cz + 0.5) * CH - this.lz.z), -2); }
+    if (this.lz) { eintrag.baumLod = this.baumLodFuer(Math.hypot((cx + 0.5) * CH - this.lz.x, (cz + 0.5) * CH - this.lz.z), -2); this.sichtKachel(eintrag, this.lz, this.ld, false, [], [], true); }
+    if (weich) this.ueberblenden([grp], alt ? [alt.grp] : [], alt ? () => weg(alt.grp) : undefined, 0.9, true);
     this.maskeSetzen(this.geladen.get(k)!); this.poolBauen();
   }
   /** Ganzwelt-Wald (Bildkarten) nur dort, wo die Kachel keine 3D-Bäume zeigt; Übersichtsboden unter jeder geladenen Kachel aus */
@@ -262,18 +265,12 @@ export class WeltAnsicht {
         g.baumLod = z; this.maskeSetzen(g); neu = true;
       }
       if (neu || this.poolNeu) { this.poolNeu = false; this.poolBauen(); }
-      for (const g of this.geladen.values()) {
-        const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), z0 = g.lodZ ?? -1;
-        if (g.lodNah.length) {
-          const p1 = z0 === 0 ? 10 : 0, p2 = z0 === 2 ? -10 : 10;
-          let z = d < rb + CH * 0.5 + p1 ? 0 : d < rf + CH * 0.5 + p2 ? 1 : 2;
-          if (z !== z0 && z0 >= 0 && kamera) { tk.center.set((g.cx + 0.5) * CH, 8, (g.cz + 0.5) * CH); if (this.frustum.intersectsSphere(tk) && !(z < z0 && d < naheMitte)) z = z0; }
-          if (z !== z0) { g.lodZ = z; for (const o of g.lodNah) o.visible = z === 0; for (const o of g.lodFern) o.visible = z >= 1; for (const o of g.lodWeit) o.visible = false; }
-        }
-        // Blumen, Farne, Schilf nur nah und nur beim nahen Zoom (aus der Ferne nicht zu erkennen)
-        if (g.klein.length) { const an = s === 0 && d < (g.kleinAn ? 100 : 90); if (an !== g.kleinAn) { g.kleinAn = an; for (const o of g.klein) o.visible = an; } }
-      }
-      for (const g of this.geladen.values()) if (g.gras.length) { const dd = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), sichtbar = grasAn && dd < GRAS_FOKUS.value.w + CH * 0.75, dF = dd < 22 + 0.08 * dist; for (const o of g.gras) o.visible = sichtbar && (o.userData.grasFein ? dF : !dF); } }
+      // Felsen, Pflanzen und Gras je Kachel; beim Zoomwechsel blendet alles Sichtbare weich über (gegenläufiges Pixelmuster)
+      const zoomWechsel = s !== this.letzterZoom; this.letzterZoom = s; this.ld = dist;
+      const ein: THREE.Object3D[] = [], aus: THREE.Object3D[] = [];
+      for (const g of this.geladen.values()) this.sichtKachel(g, ziel, dist, zoomWechsel, ein, aus, false);
+      if (ein.length || aus.length) this.ueberblenden(ein, aus);
+    }
     const kugel = new THREE.Sphere(new THREE.Vector3(), CH * 0.75);
     const R = Z.laden[s] * Math.max(0.8, det), NCH = this.NCH;
     const wunsch: { cx: number; cz: number; d: number; k: number; stufe: number }[] = [];
@@ -302,7 +299,49 @@ export class WeltAnsicht {
       }
     }
   }
-  private poolNeu = false;
+  private poolNeu = false; private letzterZoom = -1; private ld = 120;
+  private kachelImBild(g: { cx: number; cz: number }): boolean { const k = new THREE.Sphere(new THREE.Vector3((g.cx + 0.5) * CH, 8, (g.cz + 0.5) * CH), CH * 0.8); return this.frustum.intersectsSphere(k); }
+  /** Sichtbarkeit von Felsen (fein/grob), Blumen/Farnen und Gras einer Kachel. Wechsel im Bild beim Zoomen: über die Überblendung (Listen ein/aus);
+   *  sonst Wechsel im Bild nur in Richtung „feiner nah an der Bildmitte“, alles andere erst außerhalb des Bildschirms. neu: frisch gebaute Kachel, direkt setzen. */
+  private sichtKachel(g: WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never, ziel: THREE.Vector3, dist: number, zoomWechsel: boolean, ein: THREE.Object3D[], aus: THREE.Object3D[], neu: boolean): void {
+    const s = this.zoom, det = Math.min(1, this.detail), Z = WeltAnsicht.ZR, d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z);
+    const imBild = !neu && this.kachelImBild(g), ueber = zoomWechsel && imBild;
+    const setze = (o: THREE.Object3D, v: boolean): void => { if (this.inUeb.has(o) || o.visible === v) return; if (ueber) (v ? ein : aus).push(o); else o.visible = v; };
+    if (g.lodNah.length) {
+      const z0 = neu ? -1 : g.lodZ ?? -1, rb = Z.baum[s] * det, rf = Z.fern[s] * det, p1 = z0 === 0 ? 10 : 0, p2 = z0 === 2 ? -10 : 10;
+      let z = d < rb + CH * 0.5 + p1 ? 0 : d < rf + CH * 0.5 + p2 ? 1 : 2;
+      if (z !== z0 && z0 >= 0 && imBild && !zoomWechsel && !(z < z0 && d < Z.fern[0] * det)) z = z0;
+      if (z !== z0) { g.lodZ = z; for (const o of g.lodNah) setze(o, z === 0); for (const o of g.lodFern) setze(o, z >= 1); for (const o of g.lodWeit) o.visible = false; }
+    }
+    if (g.klein.length) { const an = s === 0 && d < (g.kleinAn ? 100 : 90); if (an !== g.kleinAn || neu) { g.kleinAn = an; for (const o of g.klein) setze(o, an); } }
+    if (g.gras.length) { const sichtbar = s === 0 && d < GRAS_FOKUS.value.w + CH * 0.75, dF = d < 22 + 0.08 * dist; for (const o of g.gras) setze(o, sichtbar && (o.userData.grasFein ? dF : !dF)); }
+  }
+  // ---------- Überblendung: alte und neue Fassung kurz zugleich, gegenläufiges Pixelmuster (keine Lücken, kein Durchscheinen) ----------
+  private jobs: { kanal: number; t: number; dauer: number; ein: THREE.Mesh[]; aus: THREE.Mesh[]; orig: Map<THREE.Mesh, THREE.Material | THREE.Material[]>; ende?: () => void }[] = [];
+  private inUeb = new Set<THREE.Object3D>();
+  private netze(l: THREE.Object3D[], nurSichtbare = false): THREE.Mesh[] { const r: THREE.Mesh[] = []; for (const o of l) (nurSichtbare ? o.traverseVisible.bind(o) : o.traverse.bind(o))((m: THREE.Object3D) => { if ((m as THREE.Mesh).isMesh && !this.inUeb.has(m)) r.push(m as THREE.Mesh); }); return r; }
+  /** ein: wird sichtbar (blendet ein), aus: verschwindet (blendet aus, danach unsichtbar); ende: nach der Überblendung */
+  ueberblenden(einL: THREE.Object3D[], ausL: THREE.Object3D[], ende?: () => void, dauer = 0.8, gruppen = false): void {
+    let frei = [0, 1, 2, 3].find((k) => !this.jobs.some((j) => j.kanal === k));
+    if (frei === undefined) { const j = this.jobs.shift()!; this.jobEnde(j); frei = j.kanal; }
+    const job = { kanal: frei, t: 0, dauer, ein: this.netze(einL, gruppen), aus: this.netze(ausL, gruppen), orig: new Map<THREE.Mesh, THREE.Material | THREE.Material[]>(), ende };
+    for (const [liste, ausblenden] of [[job.ein, false], [job.aus, true]] as [THREE.Mesh[], boolean][]) for (const m of liste) {
+      if (Array.isArray(m.material)) { if (!ausblenden) m.visible = true; continue; }
+      const f = uebFassung(m.material, frei, ausblenden); job.orig.set(m, m.material); if (f) m.material = f; this.inUeb.add(m); if (!ausblenden) m.visible = true;
+    }
+    UEB_KANAELE[frei].value = 0; this.jobs.push(job);
+  }
+  private jobEnde(j: WeltAnsicht['jobs'][number]): void {
+    for (const [m, mat] of j.orig) { m.material = mat; this.inUeb.delete(m); }
+    for (const m of j.aus) m.visible = false; UEB_KANAELE[j.kanal].value = 1; j.ende?.();
+  }
+  /** jedes Bild aufrufen */
+  ueberblendSchritt(dt: number): void {
+    if (!this.jobs.length) return;
+    for (const j of this.jobs) { j.t += dt; const u = Math.min(1, j.t / j.dauer); UEB_KANAELE[j.kanal].value = u * u * (3 - 2 * u); }
+    const fertig = this.jobs.filter((j) => j.t >= j.dauer); if (!fertig.length) return;
+    this.jobs = this.jobs.filter((j) => j.t < j.dauer); for (const j of fertig) this.jobEnde(j);
+  }
   geladenAnzahl(): number { return this.geladen.size; }
   /** zum Messen: Teile aus- und einblenden */
   messSichtbar(nebel: boolean, wald: boolean, kacheln: boolean): void {

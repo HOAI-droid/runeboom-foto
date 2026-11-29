@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Discard, float, vec2, vec3, vec4, uniform, texture, attribute, varying, positionWorld, positionLocal, diffuseColor,
-  floor, fract, sin, cos, dot, reflect, cameraPosition, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld
+  floor, fract, sin, cos, dot, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld
 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
 import type { WindWerte } from './grafik.ts';
-import { FABRIK, LICHT_U, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
+import { FABRIK, LICHT_U, UEB_KANAELE, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
 
 /**
  * WebGPU-Fassung aller eigenen Materialien und der Nachbearbeitung, geschrieben in Three.js-Knoten (TSL).
@@ -53,8 +53,9 @@ const jahreszeit = (c0: N, n: N): N => {
 
 // ---------- Materialien ----------
 const uSonne = uniform(LICHT_U.uSonne.value).onFrameUpdate(() => LICHT_U.uSonne.value), uSonneC = uniform(LICHT_U.uSonneC.value).onFrameUpdate(() => LICHT_U.uSonneC.value);
-function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, _fade = false, boden = false): THREE.Material {
+function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, _fade = false, boden = false, ueb = 0): THREE.Material {
   const m = new THREE.MeshStandardNodeMaterial(p as any);
+  m.userData.fabrik = { p, a: [staerke, maske, schwelle, durch, wind, _fade, boden] };
   if (boden && p.map) { // Bodenshader wie BODEN_GLSL in grafik.ts: Detailmuster nach Bodenart (aus der Vertexfarbe), drei Maßstäbe
     const vc: N = attribute('color', 'vec3'), sm = vc.x.add(vc.y).add(vc.z).add(1e-5), q = vc.y.sub(vc.x.add(vc.z).mul(0.5)).div(sm), wg = smoothstep(0.015, 0.17, q);
     const mx = max(vc.x, max(vc.y, vc.z)), mn = vc.x.min(vc.y).min(vc.z), sat = mx.sub(mn).div(mx.add(1e-5)), ws = wg.oneMinus().mul(smoothstep(0.30, 0.12, sat)), we = max(float(0), wg.oneMinus().sub(ws)), w3 = vec3(wg, we, ws);
@@ -72,7 +73,10 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
   }
   // nach dem Zusammensetzen der Grundfarbe (Material, Ecken- und Instanzfarbe) die Jahreszeit anwenden
   const grund = (m as any).setupDiffuseColor.bind(m);
+  // Überblendung wie UEB_GLSL in grafik.ts: gegenläufiges Pixelmuster, Wert je Kanal
+  const uebU = ueb ? uniform(1).onFrameUpdate(() => UEB_KANAELE[(ueb - 1) % 4].value) : null, uebAus = ueb > 4;
   (m as any).setupDiffuseColor = (b: unknown) => {
+    if (uebU) { const d = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189)); If(uebAus ? d.lessThan(uebU) : d.greaterThanEqual(uebU), () => { Discard(); }); }
     grund(b); const jz = jahreszeit(diffuseColor.rgb, normalWorld), dz = smoothstep(90, 360, length(positionWorld.xz.sub(uBlick))); // Tiefenwirkung wie DUNST_GLSL (ab dem Blickpunkt)
     const dunst: N = mix(jz, mix(vec3(0.42, 0.5, 0.6), vec3(0.05, 0.06, 0.1), uNacht), dz.mul(0.34)); diffuseColor.assign(vec4(dunst, diffuseColor.a));
   };

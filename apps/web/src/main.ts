@@ -1446,7 +1446,7 @@ renderer.setAnimationLoop(() => {
       let d = 0.5 - 0.5 * Math.cos(menueZeit * 2 * Math.PI / 70);
       if (prolog) { anzeigeDunkel += (prologSchritt(dt) - anzeigeDunkel) * Math.min(1, dt * 0.9); d = anzeigeDunkel; }
       jahreszeit(menueZeit / 60);
-      licht.setze(Math.min(1, d * 1.15)); post.setze(licht); welt.nebelFarbe(licht.werte.nebel, licht.werte.dunst);
+      licht.setze(Math.min(1, d * 1.15)); post.setze(licht); welt.nebelFarbe(licht.werte.nebel, licht.werte.dunst); welt.ueberblendSchritt(dt);
       obj.bild(dt, (x, z) => spiel!.licht(x, z), d > 0.5, camera, 0);
       if (!prolog) menueKamera(enth.aktiv && enth.phase === 0 ? 0 : dt);
       const dist = camera.position.distanceTo(controls.target);
@@ -1525,7 +1525,7 @@ renderer.setAnimationLoop(() => {
     if (lichtNeu || kegelNeu) lichtkarteSetzen(spiel.lichtquellen(), lichtNeu, anzeigeDunkel > 0.3);
     const dunkelZiel = prolog ? prologSchritt(dt) : spiel.dunkel();
     anzeigeDunkel += (dunkelZiel - anzeigeDunkel) * Math.min(1, dt * (prolog ? 0.9 : 1.5));
-    licht.setze(anzeigeDunkel); post.setze(licht); welt.nebelFarbe(licht.werte.nebel, licht.werte.dunst);
+    licht.setze(anzeigeDunkel); post.setze(licht); welt.nebelFarbe(licht.werte.nebel, licht.werte.dunst); welt.ueberblendSchritt(dt);
     const wegStaerke = spiel.phase === 'tag' ? (spiel.abend() ? 1 : werkzeug ? 0.6 : 0.3) : 0;
     obj.bild(tempo ? dt * Math.min(tempo, 2) : 0, (x, z) => spiel!.licht(x, z), anzeigeDunkel > 0.5, camera, wegStaerke);
     { const h = spiel.haupt; let nah = 0; if (h) for (const g of spiel.gegner) if (Math.hypot(g.x - h.x - 6, g.z - h.z - 6) < 45) nah++; klang.setzeVolk(spiel.volk); klang.stimmung(spiel.phase === 'nacht', nah / 25, spiel.abend(), spiel.phase === 'nacht' && spiel.gegner.some((e) => e.typ === 'rissfuerst')); }
