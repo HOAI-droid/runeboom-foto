@@ -51,7 +51,7 @@ export const FOTO_W = { m: 2.0, grob: 0.3, hk: 0.5, fuge: 0.32, hell: 1.45 };
 /** Maßstab je Fotoboden (1 = FOTO_W.m Meter je Bild; Uferkies ist ein kleiner Ausschnitt, also enger) */
 export const FOTO_MASSSTAB = [1, 1, 1, 1, 1, 1, 3.2];
 /** Wegbänder: Breite des Bildes quer = halbe Wegbreite × quer; Länge entlang je Bild = Breite × Seitenverhältnis (Erde, Pflaster) */
-export const WEG_W = { quer: 2.7, laenge: [1.72, 1.7], rand: [0.34, 0.47] };
+export const WEG_W = { quer: 2.7, laenge: [1.72, 1.7], rand: [0.27, 0.47] };
 /** Bodenshader, alter Teil: Muster nach Bodenart (aus der Vertexfarbe) für Böden ohne Foto (Schnee, Asche, Lava, Wassergrund) oder wenn die Fotos fehlen */
 const BODEN_GLSL = `
 #ifdef USE_MAP
@@ -89,7 +89,7 @@ const FOTO_GLSL = () => `
   // Wegband: entlang der Wegrichtung, quer Rand – Mitte – Rand; setzt sich nach Höhe gegen den Boden daneben durch
   float hb = max(vWeg.z, 0.05), pf = step(0.5, vWeg.w), wv = vWeg.y / (hb * ${WEG_W.quer.toFixed(2)}) + 0.5, wl = hb * ${WEG_W.quer.toFixed(2)} * mix(${WEG_W.laenge[0].toFixed(2)}, ${WEG_W.laenge[1].toFixed(2)}, pf);
   vec4 W = texture(uFoto, vec3(vWeg.x / wl, clamp(wv, 0.002, 0.998), 7.0 + pf));
-  float wb = (1.0 - smoothstep(${WEG_W.rand[0].toFixed(2)}, ${WEG_W.rand[1].toFixed(2)}, abs(wv - 0.5))) * step(0.05, vWeg.z), sw = wb + (W.a - 0.75) * 1.2, sb = (1.0 - wb) + (max(A.a, B.a) - 0.75) * 1.2, mw = max(sw, sb) - 0.22;
+  float wr = texture(uFoto, vec3(vWP.xz * 0.06 + 0.3, 1.0)).a * 0.6 + texture(uFoto, vec3(vWP.xz * 0.23, 2.0)).a * 0.4, wb = (1.0 - smoothstep(${WEG_W.rand[0].toFixed(2)}, ${WEG_W.rand[1].toFixed(2)}, abs(wv - 0.5) + (wr - 0.75) * 0.32)) * step(0.05, vWeg.z), sw = wb + (W.a - 0.75) * 1.2, sb = (1.0 - wb) + (max(A.a, B.a) - 0.75) * 1.2, mw = max(sw, sb) - 0.22;
   float gw2 = max(sw - mw, 0.0), gb = max(sb - mw, 0.0), ww = gw2 / (gw2 + gb + 1e-5);
   c = mix(c, W.rgb, ww) * (0.82 + 0.18 * smoothstep(0.15, 0.6, abs(ww - 0.5) * 2.0));
   bW = max(bW, ww);

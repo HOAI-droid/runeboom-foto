@@ -72,7 +72,7 @@ function fotoBoden(ft: THREE.Texture): { c: N; w: N } {
   // Wegband wie in FOTO_GLSL
   const hb: N = max(wg.z, 0.05), pf: N = step(0.5, wg.w), wv: N = wg.y.div(hb.mul(WEG_W.quer)).add(0.5), wl: N = hb.mul(WEG_W.quer).mul(mix(float(WEG_W.laenge[0]), float(WEG_W.laenge[1]), pf));
   const W: N = texture(ft, vec2(wg.x.div(wl), clamp(wv, 0.002, 0.998))).depth(int(pf.add(7)));
-  const wb: N = smoothstep(WEG_W.rand[0], WEG_W.rand[1], abs(wv.sub(0.5))).oneMinus().mul(step(0.05, wg.z)), swg: N = wb.add(W.a.sub(0.75).mul(1.2)), sb: N = wb.oneMinus().add(max(A0.a, B0.a).sub(0.75).mul(1.2)), mw: N = max(swg, sb).sub(0.22);
+  const wr: N = texture(ft, positionWorld.xz.mul(0.06).add(0.3)).depth(int(1)).a.mul(0.6).add(texture(ft, positionWorld.xz.mul(0.23)).depth(int(2)).a.mul(0.4)), wb: N = smoothstep(WEG_W.rand[0], WEG_W.rand[1], abs(wv.sub(0.5)).add(wr.sub(0.75).mul(0.32))).oneMinus().mul(step(0.05, wg.z)), swg: N = wb.add(W.a.sub(0.75).mul(1.2)), sb: N = wb.oneMinus().add(max(A0.a, B0.a).sub(0.75).mul(1.2)), mw: N = max(swg, sb).sub(0.22);
   const gw2: N = max(swg.sub(mw), 0), gb: N = max(sb.sub(mw), 0), ww: N = gw2.div(gw2.add(gb).add(1e-5));
   c = mix(c, W.rgb, ww).mul(smoothstep(0.15, 0.6, abs(ww.sub(0.5)).mul(2)).mul(0.18).add(0.82));
   bW = max(bW, ww);

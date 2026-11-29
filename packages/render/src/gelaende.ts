@@ -153,7 +153,7 @@ function wegAn(wx: number, wz: number, aus: number[]): void {
       const a = i + 1 + (k - 1) * 2, x0 = STRASSEN[a], z0 = STRASSEN[a + 1], dx = STRASSEN[a + 2] - x0, dz = STRASSEN[a + 3] - z0, l = Math.hypot(dx, dz) || 1;
       const t = Math.min(1, Math.max(0, ((wx - x0) * dx + (wz - z0) * dz) / (l * l))), ad = Math.hypot(wx - x0 - dx * t, wz - z0 - dz * t), sh = sAcc + t * l;
       const hb = STRASSE_HB * (0.88 + 0.24 * fbm(sh, 3.1, 0.12, 77)), rand = ad - hb;
-      if (rand < best) { best = rand; aus[0] = sh; aus[1] = Math.sign((wx - x0) * dz - (wz - z0) * dx) * ad; aus[2] = hb; }
+      if (rand < best) { best = rand; aus[0] = sh; aus[1] = Math.sign((wx - x0) * dz - (wz - z0) * dx) * ad - (Math.sin(sh * 0.13 + i) * 0.55 + Math.sin(sh * 0.31 + 2 * i) * 0.3); aus[2] = hb; } // leichtes Mäandern
       sAcc += l;
     }
     i += 1 + n * 2;
