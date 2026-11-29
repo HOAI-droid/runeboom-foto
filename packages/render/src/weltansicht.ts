@@ -253,7 +253,7 @@ export class WeltAnsicht {
       const rb = Z.baum[s] * det; // feine Baumfassung nur nah am Blickpunkt, mit Puffer je Kachel
       // drei Baumfassungen je naher Kachel: fein (nah), mittel (3D, wenige Dreiecke), Fernbild – mit Puffer, damit nichts flackert
       const rf = Z.fern[s] * det;
-      this.lz = ziel.clone(); let neu = false;
+      this.lz = ziel.clone(); let neu = false, imBildGewechselt = false; const zoomWechsel = s !== this.letzterZoom;
       // Wechsel der Baumdarstellung nur außerhalb des Bildschirms (beim Zoomen springt nichts sichtbar um);
       // einzige Ausnahme: ein Waldstück nah an der Bildmitte, das noch Bildkarten zeigt, wird sofort 3D
       const tk = new THREE.Sphere(new THREE.Vector3(), CH * 0.8), naheMitte = Z.fern[0] * det;
@@ -261,12 +261,24 @@ export class WeltAnsicht {
         const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), alt = g.baumLod ?? -2, z = this.baumLodFuer(d, alt); if (z === alt) continue;
         tk.center.set((g.cx + 0.5) * CH, 8, (g.cz + 0.5) * CH);
         const sichtbar = !!kamera && this.frustum.intersectsSphere(tk), noetig = alt < 0 && z >= 0 && d < naheMitte;
-        if (sichtbar && !noetig) continue;
+        if (sichtbar && !noetig && !zoomWechsel) continue;
+        if (sichtbar) imBildGewechselt = true;
         g.baumLod = z; this.maskeSetzen(g); neu = true;
       }
-      if (neu || this.poolNeu) { this.poolNeu = false; this.poolBauen(); }
+      if (neu || this.poolNeu) {
+        this.poolNeu = false;
+        // beim Zoomwechsel im Bild: alte Baumsammlung als Kopie ausblenden, neue einblenden (gleiche Bäume decken sich, nur geänderte wechseln sichtbar weich)
+        const kopie: THREE.InstancedMesh[] = [];
+        if (zoomWechsel && imBildGewechselt) for (const p of this.pool.values()) for (const m of [p.holz, p.laub]) if (m.visible && m.count > 0) {
+          const k = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, m.count); (k.instanceMatrix.array as Float32Array).set((m.instanceMatrix.array as Float32Array).subarray(0, m.count * 16));
+          k.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.count * 3), 3); (k.instanceColor.array as Float32Array).set((m.instanceColor!.array as Float32Array).subarray(0, m.count * 3));
+          k.frustumCulled = false; k.castShadow = false; k.receiveShadow = true; k.userData.geteilt = true; this.gruppe.add(k); kopie.push(k);
+        }
+        this.poolBauen();
+        if (kopie.length) { const neuL: THREE.Object3D[] = []; for (const p of this.pool.values()) for (const m of [p.holz, p.laub]) if (m.visible && m.count > 0) neuL.push(m); this.ueberblenden(neuL, kopie, () => { for (const k of kopie) { this.gruppe.remove(k); k.dispose(); } }, 0.9); }
+      }
       // Felsen, Pflanzen und Gras je Kachel; beim Zoomwechsel blendet alles Sichtbare weich über (gegenläufiges Pixelmuster)
-      const zoomWechsel = s !== this.letzterZoom; this.letzterZoom = s; this.ld = dist;
+      this.letzterZoom = s; this.ld = dist;
       const ein: THREE.Object3D[] = [], aus: THREE.Object3D[] = [];
       for (const g of this.geladen.values()) this.sichtKachel(g, ziel, dist, zoomWechsel, ein, aus, false);
       if (ein.length || aus.length) this.ueberblenden(ein, aus);
