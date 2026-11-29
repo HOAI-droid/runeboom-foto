@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { CH, WR, NZ, NN, h3 } from '@runeboom/core';
-import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS, SCHALEN, SCHALE_H, SCHALE_FERN, LICHT_U, UEB_KANAELE, uebFassung } from './grafik.ts';
+import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS, LICHT_U, UEB_KANAELE, uebFassung } from './grafik.ts';
 import { baueNatur, type BaumInstanzen } from './natur.ts';
 import { ATLAS, imposterBereit, imposterZelle, imposterKreuz } from './imposter.ts';
 import { baumModellId, baumNetz } from './baeume.ts';
 import { bauChunk, uebersicht, type ChunkDaten, type UebersichtDaten } from './chunk.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bodenTex, bodenDetailTex, strangTex } from './texturen.ts';
+import { bodenTex, bodenDetailTex } from './texturen.ts';
 import WeltRechner from './welt.worker.ts?worker&inline';
 
 /**
@@ -18,7 +18,7 @@ export class WeltAnsicht {
   uebersicht: UebersichtDaten | null = null;
   private NCH = (2 * WR) / CH;
   /** geladene Kacheln; stufe 1 = Boden ohne Pflanzen (fern), 2 = Bäume in ganzen Voxeln (mittel), 3 = alles (nah) */
-  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; schale?: THREE.InstancedMesh; gras: THREE.Object3D[]; lodNah: THREE.Object3D[]; lodFern: THREE.Object3D[]; lodWeit: THREE.Object3D[]; klein: THREE.Object3D[]; lodZ?: number; kleinAn?: boolean; baeume: BaumInstanzen[]; baumLod?: number; offen?: boolean }>();
+  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; gras: THREE.Object3D[]; lodNah: THREE.Object3D[]; lodFern: THREE.Object3D[]; lodWeit: THREE.Object3D[]; klein: THREE.Object3D[]; lodZ?: number; kleinAn?: boolean; baeume: BaumInstanzen[]; baumLod?: number; offen?: boolean }>();
   private inArbeit = new Set<number>();
   private rechner: Worker[] = [];
   private frei: Worker[] = [];
@@ -102,14 +102,12 @@ export class WeltAnsicht {
     const alt = this.geladen.get(k), weich = !!this.lz && !!this.uebersicht && this.kachelImBild({ cx, cz });
     if (alt) { alt.extra.forEach(weg); if (!weich) weg(alt.grp); }
     if (this.neuBauen.has(k)) { this.neuBauen.delete(k); setTimeout(() => this.kachelNeu(cx, cz), 0); }
-    const grp = new THREE.Group(); grp.position.set(cx * CH, 0, cz * CH); let schale: THREE.InstancedMesh | undefined;
+    const grp = new THREE.Group(); grp.position.set(cx * CH, 0, cz * CH);
     const netz = zuGruppe(r.grob, 1); if (stufe < 3) netz.traverse((o) => { o.castShadow = false; }); grp.add(netz);
     if (r.boden) { // glatter Boden (Foto-Look)
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(r.boden.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.boden.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(r.boden.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(r.boden.uv, 2)); geo.setIndex(new THREE.BufferAttribute(r.boden.i, 1));
       geo.computeBoundingSphere(); const m = new THREE.Mesh(geo, this.BODEN); m.castShadow = stufe >= 3; m.receiveShadow = true; grp.add(m);
-      if (stufe >= 3) schale = this.schaleBauen(geo, r.boden.i);
-      if (schale) grp.add(schale);
     }
     const gras: THREE.Object3D[] = [], lodNah: THREE.Object3D[] = [], lodFern: THREE.Object3D[] = [], lodWeit: THREE.Object3D[] = [], klein: THREE.Object3D[] = [];
     const baeume: BaumInstanzen[] = [];
@@ -118,26 +116,11 @@ export class WeltAnsicht {
     if (r.wasser.length) extra.push(becken(r.wasser, WASSER)); if (r.lava.length) { extra.push(becken(r.lava, LAVA)); if (stufe >= 2 && this.detail >= 0.7) for (const [lage, hoch] of [[0, 0.55], [1, 1.5]]) { const d = becken(r.lava, (this.dampfMat ??= [FABRIK.dampf(0), FABRIK.dampf(1)])[lage]); d.position.y = hoch; d.renderOrder = 6; extra.push(d); } } // Dampf: zwei Schichten über der Lava
     for (const e of extra) this.gruppe.add(e);
     this.gruppe.add(grp); for (const b of baeume) for (let i = 0; i < b.m.length; i += 16) { b.m[i + 12] += cx * CH; b.m[i + 14] += cz * CH; } // Kachel → Welt
-    const eintrag = { grp, extra, cx, cz, stufe, schale, gras, lodNah, lodFern, lodWeit, klein, baeume } as WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never;
+    const eintrag = { grp, extra, cx, cz, stufe, gras, lodNah, lodFern, lodWeit, klein, baeume } as WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never;
     this.geladen.set(k, eintrag);
     if (this.lz) { eintrag.baumLod = this.baumLodFuer(Math.hypot((cx + 0.5) * CH - this.lz.x, (cz + 0.5) * CH - this.lz.z), -2); this.sichtKachel(eintrag, this.lz, this.ld, false, [], [], true); }
     if (weich) this.ueberblenden([grp], alt ? [alt.grp] : [], alt ? () => weg(alt.grp) : undefined, 0.9, true);
     this.maskeSetzen(this.geladen.get(k)!); this.poolBauen();
-  }
-  private SCHALE?: THREE.Material;
-  /** Schalen-Gras einer nahen Kachel: dieselbe Bodengeometrie (nur Dreiecke mit Grasfarbe) in SCHALEN Schichten übereinander, ein Instanznetz.
-   *  Halme entstehen im Shader (Alpha-Schnitt); mit dem Kameraabstand dünnen sie stetig aus (SCHALE_FERN), ohne Umschalten. */
-  private schaleBauen(boden: THREE.BufferGeometry, idx: ArrayLike<number>): THREE.InstancedMesh | undefined {
-    if (this.detail < 0.5) return undefined;
-    const c = boden.getAttribute('color').array as ArrayLike<number>, gr = (v: number) => (c[3 * v + 1] - (c[3 * v] + c[3 * v + 2]) * 0.5) / (c[3 * v] + c[3 * v + 1] + c[3 * v + 2] + 1e-5) > 0.02, neu: number[] = [];
-    for (let t = 0; t < idx.length; t += 3) if (gr(idx[t]) || gr(idx[t + 1]) || gr(idx[t + 2])) neu.push(idx[t], idx[t + 1], idx[t + 2]);
-    if (!neu.length) return undefined;
-    const geo = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'color', 'uv']) geo.setAttribute(a, boden.getAttribute(a));
-    geo.setIndex(neu); geo.computeBoundingSphere(); geo.boundingSphere!.radius += 0.5;
-    const m = new THREE.InstancedMesh(geo, this.SCHALE ??= FABRIK.schale(strangTex()), SCHALEN), mx = new THREE.Matrix4();
-    for (let i = 0; i < SCHALEN; i++) m.setMatrixAt(i, mx.makeTranslation(0, SCHALE_H * (i + 0.4), 0));
-    m.castShadow = false; m.receiveShadow = true; m.frustumCulled = true; m.userData.schale = true; m.visible = false;
-    return m;
   }
   /** Ganzwelt-Wald (Bildkarten) nur dort, wo die Kachel keine 3D-Bäume zeigt; Übersichtsboden unter jeder geladenen Kachel aus */
   private maskeSetzen(g: { cx: number; cz: number; stufe: number; baumLod?: number }): void {
@@ -262,7 +245,6 @@ export class WeltAnsicht {
   planen(ziel0: THREE.Vector3, dist: number, kamera?: THREE.Camera): void {
     const ziel = this.vorausschau(ziel0);
     LICHT_U.uBlick.value.set(ziel0.x, ziel0.z); this.dunstZoom = 1 - THREE.MathUtils.smoothstep(dist, 110, 320) * 0.85;
-    if (kamera) this.kpos.copy(kamera.position);
     if (kamera) { this.pm.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm); }
     // Feste Zoomstufen mit Puffer: nah Gras + feine Bäume, weiter weg kein Gras, dafür Bäume (Fernbilder) in größerem Umkreis.
     // Die Radien hängen nur an der Stufe, nicht am stufenlosen Zoom – so wird beim Zoomen nichts ständig neu gebaut oder umgeschaltet.
@@ -329,7 +311,7 @@ export class WeltAnsicht {
       }
     }
   }
-  private poolNeu = false; private letzterZoom = -1; private ld = 120; private kpos = new THREE.Vector3(0, 1e4, 0);
+  private poolNeu = false; private letzterZoom = -1; private ld = 120;
   private kachelImBild(g: { cx: number; cz: number }): boolean { const k = new THREE.Sphere(new THREE.Vector3((g.cx + 0.5) * CH, 8, (g.cz + 0.5) * CH), CH * 0.8); return this.frustum.intersectsSphere(k); }
   /** Sichtbarkeit von Felsen (fein/grob), Blumen/Farnen und Gras einer Kachel. Wechsel im Bild beim Zoomen: über die Überblendung (Listen ein/aus);
    *  sonst Wechsel im Bild nur in Richtung „feiner nah an der Bildmitte“, alles andere erst außerhalb des Bildschirms. neu: frisch gebaute Kachel, direkt setzen. */
@@ -345,9 +327,6 @@ export class WeltAnsicht {
       if (z !== z0) { for (const o of g.lodNah) setze(o, z === 0); for (const o of g.lodFern) setze(o, z >= 1); for (const o of g.lodWeit) o.visible = false; if (!blockiert) g.lodZ = z; }
     }
     if (g.klein.length) { const an = s === 0 && d < (g.kleinAn ? 100 : 90); if (an !== g.kleinAn || neu) { const b0 = blockiert; blockiert = false; for (const o of g.klein) setze(o, an); if (!blockiert) g.kleinAn = an; blockiert = blockiert || b0; } }
-    if (g.schale) { // Schalen-Gras: nur Kacheln in Reichweite zeichnen; die Halme verschwinden vorher stetig im Shader, das Ausblenden der Kachel sieht man nie
-      const kp = this.kpos, x0 = g.cx * CH, z0 = g.cz * CH, ax = Math.max(x0 - kp.x, 0, kp.x - x0 - CH), az = Math.max(z0 - kp.z, 0, kp.z - z0 - CH);
-      g.schale.visible = Math.hypot(ax, az, Math.max(0, kp.y - ziel.y - 8)) < SCHALE_FERN[1] + 4; }
     g.offen = blockiert;
   }
   // ---------- Überblendung: alte und neue Fassung kurz zugleich, gegenläufiges Pixelmuster (keine Lücken, kein Durchscheinen) ----------

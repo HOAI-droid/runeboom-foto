@@ -6,7 +6,7 @@ import {
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
 import type { WindWerte } from './grafik.ts';
-import { FABRIK, LICHT_U, UEB_KANAELE, SCHALEN, SCHALE_H, SCHALE_FERN, BAU_MASKE_TEX, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
+import { FABRIK, LICHT_U, UEB_KANAELE, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
 
 /**
  * WebGPU-Fassung aller eigenen Materialien und der Nachbearbeitung, geschrieben in Three.js-Knoten (TSL).
@@ -40,6 +40,16 @@ const fbm3 = Fn(([p0]: N[]) => {
   return s.mul(1.07);
 }).setLayout({ name: 'fbm3', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
 
+// ---------- Sechseck-Kachelung wie HEX_GLSL ----------
+const bhash = (p: N): N => fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))).mul(43758.5453));
+function hexT(tex: THREE.Texture, uv: N): N {
+  const g: N = uv.mul(2), sk: N = vec2(g.x.sub(g.y.mul(0.57735027)), g.y.mul(1.15470054)), b: N = floor(sk), fx: N = fract(sk.x), fy: N = fract(sk.y), fz: N = float(1).sub(fx).sub(fy);
+  const s: N = step(0, fz.negate()), s2: N = s.mul(2).sub(1), w0: N = vec3(fz.negate().mul(s2), s.sub(fy.mul(s2)), s.sub(fx.mul(s2))), w4: N = w0.mul(w0).mul(w0).mul(w0), w: N = w4.div(w4.x.add(w4.y).add(w4.z));
+  const probe = (v: N): N => { const h: N = bhash(v), a: N = h.x.mul(6.2832), cs: N = cos(a), sn: N = sin(a); return texture(tex, vec2(uv.x.mul(cs).add(uv.y.mul(sn)), uv.y.mul(cs).sub(uv.x.mul(sn))).add(h.mul(7.31))); };
+  const c: N = probe(b.add(vec2(s, s))).mul(w.x).add(probe(b.add(vec2(s, s.oneMinus()))).mul(w.y)).add(probe(b.add(vec2(s.oneMinus(), s))).mul(w.z));
+  return mix(vec4(0.47, 0.47, 0.47, 0.47), c, pow(dot(w, w), -0.5).min(1.6));
+}
+
 // ---------- Jahreszeit (wie JAHR_GLSL) ----------
 const uFr = uniform(0).onFrameUpdate(() => JAHR_U.uFruehling.value), uHe = uniform(0).onFrameUpdate(() => JAHR_U.uHerbst.value), uWi = uniform(0).onFrameUpdate(() => JAHR_U.uWinter.value);
 const jahreszeit = (c0: N, n: N): N => {
@@ -59,12 +69,16 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
   if (boden && p.map) { // Bodenshader wie BODEN_GLSL in grafik.ts: Detailmuster nach Bodenart (aus der Vertexfarbe), drei Maßstäbe
     const vc: N = attribute('color', 'vec3'), sm = vc.x.add(vc.y).add(vc.z).add(1e-5), q = vc.y.sub(vc.x.add(vc.z).mul(0.5)).div(sm), wg = smoothstep(0.015, 0.17, q);
     const mx = max(vc.x, max(vc.y, vc.z)), mn = vc.x.min(vc.y).min(vc.z), sat = mx.sub(mn).div(mx.add(1e-5)), ws = wg.oneMinus().mul(smoothstep(0.30, 0.12, sat)), we = max(float(0), wg.oneMinus().sub(ws)), w3 = vec3(wg, we, ws);
-    // gegen sichtbare Kachelung wie BODEN_GLSL: jede Lage zweimal (gedreht, verschoben), großflächig gemischt
-    const tex = p.map as THREE.Texture, bp = positionWorld.xz, r1: N = vec2(bp.x.mul(0.825).sub(bp.y.mul(0.565)), bp.x.mul(0.565).add(bp.y.mul(0.825))), r2: N = vec2(bp.x.mul(-0.323).sub(bp.y.mul(0.946)), bp.x.mul(0.946).sub(bp.y.mul(0.323)));
-    const m1: N = smoothstep(0.32, 0.68, texture(tex, bp.mul(0.0111).add(vec2(0.13, 0.71))).a), m2: N = smoothstep(0.3, 0.7, texture(tex, r1.mul(0.0173).add(vec2(0.47, 0.29))).a);
-    const t1: N = mix(texture(tex, bp.mul(0.34)), texture(tex, r1.mul(0.293).add(vec2(0.5, 0.2))), m1), t2: N = mix(texture(tex, bp.mul(0.09).add(vec2(0.37, 0.61))), texture(tex, r2.mul(0.0771).add(vec2(0.21, 0.83))), m2), t3: N = mix(texture(tex, bp.mul(1.7)), texture(tex, r2.mul(1.53).add(vec2(0.4, 0.1))), m1);
-    const pat: N = mix(dot(t1.rgb, w3), dot(t2.rgb, w3), 0.45).add(dot(t3.rgb, w3).sub(0.5).mul(0.5)), k: N = clamp(pat.mul(0.82).add(0.26), 0, 2).mul(t2.a.mul(0.24).add(0.88));
-    m.map = null; m.colorNode = vec4(k, k, k, 1);
+    // wie BODEN_GLSL: zwei Maßstäbe in Sechseck-Kachelung, feine Lage, große Flecken färben Wiese und Weg
+    const tex = p.map as THREE.Texture, bp = positionWorld.xz, r1: N = vec2(bp.x.mul(0.825).sub(bp.y.mul(0.565)), bp.x.mul(0.565).add(bp.y.mul(0.825)));
+    const tn: N = hexT(tex, bp.mul(0.45)), tm: N = hexT(tex, r1.mul(0.12).add(0.3)), tf: N = texture(tex, r1.mul(1.37).add(vec2(0.4, 0.1)));
+    const m1: N = texture(tex, bp.mul(0.021).add(vec2(0.13, 0.71))).a, m2: N = texture(tex, r1.mul(0.0067).add(vec2(0.47, 0.29))).a;
+    const pat: N = mix(dot(tn.rgb, w3), dot(tm.rgb, w3), 0.4).add(dot(tf.rgb, w3).sub(0.5).mul(0.35));
+    const tr: N = clamp(m1.sub(0.5).mul(2.2).add(m2.sub(0.5).mul(1.6)).add(tm.a.sub(0.5).mul(0.8)), -1, 1);
+    const wiese: N = select(tr.greaterThan(0), mix(vec3(1, 1, 1), vec3(1.2, 1.06, 0.6), tr), mix(vec3(1, 1, 1), vec3(0.74, 0.92, 0.72), tr.negate()));
+    const weg: N = mix(vec3(0.88, 0.84, 0.8), vec3(1.1, 1.02, 0.9), m1.mul(0.6).add(tm.a.mul(0.4)));
+    const k: N = vec3(clamp(pat.mul(0.78).add(0.3), 0, 2).mul(tn.a.mul(0.28).add(0.86))).mul(mix(vec3(1, 1, 1), wiese, wg.mul(0.8))).mul(mix(vec3(1, 1, 1), weg, we.mul(0.7)));
+    m.map = null; m.colorNode = vec4(k, 1);
   }
   if (wind) { // Wind wie WIND_GLSL in grafik.ts: Fuß fest, nach oben stärker, eine gemeinsame langsame Welle (bei WebGPU ohne Instanzphase: alle schwanken im Gleichtakt)
     const wh = pow(clamp(positionLocal.y.mul(wind[1]), 0, 1), 1.6), wk = uv().y.mul(0.4).mul(step(uv().x, wind[2])).add(1), wt = uZeit.mul(0.9);
@@ -86,24 +100,6 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
   const rueck = pow(clamp(dot(normalize(cameraPosition.sub(positionWorld)).negate(), uSonne), 0, 1), 2.2);
   m.emissiveNode = durch > 0 ? nachts.add(diffuseColor.rgb.mul(uSonneC).mul(rueck).mul(durch)) : nachts;
   if (maske) { m.opacityNode = select(texture(maske, weltUV(positionWorld)).r.greaterThan(schwelle), float(0), float(1)); m.alphaTest = 0.5; }
-  return m;
-}
-/** Schalen-Gras wie schaleGL() in grafik.ts: Schicht aus der Instanzhöhe, Halm oder Lücke nach Bodenfarbe, Gebäudelücken, Kameraabstand und Wind */
-function schale(strang: THREE.Texture): THREE.Material {
-  const m: any = licht({ vertexColors: true, roughness: 0.93, metalness: 0 }, 1.2);
-  const lage: N = varying(clamp(float(instanceIndex).add(0.4).mul(SCHALE_H).div(SCHALE_H * SCHALEN), 0, 1)), vc: N = attribute('color', 'vec3');
-  const vor = m.setupDiffuseColor.bind(m);
-  m.setupDiffuseColor = (b: unknown) => {
-    const p = positionWorld, sq = vc.y.sub(vc.x.add(vc.z).mul(0.5)).div(vc.x.add(vc.y).add(vc.z).add(1e-5));
-    const wg = smoothstep(0.02, 0.15, sq).mul(smoothstep(0.15, 0.85, texture(BAU_MASKE_TEX, p.xz.add(512).div(1024)).r).oneMinus());
-    const sf = smoothstep(SCHALE_FERN[0], SCHALE_FERN[1], length(cameraPosition.sub(p))).oneMinus();
-    const sw = vec2(sin(uZeit.mul(1.3).add(p.x.mul(0.35)).add(p.z.mul(0.21))), cos(uZeit.mul(1.05).add(p.z.mul(0.31)).sub(p.x.mul(0.12)))).mul(lage.mul(lage).mul(0.06));
-    const sp: N = p.xz.add(sw), sr: N = vec2(sp.x.mul(0.81).sub(sp.y.mul(0.59)), sp.x.mul(0.59).add(sp.y.mul(0.81)));
-    const sv = max(texture(strang, sp.mul(0.9)).r, texture(strang, sr.mul(0.67).add(0.37)).r.mul(0.92)), sk = texture(strang, sr.mul(0.041).add(0.13)).r;
-    If(sv.lessThan(mix(float(1.01), lage.mul(0.8).add(0.12), wg.mul(sf).mul(sk.mul(0.75).add(0.45)))), () => { Discard(); });
-    vor(b);
-    diffuseColor.assign(vec4(diffuseColor.rgb.mul(lage.mul(0.62).add(0.5)).mul(fract(sv.mul(13.7).add(sk.mul(3.1))).mul(0.44).add(0.78)).mul(vec3(lage.mul(0.12).add(1), lage.mul(0.08).add(1), 0.92)), diffuseColor.a));
-  };
   return m;
 }
 function wasser(): THREE.Material {
@@ -262,7 +258,7 @@ export async function webgpuRenderer(canvas: HTMLCanvasElement, ueberWebGL = fal
   r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
   r.setPixelRatio(Math.min(devicePixelRatio || 1, 1.6));
   Object.assign(FABRIK, {
-    gpu: true, licht, schale, wasser, lava, dampf, himmel, nebel, wegLeuchten, kegel,
+    gpu: true, licht, wasser, lava, dampf, himmel, nebel, wegLeuchten, kegel,
     post: (_r: unknown, scene: THREE.Scene, camera: THREE.Camera, tilt: number) => new NachbearbeitungGPU(r, scene, camera, tilt)
   });
   materialienNeu();

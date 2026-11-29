@@ -7,7 +7,7 @@ import {
   hauptgebaeude, werkstatt, turmHolz, turmAlchemie, leuchtFackel, leuchtFeuer, haus, holzstapel, steinbruch, kristallmine, mauerStueck,
   moorwicht, wolf, troll, drachling, nebelrochen, figur8, turmUhrwerk, turmKristall,
   turmSchuetzen, turmKanone, turmBlitz, lichtFeuerKlein, lichtSpiegelKlein, lichtKristallKlein, turmFusion, ruine, trollPanzer, drachenFeuer,
-  wohnhaus, bauernhof, fischerhuette, stufenSchmuck, mauerSchaden, burg, aschegeist, steinwerfer, schamane, schildwaechter, rissfuerst, pfeilHoch,
+  wohnhaus, bauernhof, fischerhuette, stufenSchmuck, mauerSchaden, burg, aschegeist, steinwerfer, schamane, schildwaechter, rissfuerst,
   VOLK_FARBEN, geruest, aussenposten, erzmine, saegewerk, schmelze, schleiferei, tor, falle, siegelstein, wunder, turmZeitalter5,
   grossbau,
 } from './modelle.ts';
@@ -504,7 +504,7 @@ export class Objekte {
   private wackeln = new Map<number, number>(); private rueckstoss = new Map<number, number>();
   private zeit = 0; private gewaehlt: Geb | null = null;
   private ruinen = new Map<number, THREE.Group>();
-  private buergerSchar: (Schar | GlattSchar)[]; private pfeilSchar: Schar; private steine: THREE.InstancedMesh;
+  private buergerSchar: (Schar | GlattSchar)[]; private pfeilNetz: THREE.InstancedMesh; private steine: THREE.InstancedMesh;
   private buerger: { x: number; z: number; ziel: [number, number]; warte: number; art: number; tempo: number; richtung: number; weg?: [number, number][] | null; wi?: number }[] = [];
   /** goldene Pfeile über verbesserbaren Gebäuden zeigen */
   zeigePfeile = true;
@@ -615,7 +615,12 @@ export class Objekte {
       leute8({ hose: '#3d3328', kleid: '#3a5a2a', haut: '#e0b48c', haar: '#3a2a1e' }, 60, scene, 'rich_citizens_2'),
       leute8({ hose: '#2f2a2a', kleid: '#2a2a2a', haut: '#e0b48c', haar: '#d9c27a' }, 60, scene, 'rich_citizens_4')
     ];
-    this.pfeilSchar = new Schar(mk((g) => pfeilHoch(g)), 0.22, 120, scene, false);
+    { // Ausbau-Pfeil: flacher goldener Pfeil mit runden Kanten (gefaste Extrusion), schimmert leicht
+      const f = new THREE.Shape(); f.moveTo(-0.22, -0.95); f.lineTo(0.22, -0.95); f.lineTo(0.22, 0.05); f.lineTo(0.62, 0.05); f.lineTo(0, 0.85); f.lineTo(-0.62, 0.05); f.lineTo(-0.22, 0.05); f.closePath();
+      const geo = new THREE.ExtrudeGeometry(f, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.07, bevelSegments: 3, curveSegments: 4 }); geo.translate(0, 0, -0.08);
+      this.pfeilNetz = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: '#e9b64a', metalness: 0.75, roughness: 0.32, emissive: new THREE.Color('#7a4a10'), emissiveIntensity: 0.6 }), 120);
+      this.pfeilNetz.count = 0; this.pfeilNetz.frustumCulled = false; this.pfeilNetz.castShadow = true; scene.add(this.pfeilNetz);
+    }
     this.baumeister = leute8({ hose: '#3a3a44', kleid: '#b8733f', haut: '#d9a77c', helm: '#9aa0a6', werkzeug: 'hacke', schuerze: '#5a3d24' }, 80, scene, 'city_dwellers_1');
     this.schuetzen = leute8({ hose: '#3d3328', kleid: '#4f6b3a', haut: '#e0b48c', kapuze: '#3f5a30' }, 120, scene, 'peasant_3');
     const box = (x: number, y: number, z: number, farbe: string, leucht = false) => new THREE.InstancedMesh(new THREE.BoxGeometry(x, y, z), leucht ? new THREE.MeshBasicMaterial({ color: new THREE.Color(farbe).multiplyScalar(1.6), toneMapped: false }) : new THREE.MeshStandardMaterial({ color: farbe, roughness: 0.9 }), 200);
@@ -872,9 +877,9 @@ export class Objekte {
     if (this.tierZiel) this.tiere.bild(dt, t, this.tierZiel, this.tierMenge);
     // Pfeile über Gebäuden, die sich gerade verbessern lassen (nur am Tag)
     this.pfeilZeit -= dt; if (this.pfeilZeit <= 0) { this.pfeilZeit = 0.5; this.pfeilListe = S.phase === 'tag' && this.zeigePfeile ? S.gebaeude.filter((g) => g.typ !== 'mauer' && S.verbesserbar(g)) : []; }
-    this.pfeilSchar.beginn();
-    for (const g of this.pfeilListe) { if (!S.gebaeude.includes(g)) continue; const [cx, cz] = gebMitte(g); this.pfeilSchar.setze(cx, g.y + (GEB_HOEHE[g.typ] || 8) + 3 + Math.sin(t * 2.5 + g.id) * 0.3, cz, t * 1.2 + g.id); }
-    this.pfeilSchar.ende();
+    { let n = 0; const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), s4 = new THREE.Vector3(1, 1, 1);
+      for (const g of this.pfeilListe) { if (!S.gebaeude.includes(g) || n >= 120) continue; const [cx, cz] = gebMitte(g); q4.setFromEuler(e4.set(0, t * 1.2 + g.id, 0)); this.pfeilNetz.setMatrixAt(n++, m4.compose(new THREE.Vector3(cx, g.y + (GEB_HOEHE[g.typ] || 8) + 3 + Math.sin(t * 2.5 + g.id) * 0.3, cz), q4, s4)); }
+      this.pfeilNetz.count = n; this.pfeilNetz.instanceMatrix.needsUpdate = true; }
     for (const g of S.gebaeude) if (g.brand > 0) {
       const [cx, cz] = gebMitte(g), hh = (GEB_HOEHE[g.typ] || 8) * 0.6;
       if (Math.random() < dt * 14) this.teilchen.wurf(cx + (Math.random() - 0.5) * g.w * 0.8, g.y + hh * Math.random(), cz + (Math.random() - 0.5) * g.d * 0.8, 1, ['#ff8a2a', '#ffb347', '#ff6a1a'], 1.2, 1, 0.3);

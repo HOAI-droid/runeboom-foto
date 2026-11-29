@@ -32,17 +32,30 @@ const JAHR_GLSL = `vec3 jahreszeit(vec3 c, vec3 n) {
 const DUNST_GLSL = `{ float dz = smoothstep(90.0, 360.0, length(vWP.xz - uBlick)); // Tiefenwirkung ab dem Blickpunkt: die Bildmitte bleibt beim Rauszoomen klar
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.5, 0.6), vec3(0.05, 0.06, 0.1), uNacht), dz * 0.34); }`;
 /** Bodenshader: Detailmuster nach Bodenart (aus der Vertexfarbe abgeleitet: grün → Gras, grau → Stein, sonst Erde), drei Maßstäbe, ersetzt die Kartenabfrage; gleiche Rechnung in knoten.ts */
+/** Sechseck-Kachelung: drei Abfragen je Punkt, je Zelle zufällig gedreht und verschoben, weich gemischt (Kontrast danach wiederhergestellt) –
+ *  die Textur wiederholt sich nirgends sichtbar. Gleiche Rechnung in knoten.ts (hexT). */
+const HEX_GLSL = `
+vec2 bhash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+vec4 hexProbe(sampler2D t, vec2 uv, vec2 v) { vec2 h = bhash(v); float a = h.x * 6.2832, cs = cos(a), sn = sin(a); return texture2D(t, vec2(cs * uv.x + sn * uv.y, -sn * uv.x + cs * uv.y) + h * 7.31); }
+vec4 hexT(sampler2D t, vec2 uv) {
+  vec2 g = uv * 2.0, sk = vec2(g.x - 0.57735027 * g.y, 1.15470054 * g.y), b = floor(sk); vec2 f = fract(sk); float fz = 1.0 - f.x - f.y;
+  float s = step(0.0, -fz), s2 = 2.0 * s - 1.0; vec3 w = vec3(-fz * s2, s - f.y * s2, s - f.x * s2); w = w * w * w * w; w /= (w.x + w.y + w.z);
+  vec4 c = hexProbe(t, uv, b + vec2(s)) * w.x + hexProbe(t, uv, b + vec2(s, 1.0 - s)) * w.y + hexProbe(t, uv, b + vec2(1.0 - s, s)) * w.z;
+  return mix(vec4(0.47), c, min(inversesqrt(dot(w, w)), 1.6)); }`;
+/** Bodenshader: Wiese / Weg (Erde) / Stein nach der Vertexfarbe (grün → Wiese, grau → Stein, sonst Erde); zwei Maßstäbe in Sechseck-Kachelung plus feine Lage,
+ *  große Flecken färben die Wiese (trocken-gelb, satt, dunkel) und den Weg; ersetzt die Kartenabfrage. Gleiche Rechnung in knoten.ts */
 const BODEN_GLSL = `
 #ifdef USE_MAP
 { vec3 vc = vColor.rgb; float sm = vc.r + vc.g + vc.b + 1e-5, q = (vc.g - (vc.r + vc.b) * 0.5) / sm, wg = smoothstep(0.015, 0.17, q);
   float mx = max(vc.r, max(vc.g, vc.b)), mn = min(vc.r, min(vc.g, vc.b)), sat = (mx - mn) / (mx + 1e-5), ws = (1.0 - wg) * smoothstep(0.30, 0.12, sat), we = max(0.0, 1.0 - wg - ws);
-  vec3 w3 = vec3(wg, we, ws); vec2 bp = vWP.xz;
-  // gegen sichtbare Kachelung: jede Lage zweimal (gedreht, verschoben) abfragen und großflächig dazwischen blenden
-  vec2 r1 = vec2(bp.x * 0.825 - bp.y * 0.565, bp.x * 0.565 + bp.y * 0.825), r2 = vec2(-bp.x * 0.323 - bp.y * 0.946, bp.x * 0.946 - bp.y * 0.323);
-  float m1 = smoothstep(0.32, 0.68, texture2D(map, bp * 0.0111 + vec2(0.13, 0.71)).a), m2 = smoothstep(0.3, 0.7, texture2D(map, r1 * 0.0173 + vec2(0.47, 0.29)).a);
-  vec4 t1 = mix(texture2D(map, bp * 0.34), texture2D(map, r1 * 0.293 + vec2(0.5, 0.2)), m1), t2 = mix(texture2D(map, bp * 0.09 + vec2(0.37, 0.61)), texture2D(map, r2 * 0.0771 + vec2(0.21, 0.83)), m2), t3 = mix(texture2D(map, bp * 1.7), texture2D(map, r2 * 1.53 + vec2(0.4, 0.1)), m1);
-  float pat = mix(dot(t1.rgb, w3), dot(t2.rgb, w3), 0.45) + (dot(t3.rgb, w3) - 0.5) * 0.5;
-  diffuseColor.rgb *= clamp(0.26 + 0.82 * pat, 0.0, 2.0) * (0.88 + 0.24 * t2.a); }
+  vec3 w3 = vec3(wg, we, ws); vec2 bp = vWP.xz, r1 = vec2(bp.x * 0.825 - bp.y * 0.565, bp.x * 0.565 + bp.y * 0.825);
+  vec4 tn = hexT(map, bp * 0.45), tm = hexT(map, r1 * 0.12 + 0.3), tf = texture2D(map, r1 * 1.37 + vec2(0.4, 0.1));
+  float m1 = texture2D(map, bp * 0.021 + vec2(0.13, 0.71)).a, m2 = texture2D(map, r1 * 0.0067 + vec2(0.47, 0.29)).a;
+  float pat = mix(dot(tn.rgb, w3), dot(tm.rgb, w3), 0.4) + (dot(tf.rgb, w3) - 0.5) * 0.35;
+  float tr = clamp((m1 - 0.5) * 2.2 + (m2 - 0.5) * 1.6 + (tm.a - 0.5) * 0.8, -1.0, 1.0); // Flecken: + trocken, − satt/dunkel
+  vec3 wiese = tr > 0.0 ? mix(vec3(1.0), vec3(1.2, 1.06, 0.6), tr) : mix(vec3(1.0), vec3(0.74, 0.92, 0.72), -tr);
+  vec3 weg = mix(vec3(0.88, 0.84, 0.8), vec3(1.1, 1.02, 0.9), m1 * 0.6 + tm.a * 0.4);
+  diffuseColor.rgb *= clamp(0.3 + 0.78 * pat, 0.0, 2.0) * (0.86 + 0.28 * tn.a) * mix(vec3(1.0), wiese, wg * 0.8) * mix(vec3(1.0), weg, we * 0.7); }
 #endif`;
 const GRAS_FADE_GLSL = `
 #ifdef USE_INSTANCING
@@ -117,7 +130,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
     Object.assign(sh.uniforms, JAHR_U); sh.uniforms.uZeit = ZEIT;
     if (fade) { sh.uniforms.uGrasFokus = GRAS_FOKUS; sh.uniforms.uBauMaske = BAU_MASKE; }
     sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
-    sh.fragmentShader = 'uniform sampler2D uLicht; uniform vec2 uBlick; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + (boden ? sh.fragmentShader.replace('#include <map_fragment>', BODEN_GLSL) : sh.fragmentShader).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);\n' + DUNST_GLSL).replace('#include <emissivemap_fragment>',
+    sh.fragmentShader = 'uniform sampler2D uLicht; uniform vec2 uBlick; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + (boden ? sh.fragmentShader.replace('void main() {', HEX_GLSL + '\nvoid main() {').replace('#include <map_fragment>', BODEN_GLSL) : sh.fragmentShader).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);\n' + DUNST_GLSL).replace('#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
     if (maske) { // unter fertigen Kacheln ausblenden
       sh.uniforms.uMaske = { value: maske };
@@ -129,30 +142,6 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
   return mat;
 }
 
-/** Schalen-Gras: Zahl der Schichten und Abstand (m); Schicht i liegt als Instanz i bei y = SCHALE_H·(i + 0,4) über dem Boden */
-export const SCHALEN = 6, SCHALE_H = 0.05;
-/** Schalen-Gras ab dieser Kameraentfernung (m) ganz weg, voll bis SCHALE_FERN[0]: stetig, nichts schaltet sichtbar um */
-export const SCHALE_FERN = [18, 48];
-/** Fragment: Halm oder Lücke? Grasanteil aus der Bodenfarbe (wie BODEN_GLSL), Gebäudelücken, Kameraabstand, Wind in den oberen Schichten */
-const SCHALE_GLSL = `{ vec3 svc = vColor.rgb; float ssm = svc.r + svc.g + svc.b + 1e-5, sq = (svc.g - (svc.r + svc.b) * 0.5) / ssm, swg = smoothstep(0.02, 0.15, sq);
-  swg *= 1.0 - smoothstep(0.15, 0.85, texture2D(uBauMaske, (vWP.xz + 512.0) / 1024.0).r);
-  float sf = 1.0 - smoothstep(${SCHALE_FERN[0].toFixed(1)}, ${SCHALE_FERN[1].toFixed(1)}, distance(cameraPosition, vWP));
-  vec2 sw = vec2(sin(uZeit * 1.3 + vWP.x * 0.35 + vWP.z * 0.21), cos(uZeit * 1.05 + vWP.z * 0.31 - vWP.x * 0.12)) * 0.06 * vLage * vLage;
-  vec2 sp = vWP.xz + sw, sr = vec2(sp.x * 0.81 - sp.y * 0.59, sp.x * 0.59 + sp.y * 0.81);
-  float sv = max(texture2D(uStrang, sp * 0.9).r, texture2D(uStrang, sr * 0.67 + 0.37).r * 0.92), sk = texture2D(uStrang, sr * 0.041 + 0.13).r; // sk: Büschel/Lücken (stark vergrößerte Halmtextur = weiche Flecken)
-  if (sv < mix(1.01, 0.12 + 0.8 * vLage, swg * sf * (0.45 + 0.75 * sk))) discard; sHalm = fract(sv * 13.7 + sk * 3.1); }
-#include <clipping_planes_fragment>`;
-function schaleGL(strang: THREE.Texture): THREE.Material {
-  const m = mitLichtkarte(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }), 1.2), vor = m.onBeforeCompile;
-  m.onBeforeCompile = (sh, r) => {
-    vor.call(m, sh, r); sh.uniforms.uStrang = { value: strang }; sh.uniforms.uBauMaske = BAU_MASKE;
-    sh.vertexShader = 'varying float vLage;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\nvLage = clamp(instanceMatrix[3].y / ${(SCHALE_H * SCHALEN).toFixed(3)}, 0.0, 1.0);\n#else\nvLage = 0.0;\n#endif`);
-    sh.fragmentShader = 'varying float vLage; uniform sampler2D uStrang, uBauMaske; uniform float uZeit; float sHalm = 0.5;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', SCHALE_GLSL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.5 + 0.62 * vLage) * (0.78 + 0.44 * sHalm) * vec3(1.0 + 0.12 * vLage, 1.0 + 0.08 * vLage, 0.92);'); // Fuß dunkel (verdeckt), Spitzen heller und gelblicher
-  };
-  m.customProgramCacheKey = () => 'schale'; return m;
-}
-
 /**
  * Alle eigenen Materialien entstehen über diese Fabrik. Für WebGPU ersetzt knoten.ts jeden Eintrag
  * durch eine Fassung in Three.js-Knoten (TSL); WebGL behält die Shader hier.
@@ -160,7 +149,6 @@ function schaleGL(strang: THREE.Texture): THREE.Material {
 export const FABRIK = {
   gpu: false,
   licht: (p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false, boden = false, ueb = 0): THREE.Material => { const m = mitLichtkarte(new THREE.MeshStandardMaterial(p), staerke, maske, schwelle, durch, wind, fade, boden, ueb); m.userData.fabrik = { p, a: [staerke, maske, schwelle, durch, wind, fade, boden] }; return m; },
-  schale: (strang: THREE.Texture): THREE.Material => schaleGL(strang),
   wasser: (): THREE.Material => wasserGL(),
   lava: (): THREE.Material => lavaGL(),
   dampf: (lage: number): THREE.Material => dampfGL(lage),
