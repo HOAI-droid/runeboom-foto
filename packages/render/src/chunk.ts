@@ -61,7 +61,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
       const hoeheAn = (qx: number, qz: number) => bodenHoehe(ox + qx, oz + qz);
       if (dk.art === 'baum') { const sied = (0.62 + 0.38 * Math.min(1, Math.max(0, (bauAbstand(x + 0.5, z + 0.5) - 3) / 11))) * (0.75 + 0.25 * Math.min(1, Math.max(0, (s.db - 8) / 32))); natur.push(NAT_ART[dk.typ] ?? 0, lx, ly - 0.1, lz, dreh, (0.8 + r() * 0.55) * sied, v, 0); } // Waldrand: Bäume werden zur Siedlung und zu Gebäuden hin kleiner, so bleibt der Bauplatz übersichtlich
       else if (dk.art === 'fels') { natur.push(6, lx, ly, lz, dreh, 0.8 + r() * 0.8, v, asche); for (let q = 0; q < 3; q++) { const fx = lx + (r() - 0.5) * 2.6, fz = lz + (r() - 0.5) * 2.6; natur.push(9, fx, hoeheAn(fx, fz) - 0.05, fz, r() * 6.283, 0.8 + r() * 0.6, q, 0); } }
-      else if (r() < 0.75) { natur.push(7, lx - 0.25, hoeheAn(lx - 0.25, lz - 0.2), lz - 0.2, dreh, 0.8 + r() * 0.6, v, 0); if (r() > 0.4) natur.push(7, lx + 0.3, hoeheAn(lx + 0.3, lz + 0.25), lz + 0.25, dreh + 2, 0.7 + r() * 0.5, v + 1, 0); }
+      else if (r() < 0.75) { r(); if (r() > 0.4) r(); } // Gras: kommt als Schalen-Gras aus dem Bodenshader (weltansicht.ts); Zufallsfolge bleibt gleich
       else natur.push(8, lx, ly, lz, dreh, 0.9 + r() * 0.3, v, 0);
       continue;
     }
@@ -93,12 +93,8 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     gD[k] = D; gE[k] = D * (tp * (wa ? 10 : 16) + (wa ? 3 : 6)) * (0.12 + 0.88 * dorf * dorf * (3 - 2 * dorf)); gH[k] = (0.55 + 0.45 * Math.min(1, D * 1.5)) * (wa ? 0.75 : 0.85) * (0.7 + 0.3 * dorf);
   };
   const mische = (g: Float32Array, px: number, pz: number): number => { const i = Math.min(CH - 1, Math.floor(px)), j = Math.min(CH - 1, Math.floor(pz)), fx = px - i, fz = pz - j; for (const [a, b] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) eckeGras(a, b); return (g[i * GN + j] * (1 - fx) + g[(i + 1) * GN + j] * fx) * (1 - fz) + (g[i * GN + j + 1] * (1 - fx) + g[(i + 1) * GN + j + 1] * fx) * fz; };
-  /** Büschel eines Blocks: 36 Kandidaten an Zufallsstellen, angenommen nach gemischter Dichte; liefert die Dichte in der Blockmitte */
+  /** Grasdichte in der Blockmitte (die Halme selbst zeichnet das Schalen-Gras) */
   const grasBlock = (x: number, z: number): number => {
-    for (let q = 0; q < 28; q++) {
-      const px = x - ox + h3(x, 71 + q, z), pz = z - oz + h3(x, 75 + q, z), E = mische(gE, px, pz);
-      if (h3(x, 79 + q, z) * 28 < E) natur.push(7, px, bodenHoehe(ox + px, oz + pz), pz, h3(x, 83 + q, z) * 6.283, (0.85 + h3(x, 87 + q, z) * 0.55) * mische(gH, px, pz), Math.floor(h3(x, 90 + q, z) * 6), 0);
-    }
     return mische(gD, x - ox + 0.5, z - oz + 0.5);
   };
   if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // reiner Unterwuchs: Farne, Blütenbüsche, dichteres Gras (nur Darstellung, ohne Einfluss auf die Rechnung)
@@ -122,7 +118,6 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     const dc = grasBlock(x, z); // Gras: stetige Dichte nach Bodenfarbe, Weg und Wasser (siehe oben)
     // Wegrand: trockene Büschel und Kiesel
     if (pr > -0.2 && pr < 1.4) {
-      if (dc > 0.3 && h3(x, 91, z) < 0.55) natur.push(7, lx, y, lz, h3(x, 36, z) * 6.283, 0.55 + h3(x, 37, z) * 0.4, 3, 0);
       if (h3(x, 92, z) < 0.22) natur.push(6, lx, y - 0.02, lz, h3(x, 36, z) * 6.283, 0.1 + h3(x, 93, z) * 0.2, Math.floor(h3(x, 94, z) * 6), 0);
     }
     // Wasserkante: Steine im Gras

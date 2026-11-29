@@ -6,7 +6,7 @@ import {
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
 import type { WindWerte } from './grafik.ts';
-import { FABRIK, LICHT_U, UEB_KANAELE, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
+import { FABRIK, LICHT_U, UEB_KANAELE, SCHALEN, SCHALE_H, SCHALE_FERN, BAU_MASKE_TEX, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
 
 /**
  * WebGPU-Fassung aller eigenen Materialien und der Nachbearbeitung, geschrieben in Three.js-Knoten (TSL).
@@ -86,6 +86,24 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
   const rueck = pow(clamp(dot(normalize(cameraPosition.sub(positionWorld)).negate(), uSonne), 0, 1), 2.2);
   m.emissiveNode = durch > 0 ? nachts.add(diffuseColor.rgb.mul(uSonneC).mul(rueck).mul(durch)) : nachts;
   if (maske) { m.opacityNode = select(texture(maske, weltUV(positionWorld)).r.greaterThan(schwelle), float(0), float(1)); m.alphaTest = 0.5; }
+  return m;
+}
+/** Schalen-Gras wie schaleGL() in grafik.ts: Schicht aus der Instanzhöhe, Halm oder Lücke nach Bodenfarbe, Gebäudelücken, Kameraabstand und Wind */
+function schale(strang: THREE.Texture): THREE.Material {
+  const m: any = licht({ vertexColors: true, roughness: 0.93, metalness: 0 }, 1.2);
+  const lage: N = varying(clamp(float(instanceIndex).add(0.4).mul(SCHALE_H).div(SCHALE_H * SCHALEN), 0, 1)), vc: N = attribute('color', 'vec3');
+  const vor = m.setupDiffuseColor.bind(m);
+  m.setupDiffuseColor = (b: unknown) => {
+    const p = positionWorld, sq = vc.y.sub(vc.x.add(vc.z).mul(0.5)).div(vc.x.add(vc.y).add(vc.z).add(1e-5));
+    const wg = smoothstep(0.02, 0.15, sq).mul(smoothstep(0.15, 0.85, texture(BAU_MASKE_TEX, p.xz.add(512).div(1024)).r).oneMinus());
+    const sf = smoothstep(SCHALE_FERN[0], SCHALE_FERN[1], length(cameraPosition.sub(p))).oneMinus();
+    const sw = vec2(sin(uZeit.mul(1.3).add(p.x.mul(0.35)).add(p.z.mul(0.21))), cos(uZeit.mul(1.05).add(p.z.mul(0.31)).sub(p.x.mul(0.12)))).mul(lage.mul(lage).mul(0.06));
+    const sp: N = p.xz.add(sw), sr: N = vec2(sp.x.mul(0.81).sub(sp.y.mul(0.59)), sp.x.mul(0.59).add(sp.y.mul(0.81)));
+    const sv = max(texture(strang, sp.mul(1.6)).r, texture(strang, sr.mul(1.13).add(0.37)).r.mul(0.92));
+    If(sv.lessThan(mix(float(1.01), lage.mul(0.8).add(0.12), wg.mul(sf))), () => { Discard(); });
+    vor(b);
+    diffuseColor.assign(vec4(diffuseColor.rgb.mul(lage.mul(0.62).add(0.5)).mul(vec3(lage.mul(0.12).add(1), lage.mul(0.08).add(1), 0.92)), diffuseColor.a));
+  };
   return m;
 }
 function wasser(): THREE.Material {
@@ -244,7 +262,7 @@ export async function webgpuRenderer(canvas: HTMLCanvasElement, ueberWebGL = fal
   r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
   r.setPixelRatio(Math.min(devicePixelRatio || 1, 1.6));
   Object.assign(FABRIK, {
-    gpu: true, licht, wasser, lava, dampf, himmel, nebel, wegLeuchten, kegel,
+    gpu: true, licht, schale, wasser, lava, dampf, himmel, nebel, wegLeuchten, kegel,
     post: (_r: unknown, scene: THREE.Scene, camera: THREE.Camera, tilt: number) => new NachbearbeitungGPU(r, scene, camera, tilt)
   });
   materialienNeu();

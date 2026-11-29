@@ -331,12 +331,13 @@ function felsbrocken(sx: number, sy: number, sz: number, x: number, y: number, z
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
   return geo;
 }
-function fels(v: number, fein = true): THREE.BufferGeometry {
-  const R = (i: number) => rz(i, v, 6, 84), s = v * 4.1 + 3, d = fein ? 2 : 1, a = 0.75 + 0.6 * R(1), h = 0.65 + 0.7 * R(2), b = 0.75 + 0.6 * R(3);
-  const t = [felsbrocken(1.25 * a, 0.85 * h, 1.05 * b, 0, 0.4 * h, 0, s, d)];
-  const n = 2 + Math.floor(R(4) * 3.9);
-  for (let k = 0; k < n; k++) { const w = 0.4 + 0.5 * R(5 + k), an = k * 2.4 + R(9) * 6, r = 1.1 + 0.7 * R(10 + k); if (!fein && k > 1) break; t.push(felsbrocken(w, w * (0.55 + 0.3 * R(14 + k)), w * 0.9, Math.cos(an) * r, 0.05 + 0.1 * w, Math.sin(an) * r, s + 5 + k * 4, k < 2 ? d : 1)); }
-  return vereint(t.map((g) => g), false);
+/** Fels: eine Fassung für alle Entfernungen (kein Umschalten): Hauptbrocken mittlerer Feinheit, zwei kleine Begleiter; die Kanten kommen aus
+ *  den Schnittebenen und der Gesteinstextur, nicht aus vielen Dreiecken (~340 statt ~780) */
+function fels(v: number): THREE.BufferGeometry {
+  const R = (i: number) => rz(i, v, 6, 84), s = v * 4.1 + 3, a = 0.75 + 0.6 * R(1), h = 0.65 + 0.7 * R(2), b = 0.75 + 0.6 * R(3);
+  const t = [felsbrocken(1.25 * a, 0.85 * h, 1.05 * b, 0, 0.4 * h, 0, s, 2)];
+  for (let k = 0; k < 2; k++) { const w = 0.4 + 0.5 * R(5 + k), an = k * 2.4 + R(9) * 6, r = 1.1 + 0.7 * R(10 + k); t.push(felsbrocken(w, w * (0.55 + 0.3 * R(14 + k)), w * 0.9, Math.cos(an) * r, 0.05 + 0.1 * w, Math.sin(an) * r, s + 5 + k * 4, 1)); }
+  return vereint(t, false);
 }
 const GRAS_FARBEN: [string, string][] = [['#456e26', '#9fbe55'], ['#587f2e', '#c4c964'], ['#3f6a2c', '#82b052'], ['#76863a', '#d2bf6e'], ['#3b6628', '#6fa04c'], ['#62862e', '#b2c65c']];
 /** Halme: gekreuzte Karten mit Halmtextur, leicht gebogen, Farbe und Höhe nach Variante; extra = Zusatzteile (Blüten, Kolben) */
@@ -442,7 +443,7 @@ function netzFuer(fein: boolean, key: string): THREE.BufferGeometry | undefined 
     case NAT.tanne: g = tanne(v, fein); break;
     case NAT.busch: g = busch(v, fein); break;
     case NAT.tot: g = toterBaum(v); break;
-    case NAT.fels: g = fels(v, fein); break;
+    case NAT.fels: g = L ? fels(v) : netzFuer(true, key); break; // eine Fassung, von beiden Stufen geteilt
     case NAT.farn: g = farn(v, fein); break;
     case NAT.schilf: g = schilf(v, fein); break;
     case NAT.kristall: g = kristall(v); break;
@@ -536,10 +537,7 @@ export function baueNatur(liste: Float32Array, schatten: boolean, baeume?: BaumI
     const geo = netzFuer(schatten, key); if (!geo) continue; const klein = art === NAT.gras || art === NAT.blume || art === NAT.farn || art === NAT.schilf || art === NAT.kristall;
     const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : art === NAT.gras ? M.halm : klein ? M.gras : art === NAT.fels || art === NAT.stumpf ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
     fuelle(mesh, idx, art); mesh.userData.art = art; mesh.castShadow = schatten && !klein;
-    if (schatten && art === NAT.fels) { // Felsen: fein nur nah am Blickpunkt, sonst die grobe Fassung ohne Schatten (spart viele Dreiecke)
-      mesh.userData.lod = 'nah'; const grob = netzFuer(false, key);
-      if (grob) { const m2 = new THREE.InstancedMesh(grob, M.fest, idx.length); fuelle(m2, idx, art); m2.userData.art = art; m2.userData.lod = 'fern'; m2.castShadow = false; m2.visible = false; }
-    } if (klein && art !== NAT.gras && art !== NAT.kristall) mesh.userData.klein = true;
+    if (klein && art !== NAT.gras && art !== NAT.kristall) mesh.userData.klein = true;
     if (art === NAT.gras) {
       mesh.userData.gras = true; mesh.userData.grasFein = schatten; // nahe Kacheln: feine Halme, daneben dieselben Büschel in grober Fassung
       if (schatten) { const grob = netzFuer(false, key); if (grob) { const m2 = new THREE.InstancedMesh(grob, M.halm, idx.length); fuelle(m2, idx, art); m2.castShadow = false; m2.userData.gras = true; m2.userData.grasFein = false; aus.push(m2); } }

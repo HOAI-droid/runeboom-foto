@@ -113,3 +113,26 @@ export function bodenDetailTex(): THREE.DataTexture {
   const t = new THREE.DataTexture(daten, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true;
   return (DETAIL = t);
 }
+
+let STRANG: THREE.DataTexture | null = null;
+/**
+ * Halmquerschnitte für das Schalen-Gras (256², nahtlos, ein Kanal): je Zelle (4 × 4 Texel) ein Halm mit zufälliger Lage, Dicke und Höhe;
+ * Wert = Höhe × (1 − Abstand/Radius), so werden die Halme in den oberen Schalen dünner und nur die hohen reichen bis oben.
+ */
+export function strangTex(): THREE.DataTexture {
+  if (STRANG) return STRANG;
+  const n = 256, z = 4, nz = n / z, d = new Uint8Array(n * n * 4), halm: number[][] = [];
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nz; i++) { const k = j * nz + i; halm[k] = rz(i, j, 1, 33) < 0.9 ? [(i + 0.15 + 0.7 * rz(i, j, 2, 33)) * z, (j + 0.15 + 0.7 * rz(i, j, 3, 33)) * z, 1.3 + 1.3 * rz(i, j, 4, 33), 0.3 + 0.7 * Math.sqrt(rz(i, j, 5, 33))] : [0, 0, 0, 0]; }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const ci = Math.floor(x / z), cj = Math.floor(y / z); let v = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const ii = (ci + di + nz) % nz, jj = (cj + dj + nz) % nz, h = halm[jj * nz + ii]; if (!h[3]) continue;
+      const hx = h[0] + (ci + di - ii) * z, hy = h[1] + (cj + dj - jj) * z, r = Math.hypot(x + 0.5 - hx, y + 0.5 - hy) / h[2];
+      if (r < 1) v = Math.max(v, h[3] * (1 - r * 0.85));
+    }
+    const o = 4 * (y * n + x), w = Math.round(v * 255); d[o] = d[o + 1] = d[o + 2] = w; d[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return (STRANG = t);
+}
