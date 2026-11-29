@@ -51,7 +51,7 @@ export const FOTO_W = { m: 2.0, grob: 0.3, hk: 0.5, fuge: 0.32, hell: 1.45 };
 /** Maßstab je Fotoboden (1 = FOTO_W.m Meter je Bild; Uferkies ist ein kleiner Ausschnitt, also enger) */
 export const FOTO_MASSSTAB = [1, 1, 1, 1, 1, 1, 3.2];
 /** Wegbänder: Breite des Bildes quer = halbe Wegbreite × quer; Länge entlang je Bild = Breite × Seitenverhältnis (Erde, Pflaster) */
-export const WEG_W = { quer: 2.3, laenge: [1.92, 1.7], rand: [0.36, 0.5] };
+export const WEG_W = { quer: 2.7, laenge: [1.72, 1.7], rand: [0.34, 0.47] };
 /** Bodenshader, alter Teil: Muster nach Bodenart (aus der Vertexfarbe) für Böden ohne Foto (Schnee, Asche, Lava, Wassergrund) oder wenn die Fotos fehlen */
 const BODEN_GLSL = `
 #ifdef USE_MAP

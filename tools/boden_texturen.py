@@ -16,7 +16,7 @@ QUELLEN = {  # Art: (Dateiname, Viertel ausschneiden)
 }
 # Wegbänder: entlang = x (nahtlos nur in x), quer = y (Rand – Mitte – Rand); im Spiel entlang der Wegrichtung gelegt
 BAENDER = {
-  'wegerde': ('Gemini_Generated_Image_t467kht467kht467.jpeg', (0, 900, 2048, 1965)),  # eine Periode: Bewuchs – Erde mit Kies – Bewuchs
+  'wegerde': ('65.webp', (0, 0, 1766, 1026)),  # Waldweg: Bewuchs – festgetretener Boden mit Nadeln und Laub – Bewuchs
   'pflaster': ('63.webp', (0, 62, 1068, 690)),                                       # Kopfsteinpflaster mit Erde an den Seiten
 }
 N = 1024

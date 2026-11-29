@@ -96,7 +96,7 @@ export type Befehl = (
   | { art: 'raeumen'; ruine: number }) & { /** wer den Befehl gibt (Mehrspieler) */ spieler?: string };
 
 export interface Spielstand {
-  v: 1 | 2 | 3 | 4; code: string; einwohner?: number; schwierigkeit?: Schwierigkeit;
+  v: 1 | 2 | 3 | 4; code: string; strassen?: [string, number[]][]; einwohner?: number; schwierigkeit?: Schwierigkeit;
   volk?: Volk; leitsaetze?: [number, string][]; leitsatzOffen?: number; versiegelt?: string[]; stat?: Statistik; nacht: number; phase: Phase; zeit: number; gefaellt?: [number, number][]; abgebaut?: [number, number][]; gaenge?: [number, number][]; hoehen?: [number, number][]; ruinen?: { typ: GebTyp; x: number; z: number; zweig?: string }[]; entdeckt?: GebTyp[];
   res: Record<Res, number>; bausteine: Record<Baustein, number>; erfindungen: ErfId[];
   gebaeude: { typ: GebTyp; x: number; z: number; hp: number; zweig?: string; stufe?: number; bau?: number; ritual?: boolean; spieler?: string }[]; erkundet: string; besiegt: number;
@@ -423,6 +423,23 @@ export class Spiel {
     return (this.erfindungen.has('runenkreis') ? 0.75 : 1) * (this.erfindungen.has('aetherspeicher') ? 0.75 : 1) * (this.hatWunder('w_runenschmiede') ? 0.7 : 1) * (this.leitsatz('aether') ? 0.7 : 1);
   }
   /** Risse, die in Nacht n offen sind */
+  /** Straßen (nur Darstellung): sobald ein Riss offen ist, wird der Weg der Wesen zur Burg einmal festgehalten (x, z, x, z, …; geglättet, alle ~2 Blöcke) */
+  strassen = new Map<string, number[]>(); strassenVersion = 0; private strassenNacht = -1;
+  strassenPruefen(): void {
+    this.strassenNacht = this.nacht; let neu = false;
+    for (const r of this.offeneRisse()) {
+      if (this.strassen.has(r.name)) continue;
+      if (this.feldAlt) this.feldNeu();
+      const roh: number[] = []; let p: [number, number] | null = [r.x + 0.5, r.z + 0.5];
+      for (let i = 0; i < 900 && p; i++) { roh.push(p[0], p[1]); p = this.feld.naechster(p[0], p[1]); }
+      if (roh.length < 8) continue;
+      // glätten (gleitender Mittelwert über 5 Punkte) und ausdünnen
+      const n = roh.length / 2, aus: number[] = [];
+      for (let i = 0; i < n; i += 2) { let x = 0, z = 0, k = 0; for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { x += roh[2 * j]; z += roh[2 * j + 1]; k++; } aus.push(Math.round(x / k * 10) / 10, Math.round(z / k * 10) / 10); }
+      this.strassen.set(r.name, aus); neu = true;
+    }
+    if (neu) this.strassenVersion++;
+  }
   offeneRisse(n = this.nacht): typeof RISSE { return RISSE.filter((q, i) => (q.ab <= n || this.spieler.some((p) => SEITEN.indexOf(p.seite) === i)) && spalte(q.x, q.z) && !this.versiegelt.has(q.name)); }
   /** alle Risse, die es in dieser Welt gibt (für den Sieg) */
   alleRisse(): typeof RISSE { return RISSE.filter((q) => spalte(q.x, q.z)); }
@@ -651,7 +668,7 @@ export class Spiel {
     for (const a of this.arbeiter) { mix(a.x); mix(a.z); }
     return h;
   }
-  schritt(): void { this.inSim++; try { this.schrittInnen(); } finally { this.inSim--; } }
+  schritt(): void { this.inSim++; try { if (this.strassenNacht !== this.nacht) this.strassenPruefen(); this.schrittInnen(); } finally { this.inSim--; } }
   private schrittInnen(): void {
     if (this.phase === 'verloren' || this.phase === 'gewonnen') return;
     this.takt++;
@@ -1594,7 +1611,7 @@ export class Spiel {
       res: { ...this.res }, bausteine: { ...this.bausteine }, erfindungen: [...this.erfindungen],
       gebaeude: this.gebaeude.map((g) => ({ typ: g.typ, x: g.x, z: g.z, hp: g.hp, zweig: g.zweig, stufe: g.stufe, bau: Spiel.imBau(g) ? g.umbau!.t : undefined, ritual: g.ritual, spieler: g.spieler })),
       spieler: this.spieler.length ? this.spieler.map((p) => ({ ...p })) : undefined, kassen: this.spieler.length ? [...this.kassen].map(([k, v]) => [k, { ...v }] as [string, Partial<Record<Res, number>>]) : undefined, erkundet: btoa(s), besiegt: this.besiegt,
-      ruinen: this.ruinen.map((r) => ({ typ: r.typ, x: r.x, z: r.z, zweig: r.zweig })), entdeckt: [...this.entdeckt] };
+      ruinen: this.ruinen.map((r) => ({ typ: r.typ, x: r.x, z: r.z, zweig: r.zweig })), entdeckt: [...this.entdeckt], strassen: [...this.strassen] };
   }
   private laden(st: Spielstand): void {
     this.laedt = true;
@@ -1610,6 +1627,7 @@ export class Spiel {
     this.spieler = (st.spieler || []).map((p) => ({ ...p })); this.kassen = new Map((st.kassen || []).map(([k, v]) => [k, { ...v }])); this.kassenSicht.clear();
     for (const g of st.gebaeude) { if (!GEBAEUDE[g.typ]) continue; const n = this.setze(g.typ, g.x, g.z); n.zweig = g.zweig; n.stufe = g.stufe || 1; n.max = this.grundHp(n); n.hp = Math.min(n.max, g.hp); n.ritual = g.ritual; n.spieler = g.spieler; if (g.bau !== undefined) n.umbau = { t: g.bau, dauer: Spiel.bauDauer(g.typ), nach: g.typ, kurz: !GEBAEUDE[g.typ].bauzeit }; }
     for (const r of st.ruinen || []) { const d = GEBAEUDE[r.typ]; if (d) this.ruinen.push({ id: this.naechsteId++, typ: r.typ, x: r.x, z: r.z, w: d.w, d: d.d, y: this.pruefeRoh(r.typ, r.x, r.z), zweig: r.zweig }); }
+    this.strassen = new Map(st.strassen || []); this.strassenVersion++;
     this.laedt = false;
     this.lichterNeu(); this.verteileArbeiter();
     this.ereignisse = this.ereignisse.filter((e) => e.art !== 'meldung');

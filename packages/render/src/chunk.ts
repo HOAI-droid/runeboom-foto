@@ -2,7 +2,7 @@ import { CH, WR, PAL, spalte, deko, orte, rng, h3, seed, bodenHoehe, fbm, frei, 
 import { Grid, meshVoxels, srgbLin, type MeshDaten, type Voxel } from './voxel.ts';
 import { baum, fels, kristalle, riss, stumpf, setzling } from './modelle.ts';
 import { GLATT } from './schalter.ts';
-import { bodenNetz, beckenZellen, uebersichtNetz, okkluder, bodenNormale, farbeAn, setzeTrampel, setzeBauten, bauAbstand, type BodenNetz } from './gelaende.ts';
+import { bodenNetz, beckenZellen, uebersichtNetz, okkluder, bodenNormale, farbeAn, setzeTrampel, setzeBauten, setzeStrassen, strassenRand, bauAbstand, type BodenNetz } from './gelaende.ts';
 
 const NAT_ART: Record<string, number> = { laub: 0, tanne: 1, herbst: 2, leucht: 3, busch: 4, tot: 5 };
 
@@ -13,9 +13,9 @@ export interface ChunkDaten { grob: (MeshDaten | null)[]; fein: (MeshDaten | nul
  * Detailstufen: 3 = alles in halben Voxeln (nah); 2 = Bäume, Felsen, Kristalle in ganzen Voxeln, ohne Gras und Blumen (mittel);
  * 1 = nur Boden, Kristallfelder und Risse, dort stehen die groben Bäume (fern)
  */
-export function bauChunk(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3, pfade: number[] = [], bauten: number[] = []): ChunkDaten {
-  setzeTrampel(pfade); setzeBauten(bauten);
-  try { return bauChunkIntern(cx, cz, aenderungen, stufe); } finally { setzeTrampel([]); setzeBauten([]); }
+export function bauChunk(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3, pfade: number[] = [], bauten: number[] = [], strassen: number[] = []): ChunkDaten {
+  setzeTrampel(pfade); setzeBauten(bauten); setzeStrassen(strassen);
+  try { return bauChunkIntern(cx, cz, aenderungen, stufe); } finally { setzeTrampel([]); setzeBauten([]); setzeStrassen([]); }
 }
 function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3): ChunkDaten {
   const aend = new Map<number, string>(); for (const [x, z, a] of aenderungen) aend.set(x * 4096 + z, a);
@@ -45,6 +45,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
   if (stufe >= 2) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) {
     const s = S(x, z); if (!s) continue;
     const dk = deko(x, z, s); if (!dk) continue;
+    if (GLATT.an && strassenRand(x + 0.5, z + 0.5) < 0.5) continue; // auf der Straße wächst nichts (nur Darstellung)
     const [X, Y, Z] = fein(x, z);
     const zu = aend.get(x * 4096 + z);
     if (zu === 'weg' && dk.art !== 'gras') continue;
@@ -99,6 +100,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
   };
   if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // reiner Unterwuchs: Farne, Blütenbüsche, dichteres Gras (nur Darstellung, ohne Einfluss auf die Rechnung)
     const s = S(x, z); if (!s || s.a !== 'gras') continue;
+    if (strassenRand(x + 0.5, z + 0.5) < 0.2) continue;
     if (!frei(x, z, s)) {
       if (s.db < 24) { // Bauzone um die Feste: Gras nur in Flecken (kein Teppich auf dem Pfad), dünner als im Freien, damit Bauplätze erkennbar bleiben
         grasBlock(x, z);

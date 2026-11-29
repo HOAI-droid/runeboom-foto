@@ -158,7 +158,7 @@ function starte(code: string, stand?: Spielstand, schwierigkeit: Schwierigkeit =
   $('sieg').hidden = true;
   welt = new WeltAnsicht(scene, spiel.seed, spiel.erkundet); welt.nebelLagen = einst.grafik === 'hoch' ? 5 : 3; welt.detail = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
   const sp = spiel, wa = welt;
-  welt.aenderungen = (cx, cz) => sp.dekoAenderungen(cx, cz, CH); trampelNacht = sp.nacht; wa.setzeTrampel(trampelNetz(sp.gebaeude, sp.nacht), bautenListe(sp.gebaeude), false);
+  welt.aenderungen = (cx, cz) => sp.dekoAenderungen(cx, cz, CH); trampelNacht = sp.nacht; wa.setzeTrampel(trampelNetz(sp.gebaeude, sp.nacht), bautenListe(sp.gebaeude), false); sp.strassenPruefen(); wa.setzeStrassen([...sp.strassen.values()], false); strassenStand = sp.strassenVersion;
   welt.hoehen = (cx, cz) => { const out: [number, number, number][] = []; for (let x = cx * CH - 2; x < cx * CH + CH + 2; x++) for (let z = cz * CH - 2; z < cz * CH + CH + 2; z++) { const h = hoeheGeaendert(x, z); if (h !== undefined) out.push([x, z, h]); } return out; };
   welt.onUebersicht = () => { zeichneKartenGrund(); for (const k of [...sp.gefaellt.keys(), ...sp.abgebaut.keys()]) { const x = Math.floor(k / 2048) - 600, z = (k % 2048) - 600; wa.grobDeko(x, z, !sp.dekoZustand(x, z)); } };
   einfuehrungSchritt = einst.einfuehrung && !stand ? 0 : -1; spaeherGeschickt = false;
@@ -233,14 +233,14 @@ function schauFeste(code: string, volk: Volk): Spiel {
   s.ereignisse.length = 0;
   return s;
 }
-let trampelNacht = -1;
+let trampelNacht = -1; let strassenStand = -1;
 function baueMenueWelt(): void {
   const code = 'NEBELKRAKE-4127';
   const s = schauFeste(code, 'sturmweber');
   spiel = s;
   welt = new WeltAnsicht(scene, s.seed, s.erkundet); welt.nebelLagen = einst.grafik === 'hoch' ? 5 : 3; welt.detail = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
   const wa = welt;
-  welt.aenderungen = (cx, cz) => s.dekoAenderungen(cx, cz, CH); trampelNacht = s.nacht; wa.setzeTrampel(trampelNetz(s.gebaeude, s.nacht), bautenListe(s.gebaeude), false);
+  welt.aenderungen = (cx, cz) => s.dekoAenderungen(cx, cz, CH); trampelNacht = s.nacht; wa.setzeTrampel(trampelNetz(s.gebaeude, s.nacht), bautenListe(s.gebaeude), false); s.strassenPruefen(); wa.setzeStrassen([...s.strassen.values()], false); strassenStand = s.strassenVersion;
   welt.hoehen = () => [];
   welt.onUebersicht = () => { void wa; };
   obj = new Objekte(scene, s); obj.tierZiel = controls.target; obj.tierMenge = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.6 : 0; obj.zeigePfeile = false;
@@ -1522,6 +1522,7 @@ renderer.setAnimationLoop(() => {
     let kegelNeu = false;
     if (!lichtNeu && kegelZeit <= 0) { kegelZeit = 0.2; kegelNeu = anzeigeDunkel > 0.3 || kegelWarAn; kegelWarAn = anzeigeDunkel > 0.3; }
     if (trampelNeu && welt) { trampelNacht = spiel.nacht; welt.setzeTrampel(trampelNetz(spiel.gebaeude, spiel.nacht), bautenListe(spiel.gebaeude)); }
+    if (welt && spiel.strassenVersion !== strassenStand) { strassenStand = spiel.strassenVersion; welt.setzeStrassen([...spiel.strassen.values()]); } // Straßen von den Rissen zur Burg
     if (lichtNeu || kegelNeu) lichtkarteSetzen(spiel.lichtquellen(), lichtNeu, anzeigeDunkel > 0.3);
     const dunkelZiel = prolog ? prologSchritt(dt) : spiel.dunkel();
     anzeigeDunkel += (dunkelZiel - anzeigeDunkel) * Math.min(1, dt * (prolog ? 0.9 : 1.5));

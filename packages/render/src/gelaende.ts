@@ -12,6 +12,16 @@ export const setzeTrampel = (l: number[]): void => { TRAMPEL = l; };
 /** Gebäude-Grundrisse der Kachel ([x, z, w, d, id] je Bau), siehe trampel.ts */
 let BAUTEN: number[] = [];
 export const setzeBauten = (l: number[]): void => { BAUTEN = l; };
+/** Straßen von den Rissen zur Burg (Spiel.strassen): Polylinien als [Punktzahl, x, z, x, z, …, Punktzahl, …], vor dem Bauen einer Kachel gesetzt */
+let STRASSEN: number[] = [];
+export const setzeStrassen = (l: number[]): void => { STRASSEN = l; };
+/** halbe Breite der Straßen (m) */
+export const STRASSE_HB = 1.5;
+/** Abstand zum Straßenrand (< 0 auf der Straße), 99 ohne Straße in der Nähe */
+export function strassenRand(x: number, z: number): number {
+  let m = 99; for (let i = 0; i < STRASSEN.length;) { const n = STRASSEN[i]; for (let k = 1; k < n; k++) { const a = i + 1 + (k - 1) * 2; m = Math.min(m, segAbstand(x, z, STRASSEN[a], STRASSEN[a + 1], STRASSEN[a + 2], STRASSEN[a + 3])); } i += 1 + n * 2; }
+  return m - STRASSE_HB;
+}
 /** Abstand zum nächsten Gebäude (0 innen), für Baumgrößen am Siedlungsrand */
 export function bauAbstand(x: number, z: number): number {
   let m = 99; for (let i = 0; i < BAUTEN.length; i += 5) { const dx = Math.max(BAUTEN[i] - x, 0, x - (BAUTEN[i] + BAUTEN[i + 2])), dz = Math.max(BAUTEN[i + 1] - z, 0, z - (BAUTEN[i + 1] + BAUTEN[i + 3])); m = Math.min(m, Math.hypot(dx, dz)); }
@@ -86,14 +96,7 @@ export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: n
       r += (GLUTROT[0] - r) * glut; g += (GLUTROT[1] - g) * glut; b += (GLUTROT[2] - b) * glut;
     }
   }
-  // Weg: steter Verlauf mit schwankender Breite, Fahrrinnen, dunkler verdichteter Mitte und erdigem Rand mit Laubstreu
-  const pr = pfadRand(wx, wz);
-  if (pr < 1.5 && art !== 'w') {
-    const rand = glatt(1.5, 0.3, pr) * 0.55, weg = glatt(0.45, -0.35, pr), dm = wx - pfadMitte(wz), rinne = glatt(0.22, 0.04, Math.abs(Math.abs(dm) - 0.62)) * 0.35, k = 0.82 + 0.3 * m1;
-    r += (RANDERDE[0] - r) * rand; g += (RANDERDE[1] - g) * rand; b += (RANDERDE[2] - b) * rand;
-    const er = [ERDWEG[0] * k, ERDWEG[1] * k, ERDWEG[2] * k], dk = [WEGDUNKEL[0] * k, WEGDUNKEL[1] * k, WEGDUNKEL[2] * k], mix = Math.min(1, rinne + glatt(-0.2, -1.2, pr) * 0.3);
-    r += (er[0] + (dk[0] - er[0]) * mix - r) * weg; g += (er[1] + (dk[1] - er[1]) * mix - g) * weg; b += (er[2] + (dk[2] - er[2]) * mix - b) * weg;
-  }
+  // Straßen: Band im Bodenshader (wegAn), die Farbe hier bleibt die des Bodens daneben
   if (TRAMPEL.length && art !== 'w') { // festgetretene Wege zwischen Gebäuden: Erde mit dunklerer Mitte, unregelmäßiger Rand
     let w = 0, mitte = 0;
     for (let i = 0; i < TRAMPEL.length; i += 5) { const d = segAbstand(wx, wz, TRAMPEL[i], TRAMPEL[i + 1], TRAMPEL[i + 2], TRAMPEL[i + 3]) + (m1 - 0.5) * 0.9, k = glatt(1.55, 0.35, d) * TRAMPEL[i + 4]; if (k > w) { w = k; mitte = glatt(0.7, 0.0, d); } }
@@ -140,11 +143,21 @@ function randWand(p: Float32Array, e0: number, e1: number, dx: number, dz: numbe
   if (dx === 1 || dz === -1) ski.push(base, base + 1, base + 2, base + 1, base + 3, base + 2); else ski.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
 }
 
-/** Straßenband an einer Stelle (nur die Straße vom Riss zur Burg, pfadMitte; entlang = z): [entlang (m), quer (m, mit Vorzeichen), halbe Breite (0 = weit weg), 1 = Pflaster] */
+/** Straßenband an einer Stelle: [entlang (m, fortlaufend ab dem Riss), quer (m, mit Vorzeichen), halbe Breite (0 = weit weg), 0 = Erdweg].
+ *  Straßen kommen aus Spiel.strassen (Weg der Wesen vom Riss zur Burg); die Breite schwankt leicht. */
 function wegAn(wx: number, wz: number, aus: number[]): void {
-  aus[0] = 0; aus[1] = 0; aus[2] = 0; aus[3] = 0;
-  const pr = pfadRand(wx, wz);
-  if (pr < 4) { const d = wx - pfadMitte(wz); aus[0] = wz; aus[1] = d; aus[2] = Math.abs(d) - pr; aus[3] = 1; }
+  aus[0] = 0; aus[1] = 0; aus[2] = 0; aus[3] = 0; let best = 4;
+  for (let i = 0; i < STRASSEN.length;) {
+    const n = STRASSEN[i]; let sAcc = 0;
+    for (let k = 1; k < n; k++) {
+      const a = i + 1 + (k - 1) * 2, x0 = STRASSEN[a], z0 = STRASSEN[a + 1], dx = STRASSEN[a + 2] - x0, dz = STRASSEN[a + 3] - z0, l = Math.hypot(dx, dz) || 1;
+      const t = Math.min(1, Math.max(0, ((wx - x0) * dx + (wz - z0) * dz) / (l * l))), ad = Math.hypot(wx - x0 - dx * t, wz - z0 - dz * t), sh = sAcc + t * l;
+      const hb = STRASSE_HB * (0.88 + 0.24 * fbm(sh, 3.1, 0.12, 77)), rand = ad - hb;
+      if (rand < best) { best = rand; aus[0] = sh; aus[1] = Math.sign((wx - x0) * dz - (wz - z0) * dx) * ad; aus[2] = hb; }
+      sAcc += l;
+    }
+    i += 1 + n * 2;
+  }
 }
 
 /** Boden einer Kachel. fein: 2 × 2 Eckpunkte je Block mit feinem Farbrauschen und leichten Unebenheiten, sonst 1 × 1. */

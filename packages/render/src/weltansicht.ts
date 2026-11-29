@@ -55,6 +55,19 @@ export class WeltAnsicht {
     for (const [k, e] of this.trampelKarte) if (alt.get(k)?.sig !== e.sig) this.kachelNeu(e.cx, e.cz);
     for (const [k, e] of alt) if (!this.trampelKarte.has(k)) this.kachelNeu(e.cx, e.cz);
   }
+  /** Straßen von den Rissen zur Burg (Spiel.strassen); Kacheln, die eine Straße berühren, werden neu gebaut */
+  private strassen: number[][] = []; private strassenSig = '';
+  setzeStrassen(l: number[][], neuBauen = true): void {
+    const sig = l.map((p) => p.length + ':' + p.slice(0, 4).join(',')).join('|'); if (sig === this.strassenSig) return;
+    const alt = this.strassen; this.strassen = l; this.strassenSig = sig; if (!neuBauen) return;
+    const ks = new Set<number>(); for (const p of [...alt, ...l]) for (let i = 0; i < p.length; i += 2) for (const dx of [-4, 4]) for (const dz of [-4, 4]) ks.add(Math.floor((p[i] + dx) / CH) * 1000 + Math.floor((p[i + 1] + dz) / CH));
+    for (const k of ks) { const g = this.geladen.get(k); if (g) this.kachelNeu(g.cx, g.cz); }
+  }
+  private strassenFuer(cx: number, cz: number): number[] {
+    const aus: number[] = [], x0 = cx * CH - 8, x1 = (cx + 1) * CH + 8, z0 = cz * CH - 8, z1 = (cz + 1) * CH + 8;
+    for (const p of this.strassen) { let drin = false; for (let i = 0; i < p.length && !drin; i += 2) drin = p[i] >= x0 && p[i] <= x1 && p[i + 1] >= z0 && p[i + 1] <= z1; if (drin) aus.push(p.length / 2, ...p); }
+    return aus;
+  }
   private pfade(cx: number, cz: number): number[] {
     const aus: number[] = [], x0 = cx * CH - 3, x1 = (cx + 1) * CH + 3, z0 = cz * CH - 3, z1 = (cz + 1) * CH + 3, l = this.trampel;
     for (let i = 0; i < l.length; i += 5) if (Math.max(l[i], l[i + 2]) >= x0 && Math.min(l[i], l[i + 2]) <= x1 && Math.max(l[i + 1], l[i + 3]) >= z0 && Math.min(l[i + 1], l[i + 3]) <= z1) aus.push(l[i], l[i + 1], l[i + 2], l[i + 3], l[i + 4]);
@@ -85,9 +98,9 @@ export class WeltAnsicht {
   ende(): void { for (const w of this.rechner) w.terminate(); this.gen++; weg(this.gruppe); for (const n of this.nebelSchichten) weg(n); }
 
   private auftrag(msg: { art: string; cx?: number; cz?: number; stufe?: number }): boolean {
-    const m: any = { ...msg, gen: this.gen }; if (m.art === 'chunk') { m.aend = this.aenderungen(m.cx, m.cz); m.hoehen = this.hoehen(m.cx, m.cz); m.pfade = this.pfade(m.cx, m.cz); m.bauten = this.bautenFuer(m.cx, m.cz); }
+    const m: any = { ...msg, gen: this.gen }; if (m.art === 'chunk') { m.aend = this.aenderungen(m.cx, m.cz); m.hoehen = this.hoehen(m.cx, m.cz); m.pfade = this.pfade(m.cx, m.cz); m.bauten = this.bautenFuer(m.cx, m.cz); m.strassen = this.strassenFuer(m.cx, m.cz); }
     const w = this.frei.pop(); if (w) { w.postMessage(m); return true; }
-    if (!this.rechner.length) { setTimeout(() => { if (m.art === 'chunk') this.chunkFertig(m.cx!, m.cz!, bauChunk(m.cx!, m.cz!, m.aend, m.stufe ?? 3, m.pfade, m.bauten), m.stufe ?? 3); else this.uebersichtFertig(uebersicht()); }, 0); return true; }
+    if (!this.rechner.length) { setTimeout(() => { if (m.art === 'chunk') this.chunkFertig(m.cx!, m.cz!, bauChunk(m.cx!, m.cz!, m.aend, m.stufe ?? 3, m.pfade, m.bauten, m.strassen), m.stufe ?? 3); else this.uebersichtFertig(uebersicht()); }, 0); return true; }
     return false;
   }
   private antwort(w: Worker, m: any): void {
