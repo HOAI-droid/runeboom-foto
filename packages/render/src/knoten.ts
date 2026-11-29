@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Discard, float, vec2, vec3, vec4, uniform, texture, attribute, varying, positionWorld, positionLocal, diffuseColor,
-  floor, fract, sin, cos, dot, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld
+  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld
 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
 import type { WindWerte } from './grafik.ts';
-import { FABRIK, LICHT_U, UEB_KANAELE, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
+import { FABRIK, LICHT_U, UEB_KANAELE, BODEN_FOTO, BODEN_MITTEL, FOTO_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
 
 /**
  * WebGPU-Fassung aller eigenen Materialien und der Nachbearbeitung, geschrieben in Three.js-Knoten (TSL).
@@ -40,14 +40,32 @@ const fbm3 = Fn(([p0]: N[]) => {
   return s.mul(1.07);
 }).setLayout({ name: 'fbm3', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
 
-// ---------- Sechseck-Kachelung wie HEX_GLSL ----------
+// ---------- Zufall je Sechseck-Zelle wie bhash in HEX_GLSL ----------
 const bhash = (p: N): N => fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))).mul(43758.5453));
-function hexT(tex: THREE.Texture, uv: N): N {
-  const g: N = uv.mul(2), sk: N = vec2(g.x.sub(g.y.mul(0.57735027)), g.y.mul(1.15470054)), b: N = floor(sk), fx: N = fract(sk.x), fy: N = fract(sk.y), fz: N = float(1).sub(fx).sub(fy);
-  const s: N = step(0, fz.negate()), s2: N = s.mul(2).sub(1), w0: N = vec3(fz.negate().mul(s2), s.sub(fy.mul(s2)), s.sub(fx.mul(s2))), w4: N = w0.mul(w0).mul(w0).mul(w0), w: N = w4.div(w4.x.add(w4.y).add(w4.z));
-  const probe = (v: N): N => { const h: N = bhash(v), a: N = h.x.mul(6.2832), cs: N = cos(a), sn: N = sin(a); return texture(tex, vec2(uv.x.mul(cs).add(uv.y.mul(sn)), uv.y.mul(cs).sub(uv.x.mul(sn))).add(h.mul(7.31))); };
-  const c: N = probe(b.add(vec2(s, s))).mul(w.x).add(probe(b.add(vec2(s, s.oneMinus()))).mul(w.y)).add(probe(b.add(vec2(s.oneMinus(), s))).mul(w.z));
-  return mix(vec4(0.47, 0.47, 0.47, 0.47), c, pow(dot(w, w), -0.5).min(1.6));
+
+// ---------- Fotoboden wie FOTO_GLSL in grafik.ts ----------
+function fotoBoden(ft: THREE.Texture): { c: N; w: N } {
+  const b1: N = attribute('aB1', 'vec4'), b2: N = attribute('aB2', 'vec4'), vc: N = attribute('color', 'vec3'), fw: N[] = [b1.x, b1.y, b1.z, b2.x, b2.y, b2.z];
+  let i1: N = float(0), v1: N = fw[0];
+  for (let k = 1; k < 6; k++) { const c = fw[k].greaterThan(v1); i1 = select(c, float(k), i1); v1 = max(v1, fw[k]); }
+  let i2: N = select(i1.equal(0), float(1), float(0)), v2: N = select(i1.equal(0), fw[1], fw[0]);
+  for (let k = 0; k < 6; k++) { const c = fw[k].greaterThan(v2).and(i1.notEqual(k)); i2 = select(c, float(k), i2); v2 = select(c, fw[k], v2); }
+  const FM = (i: N): N => { let r: N = vec3(...BODEN_MITTEL[0]); for (let k = 1; k < 6; k++) r = select(i.equal(k), vec3(...BODEN_MITTEL[k]), r); return r; };
+  const su: N = fw[0].add(fw[1]).add(fw[2]).add(fw[3]).add(fw[4]).add(fw[5]), bW: N = clamp(su.mul(1.02), 0, 1);
+  const uv: N = positionWorld.xz.div(FOTO_W.m), g: N = uv.mul(2), sk: N = vec2(g.x.sub(g.y.mul(0.57735027)), g.y.mul(1.15470054)), b: N = floor(sk), fx: N = fract(sk.x), fy: N = fract(sk.y), fz: N = float(1).sub(fx).sub(fy);
+  const s: N = step(0, fz.negate()), s2: N = s.mul(2).sub(1), h0: N = vec3(fz.negate().mul(s2), s.sub(fy.mul(s2)), s.sub(fx.mul(s2))), h5: N = h0.mul(h0).mul(h0).mul(h0).mul(h0), hw: N = h5.div(h5.x.add(h5.y).add(h5.z));
+  const vs: N[] = [b.add(vec2(s, s)), b.add(vec2(s, s.oneMinus())), b.add(vec2(s.oneMinus(), s))];
+  const probe = (l: N, v: N): N => { const h: N = bhash(v), a: N = h.x.mul(6.2832), cs: N = cos(a), sn: N = sin(a); return texture(ft, vec2(uv.x.mul(cs).add(uv.y.mul(sn)), uv.y.mul(cs).sub(uv.x.mul(sn))).add(h.mul(7.31))).depth(int(l)); };
+  const lage = (l: N): N => probe(l, vs[0]).mul(hw.x).add(probe(l, vs[1]).mul(hw.y)).add(probe(l, vs[2]).mul(hw.z));
+  const ug: N = vec2(uv.x.mul(0.6).sub(uv.y.mul(0.8)), uv.x.mul(0.8).add(uv.y.mul(0.6))).mul(0.125).add(0.21);
+  const A0: N = lage(i1), B0: N = lage(i2), Ag: N = texture(ft, ug).depth(int(i1)), Bg: N = texture(ft, ug).depth(int(i2)), M1: N = FM(i1), M2: N = FM(i2);
+  const A: N = A0.rgb.mul(mix(vec3(1, 1, 1), Ag.rgb.div(M1), FOTO_W.grob)), B: N = B0.rgb.mul(mix(vec3(1, 1, 1), Bg.rgb.div(M2), FOTO_W.grob));
+  const sw: N = max(su, 1e-4), s1: N = v1.div(sw).add(A0.a.sub(0.75).mul(FOTO_W.hk * 2)), s3: N = v2.div(sw).add(B0.a.sub(0.75).mul(FOTO_W.hk * 2)), m: N = max(s1, s3).sub(FOTO_W.fuge);
+  const g1: N = max(s1.sub(m), 0), g2: N = max(s3.sub(m), 0), gs: N = g1.add(g2).add(1e-5);
+  const c0: N = A.mul(g1).add(B.mul(g2)).div(gs).mul(smoothstep(0.5, 0.95, max(g1, g2).div(gs)).mul(0.2).add(0.8));
+  const L = vec3(0.2126, 0.7152, 0.0722), mn: N = M1.mul(g1).add(M2.mul(g2)).div(gs), lv: N = dot(vc, L).add(1e-4), lm: N = dot(mn, L);
+  const c: N = c0.mul(mix(vec3(1, 1, 1), vc.div(lv).div(mn.div(lm)), 0.25)).mul(b1.w).mul(FOTO_W.hell);
+  return { c, w: bW };
 }
 
 // ---------- Jahreszeit (wie JAHR_GLSL) ----------
@@ -71,13 +89,9 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     const mx = max(vc.x, max(vc.y, vc.z)), mn = vc.x.min(vc.y).min(vc.z), sat = mx.sub(mn).div(mx.add(1e-5)), ws = wg.oneMinus().mul(smoothstep(0.30, 0.12, sat)), we = max(float(0), wg.oneMinus().sub(ws)), w3 = vec3(wg, we, ws);
     // wie BODEN_GLSL: zwei Maßstäbe in Sechseck-Kachelung, feine Lage, große Flecken färben Wiese und Weg
     const tex = p.map as THREE.Texture, bp = positionWorld.xz, r1: N = vec2(bp.x.mul(0.825).sub(bp.y.mul(0.565)), bp.x.mul(0.565).add(bp.y.mul(0.825)));
-    const tn: N = hexT(tex, bp.mul(0.45)), tm: N = hexT(tex, r1.mul(0.12).add(0.3)), tf: N = texture(tex, r1.mul(1.37).add(vec2(0.4, 0.1)));
-    const m1: N = texture(tex, bp.mul(0.021).add(vec2(0.13, 0.71))).a, m2: N = texture(tex, r1.mul(0.0067).add(vec2(0.47, 0.29))).a;
+    const tn: N = texture(tex, bp.mul(0.45)), tm: N = texture(tex, r1.mul(0.12).add(0.3)), tf: N = texture(tex, r1.mul(1.37).add(vec2(0.4, 0.1)));
     const pat: N = mix(dot(tn.rgb, w3), dot(tm.rgb, w3), 0.4).add(dot(tf.rgb, w3).sub(0.5).mul(0.35));
-    const tr: N = clamp(m1.sub(0.5).mul(2.2).add(m2.sub(0.5).mul(1.6)).add(tm.a.sub(0.5).mul(0.8)), -1, 1);
-    const wiese: N = select(tr.greaterThan(0), mix(vec3(1, 1, 1), vec3(1.2, 1.06, 0.6), tr), mix(vec3(1, 1, 1), vec3(0.74, 0.92, 0.72), tr.negate()));
-    const weg: N = mix(vec3(0.88, 0.84, 0.8), vec3(1.1, 1.02, 0.9), m1.mul(0.6).add(tm.a.mul(0.4)));
-    const k: N = vec3(clamp(pat.mul(0.78).add(0.3), 0, 2).mul(mix(tn.a.mul(0.28).add(0.86), tm.a.mul(0.5).add(0.66).mul(tn.a.mul(0.32).add(0.84)), wg))).mul(mix(vec3(1, 1, 1), wiese, wg.mul(0.8))).mul(mix(vec3(1, 1, 1), weg, we.mul(0.7)));
+    const k: N = vec3(clamp(pat.mul(0.78).add(0.3), 0, 2).mul(tm.a.mul(0.28).add(0.86)));
     m.map = null; m.colorNode = vec4(k, 1);
   }
   if (wind) { // Wind wie WIND_GLSL in grafik.ts: Fuß fest, nach oben stärker, eine gemeinsame langsame Welle (bei WebGPU ohne Instanzphase: alle schwanken im Gleichtakt)
@@ -86,12 +100,13 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     m.positionNode = positionLocal.add(vec3(sx.mul(a), 0, sz.mul(a)));
   }
   // nach dem Zusammensetzen der Grundfarbe (Material, Ecken- und Instanzfarbe) die Jahreszeit anwenden
-  const grund = (m as any).setupDiffuseColor.bind(m);
+  const grund = (m as any).setupDiffuseColor.bind(m), foto = boden && BODEN_FOTO.tex ? fotoBoden(BODEN_FOTO.tex) : null;
   // Überblendung wie UEB_GLSL in grafik.ts: gegenläufiges Pixelmuster, Wert je Kanal
   const uebU = ueb ? uniform(1).onFrameUpdate(() => UEB_KANAELE[(ueb - 1) % 4].value) : null, uebAus = ueb > 4;
   (m as any).setupDiffuseColor = (b: unknown) => {
     if (uebU) { const d = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189)); If(uebAus ? d.lessThan(uebU) : d.greaterThanEqual(uebU), () => { Discard(); }); }
-    grund(b); const jz = jahreszeit(diffuseColor.rgb, normalWorld), dz = smoothstep(90, 360, length(positionWorld.xz.sub(uBlick))); // Tiefenwirkung wie DUNST_GLSL (ab dem Blickpunkt)
+    grund(b); if (foto) diffuseColor.assign(vec4(mix(diffuseColor.rgb, foto.c, foto.w), diffuseColor.a));
+    const jz = jahreszeit(diffuseColor.rgb, normalWorld), dz = smoothstep(90, 360, length(positionWorld.xz.sub(uBlick))); // Tiefenwirkung wie DUNST_GLSL (ab dem Blickpunkt)
     const dunst: N = mix(jz, mix(vec3(0.42, 0.5, 0.6), vec3(0.05, 0.06, 0.1), uNacht), dz.mul(0.34)); diffuseColor.assign(vec4(dunst, diffuseColor.a));
   };
   const lm = lichtWert();

@@ -21,7 +21,10 @@ function segAbstand(px: number, pz: number, x0: number, z0: number, x1: number, 
   const dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz, t = l2 > 0 ? Math.min(1, Math.max(0, ((px - x0) * dx + (pz - z0) * dz) / l2)) : 0;
   return Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t));
 }
-export interface BodenNetz { p: Float32Array; n: Float32Array; c: Float32Array; i: Uint32Array; uv: Float32Array }
+export interface BodenNetz { p: Float32Array; n: Float32Array; c: Float32Array; i: Uint32Array; uv: Float32Array; b1?: Float32Array; b2?: Float32Array }
+/** Fotoböden (Reihenfolge der Ebenen im Texturstapel, siehe boden.ts): Gewichte je Eckpunkt in b1 (Wiese, Moos, Waldboden, Licht) und b2 (Pfad, Dorf, Geröll, –);
+ *  Rest auf 1 = alter Boden (Vertexfarbe × Muster) für Schnee, Asche, Lava, Wassergrund */
+export const BODEN_ARTEN = ['wiese', 'moos', 'wald', 'pfad', 'dorf', 'geroell'] as const;
 
 const klemme = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const glatt = (a: number, b: number, t: number) => { const u = klemme((t - a) / (b - a)); return u * u * (3 - 2 * u); };
@@ -37,7 +40,8 @@ export function bodenNormale(x: number, z: number, e = 0.5): [number, number, nu
  * Farbe an einer Stelle: Mittel der Spalten ringsum (an Spaltenecken vier, an Kanten zwei, in der Mitte eine),
  * dazu Flecken (groß: warm/kühl, klein: hell/dunkel), Fels an Steilhängen, Sand und Schlamm am Wasser.
  */
-export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: number, z: number) => Spalte | null, sd: number): number[] {
+export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: number, z: number) => Spalte | null, sd: number, gw?: number[], occ = 0): number[] {
+  if (gw) gw.fill(0);
   const fx = wx - Math.floor(wx), fz = wz - Math.floor(wz);
   const xs = fx === 0 ? [wx - 1, wx] : [Math.floor(wx)], zs = fz === 0 ? [wz - 1, wz] : [Math.floor(wz)];
   let r = 0, g = 0, b = 0, n = 0, art = '', db = 99;
@@ -99,7 +103,31 @@ export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: n
     let w = 0; for (let i = 0; i < BAUTEN.length; i += 5) { const dx = Math.max(BAUTEN[i] - wx, 0, wx - (BAUTEN[i] + BAUTEN[i + 2])), dz = Math.max(BAUTEN[i + 1] - wz, 0, wz - (BAUTEN[i + 1] + BAUTEN[i + 3])), d = Math.hypot(dx, dz) + (fbm(wx, wz, 0.5, BAUTEN[i + 4] * 31 + 7) - 0.5) * 2.0 + (m1 - 0.5) * 0.6, k = glatt(2.3, 0.4, d); if (k > w) w = k; }
     if (w > 0) { const k = 0.8 + 0.3 * m1, er = [(WEGDUNKEL[0] * 0.8 + ERDWEG[0] * 0.3) * k, (WEGDUNKEL[1] * 0.8 + ERDWEG[1] * 0.3) * k, (WEGDUNKEL[2] * 0.8 + ERDWEG[2] * 0.3) * k]; r += (er[0] - r) * w * 0.7; g += (er[1] - g) * w * 0.7; b += (er[2] - b) * w * 0.7; }
   }
+  if (gw) bodenGewichte(gw, wx, wz, art, db, ny, occ, S, m1, m3, sd);
   return [r, g, b];
+}
+/** Anteile der Fotoböden an einer Stelle (siehe BODEN_ARTEN): Wald/Moos aus der Verdeckung durch Bäume, Pfad aus Wegen und Trampelpfaden,
+ *  Dorf um Gebäude, Geröll an Steilhängen, auf Fels und im Uferkies; die Wiese füllt den Rest. Ränder unregelmäßig über Rauschen. */
+function bodenGewichte(gw: number[], wx: number, wz: number, art: string, db: number, ny: number, occ: number, S: (x: number, z: number) => Spalte | null, m1: number, m3: number, sd: number): void {
+  if (art === 'w' || art === 'l' || art === 'schnee' || art === 'asche') return;
+  const n = fbm(wx, wz, 0.35, sd + 61) - 0.5, n2 = fbm(wx, wz, 0.09, sd + 62) - 0.5;
+  let moos = 0, wald = 0, pfad = 0, dorf = 0, geroell = 0;
+  if (art === 'fels') geroell = 1;
+  else if (art !== 'gras') pfad = 0.7; // Sand, Erde
+  const wf = fbm(wx, wz, 0.045, sd + 20) + n * 0.05 + occ * 0.06; // Waldfeld wie deko() in welt.ts (dort stehen die dichten Wälder)
+  wald = Math.max(glatt(0.575, 0.62, wf), glatt(0.45, 0.75, occ + n * 0.3) * 0.8); moos = Math.max(glatt(0.52, 0.575, wf) * 0.85, glatt(0.12, 0.32, occ + n * 0.25) * 0.7) * (1 - wald) + glatt(0.6, 0.78, m3 + n2 * 0.3) * 0.3;
+  // Ufer: feucht → Moos, Kiesband → Geröll
+  let dw = 99; for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { const q = S(Math.floor(wx) + dx, Math.floor(wz) + dz); if (q && q.a === 'w') dw = Math.min(dw, Math.hypot(Math.floor(wx) + dx + 0.5 - wx, Math.floor(wz) + dz + 0.5 - wz) - 0.5); }
+  if (dw < 4) { geroell = Math.max(geroell, glatt(1.6 + 1.2 * m3, 0.2, dw + n * 1.2)); moos = Math.max(moos, glatt(3.2, 1.2, dw + n * 1.5) * (1 - geroell) * 0.8); }
+  geroell = Math.max(geroell, glatt(0.2, 0.4, 1 - ny + n * 0.12)); // Steilhang
+  const pr = pfadRand(wx, wz); if (pr < 1.5) pfad = Math.max(pfad, glatt(0.9, -0.1, pr + n * 0.7));
+  pfad = Math.max(pfad, glatt(0.66, 0.8, m3 + n * 0.25) * 0.8); // kahle Stellen
+  if (TRAMPEL.length) { let w = 0; for (let i = 0; i < TRAMPEL.length; i += 5) w = Math.max(w, glatt(1.5, 0.35, segAbstand(wx, wz, TRAMPEL[i], TRAMPEL[i + 1], TRAMPEL[i + 2], TRAMPEL[i + 3]) + n * 1.1) * TRAMPEL[i + 4]); if (db < 24 && m1 + n > 0.55) dorf = Math.max(dorf, w); else pfad = Math.max(pfad, w); }
+  if (BAUTEN.length) { let w = 0; for (let i = 0; i < BAUTEN.length; i += 5) { const dx = Math.max(BAUTEN[i] - wx, 0, wx - (BAUTEN[i] + BAUTEN[i + 2])), dz = Math.max(BAUTEN[i + 1] - wz, 0, wz - (BAUTEN[i + 1] + BAUTEN[i + 3])); w = Math.max(w, glatt(3.6, 0.8, Math.hypot(dx, dz) + n * 2.4 + n2 * 2)); } dorf = Math.max(dorf, w); }
+  dorf = Math.max(dorf, (1 - glatt(5, 12, db + n * 6)) * 0.85); // Platz direkt an der Burg
+  // Vorrang: Dorf > Pfad > Geröll > Wald > Moos > Wiese (jede Lage nimmt vom Rest)
+  let rest = 1; const nimm = (v: number): number => { const a = Math.min(rest, v); rest -= a; return a; };
+  gw[4] = nimm(dorf); gw[3] = nimm(pfad); gw[5] = nimm(geroell); gw[2] = nimm(wald); gw[1] = nimm(moos); gw[0] = art === 'gras' || art === 'fels' ? rest : nimm(rest * 0.6);
 }
 
 
@@ -114,7 +142,7 @@ function randWand(p: Float32Array, e0: number, e1: number, dx: number, dz: numbe
 /** Boden einer Kachel. fein: 2 × 2 Eckpunkte je Block mit feinem Farbrauschen und leichten Unebenheiten, sonst 1 × 1. */
 export function bodenNetz(cx: number, cz: number, fein: boolean, S: (x: number, z: number) => Spalte | null, quellen: number[] = []): BodenNetz {
   const ox = cx * CH, oz = cz * CH, R = fein ? 2 : 1, M = CH * R, V = M + 1, sd = seed();
-  const p = new Float32Array(V * V * 3), nn = new Float32Array(V * V * 3), c = new Float32Array(V * V * 3), uvk = new Float32Array(V * V * 2);
+  const p = new Float32Array(V * V * 3), nn = new Float32Array(V * V * 3), c = new Float32Array(V * V * 3), uvk = new Float32Array(V * V * 2), b1 = new Float32Array(V * V * 4), b2 = new Float32Array(V * V * 4), gw = [0, 0, 0, 0, 0, 0];
   for (let a = 0; a < V; a++) for (let b = 0; b < V; b++) {
     const lx = a / R, lz = b / R, wx = ox + lx, wz = oz + lz;
     let h = bodenHoehe(wx, wz);
@@ -124,8 +152,9 @@ export function bodenNetz(cx: number, cz: number, fein: boolean, S: (x: number, 
     // eingebrannte Verdunkelung: unter Kronen und Felsen, in Mulden (Krümmung der Höhe)
     let occ = 0; for (let q = 0; q < quellen.length; q += 4) { const d = Math.hypot(wx - quellen[q], wz - quellen[q + 1]), r = quellen[q + 2]; if (d < r) { const t = 1 - d / r; occ += quellen[q + 3] * t * t; } }
     const mulde = Math.max(0, (bodenHoehe(wx - 1, wz) + bodenHoehe(wx + 1, wz) + bodenHoehe(wx, wz - 1) + bodenHoehe(wx, wz + 1)) / 4 - bodenHoehe(wx, wz));
-    const streu = Math.min(0.7, occ * 1.1), schatten = (1 - Math.min(0.34, occ)) * (1 - Math.min(0.2, mulde * 0.7)), col = farbeAn(wx, wz, h, nm[1], S, sd).map((q, k) => (q + ([0.2, 0.12, 0.055][k] - q) * streu * 0.55) * 1.4 * schatten * (k === 2 ? 1.0 + (1 - schatten) * 0.25 : k === 0 ? 1 - (1 - schatten) * 0.1 : 1));
+    const streu = Math.min(0.7, occ * 1.1), schatten = (1 - Math.min(0.34, occ)) * (1 - Math.min(0.2, mulde * 0.7)), col = farbeAn(wx, wz, h, nm[1], S, sd, gw, occ).map((q, k) => (q + ([0.2, 0.12, 0.055][k] - q) * streu * 0.55) * 1.4 * schatten * (k === 2 ? 1.0 + (1 - schatten) * 0.25 : k === 0 ? 1 - (1 - schatten) * 0.1 : 1));
     uvk[(a * V + b) * 2] = wx / 6; uvk[(a * V + b) * 2 + 1] = wz / 6; p[o] = lx; p[o + 1] = h; p[o + 2] = lz; nn[o] = nm[0]; nn[o + 1] = nm[1]; nn[o + 2] = nm[2]; c[o] = col[0]; c[o + 1] = col[1]; c[o + 2] = col[2];
+    { const q = (a * V + b) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = schatten * (1 - streu * 0.35) * (0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63)); b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = 0; } // .w: Licht (Verdeckung, Flecken)
   }
   const idx: number[] = [], skp: number[] = [], skn: number[] = [], skc: number[] = [], ski: number[] = [];
   const hat = (x: number, z: number) => !!S(x, z);
@@ -145,7 +174,8 @@ export function bodenNetz(cx: number, cz: number, fein: boolean, S: (x: number, 
   const vo = V * V, pp = new Float32Array(p.length + skp.length), n2 = new Float32Array(nn.length + skn.length), cc = new Float32Array(c.length + skc.length), ii = new Uint32Array(idx.length + ski.length);
   pp.set(p); pp.set(skp, p.length); n2.set(nn); n2.set(skn, nn.length); cc.set(c); cc.set(skc, c.length); ii.set(idx); for (let k = 0; k < ski.length; k++) ii[idx.length + k] = ski[k] + vo;
   const uu = new Float32Array(uvk.length + (skp.length / 3) * 2); uu.set(uvk);
-  return { p: pp, n: n2, c: cc, i: ii, uv: uu };
+  const g1 = new Float32Array(pp.length / 3 * 4), g2 = new Float32Array(pp.length / 3 * 4); g1.set(b1); g2.set(b2);
+  return { p: pp, n: n2, c: cc, i: ii, uv: uu, b1: g1, b2: g2 };
 }
 
 /** Wasser- und Lavaflächen einer Kachel: jede Spalte mit Becken und ihre Nachbarn, damit der Spiegel am Ufer unter dem Boden verschwindet (natürliche Uferlinie) */

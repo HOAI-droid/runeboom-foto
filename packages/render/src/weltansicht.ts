@@ -106,7 +106,7 @@ export class WeltAnsicht {
     const netz = zuGruppe(r.grob, 1); if (stufe < 3) netz.traverse((o) => { o.castShadow = false; }); grp.add(netz);
     if (r.boden) { // glatter Boden (Foto-Look)
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(r.boden.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.boden.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(r.boden.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(r.boden.uv, 2)); geo.setIndex(new THREE.BufferAttribute(r.boden.i, 1));
+      geo.setAttribute('position', new THREE.BufferAttribute(r.boden.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.boden.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(r.boden.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(r.boden.uv, 2)); if (r.boden.b1) { geo.setAttribute('aB1', new THREE.BufferAttribute(r.boden.b1, 4)); geo.setAttribute('aB2', new THREE.BufferAttribute(r.boden.b2!, 4)); } geo.setIndex(new THREE.BufferAttribute(r.boden.i, 1));
       geo.computeBoundingSphere(); const m = new THREE.Mesh(geo, this.BODEN); m.castShadow = stufe >= 3; m.receiveShadow = true; grp.add(m);
     }
     const gras: THREE.Object3D[] = [], lodNah: THREE.Object3D[] = [], lodFern: THREE.Object3D[] = [], lodWeit: THREE.Object3D[] = [], klein: THREE.Object3D[] = [];

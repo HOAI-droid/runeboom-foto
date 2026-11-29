@@ -8,3 +8,4 @@ export { leuteLaden, leuteBereit, leuteNamen } from './leute.ts';
 export { tiereLaden, tiereBereit } from './tiere.ts';
 export { imposterBauen } from './imposter.ts';
 export { trampelNetz, bautenListe } from './trampel.ts';
+export { bodenLaden } from './boden.ts';
