@@ -102,7 +102,7 @@ function schale(strang: THREE.Texture): THREE.Material {
     const sv = max(texture(strang, sp.mul(0.9)).r, texture(strang, sr.mul(0.67).add(0.37)).r.mul(0.92)), sk = texture(strang, sr.mul(0.041).add(0.13)).r;
     If(sv.lessThan(mix(float(1.01), lage.mul(0.8).add(0.12), wg.mul(sf).mul(sk.mul(0.75).add(0.45)))), () => { Discard(); });
     vor(b);
-    diffuseColor.assign(vec4(diffuseColor.rgb.mul(lage.mul(0.62).add(0.5)).mul(vec3(lage.mul(0.12).add(1), lage.mul(0.08).add(1), 0.92)), diffuseColor.a));
+    diffuseColor.assign(vec4(diffuseColor.rgb.mul(lage.mul(0.62).add(0.5)).mul(fract(sv.mul(13.7).add(sk.mul(3.1))).mul(0.44).add(0.78)).mul(vec3(lage.mul(0.12).add(1), lage.mul(0.08).add(1), 0.92)), diffuseColor.a));
   };
   return m;
 }

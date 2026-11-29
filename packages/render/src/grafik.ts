@@ -140,15 +140,15 @@ const SCHALE_GLSL = `{ vec3 svc = vColor.rgb; float ssm = svc.r + svc.g + svc.b 
   vec2 sw = vec2(sin(uZeit * 1.3 + vWP.x * 0.35 + vWP.z * 0.21), cos(uZeit * 1.05 + vWP.z * 0.31 - vWP.x * 0.12)) * 0.06 * vLage * vLage;
   vec2 sp = vWP.xz + sw, sr = vec2(sp.x * 0.81 - sp.y * 0.59, sp.x * 0.59 + sp.y * 0.81);
   float sv = max(texture2D(uStrang, sp * 0.9).r, texture2D(uStrang, sr * 0.67 + 0.37).r * 0.92), sk = texture2D(uStrang, sr * 0.041 + 0.13).r; // sk: Büschel/Lücken (stark vergrößerte Halmtextur = weiche Flecken)
-  if (sv < mix(1.01, 0.12 + 0.8 * vLage, swg * sf * (0.45 + 0.75 * sk))) discard; }
+  if (sv < mix(1.01, 0.12 + 0.8 * vLage, swg * sf * (0.45 + 0.75 * sk))) discard; sHalm = fract(sv * 13.7 + sk * 3.1); }
 #include <clipping_planes_fragment>`;
 function schaleGL(strang: THREE.Texture): THREE.Material {
   const m = mitLichtkarte(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }), 1.2), vor = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
     vor.call(m, sh, r); sh.uniforms.uStrang = { value: strang }; sh.uniforms.uBauMaske = BAU_MASKE;
     sh.vertexShader = 'varying float vLage;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\nvLage = clamp(instanceMatrix[3].y / ${(SCHALE_H * SCHALEN).toFixed(3)}, 0.0, 1.0);\n#else\nvLage = 0.0;\n#endif`);
-    sh.fragmentShader = 'varying float vLage; uniform sampler2D uStrang, uBauMaske; uniform float uZeit;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', SCHALE_GLSL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.5 + 0.62 * vLage) * vec3(1.0 + 0.12 * vLage, 1.0 + 0.08 * vLage, 0.92);'); // Fuß dunkel (verdeckt), Spitzen heller und gelblicher
+    sh.fragmentShader = 'varying float vLage; uniform sampler2D uStrang, uBauMaske; uniform float uZeit; float sHalm = 0.5;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', SCHALE_GLSL)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.5 + 0.62 * vLage) * (0.78 + 0.44 * sHalm) * vec3(1.0 + 0.12 * vLage, 1.0 + 0.08 * vLage, 0.92);'); // Fuß dunkel (verdeckt), Spitzen heller und gelblicher
   };
   m.customProgramCacheKey = () => 'schale'; return m;
 }
