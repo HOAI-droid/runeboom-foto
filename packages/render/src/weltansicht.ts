@@ -321,7 +321,7 @@ export class WeltAnsicht {
     const wechsel = zoomWechsel || !!g.offen, imBild = !neu && this.kachelImBild(g), ueber = wechsel && imBild; let blockiert = false;
     const setze = (o: THREE.Object3D, v: boolean): void => { if (o.visible === v && !this.inUeb.has(o)) return; if (this.inUeb.has(o)) { blockiert = true; return; } if (ueber) (v ? ein : aus).push(o); else o.visible = v; };
     if (g.lodNah.length) {
-      const z0 = neu ? -1 : g.lodZ ?? -1, rb = Z.baum[s] * det, rf = Z.fern[s] * det, p1 = z0 === 0 ? 10 : 0, p2 = z0 === 2 ? -10 : 10;
+      const z0 = neu ? -1 : g.lodZ ?? -1, rb = Z.fels[s] * det - (s ? 99 : 0), rf = Z.fern[s] * det, p1 = z0 === 0 ? 10 : 0, p2 = z0 === 2 ? -10 : 10;
       let z = d < rb + CH * 0.5 + p1 ? 0 : d < rf + CH * 0.5 + p2 ? 1 : 2;
       if (z !== z0 && z0 >= 0 && imBild && !wechsel && !(z < z0 && d < Z.fern[0] * det)) z = z0;
       if (z !== z0) { for (const o of g.lodNah) setze(o, z === 0); for (const o of g.lodFern) setze(o, z >= 1); for (const o of g.lodWeit) o.visible = false; if (!blockiert) g.lodZ = z; }
@@ -365,7 +365,7 @@ export class WeltAnsicht {
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
   /** Radien je Zoomstufe (nah, mittel, weit, sehr weit): feine Kacheln, Kacheln mit Fernbild-Bäumen, Ladegrenze, feine Baumfassung */
-  private static ZR = { nah: [70, 54, 0, 0], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [44, 30, 0, 0], fern: [85, 65, 45, 0], weit: [150, 165, 180, 160] };
+  private static ZR = { nah: [70, 54, 0, 0], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [44, 30, 0, 0], fern: [85, 65, 45, 0], weit: [150, 165, 180, 160], fels: [40, 0, 0, 0] };
   private zoom = 0;
   /** Zoomstufe mit 10 % Puffer an jeder Grenze, damit nichts beim leichten Zoomen hin- und herspringt */
   private zoomStufe(dist: number): number { const G = [85, 180, 420]; let s = this.zoom; while (s < 3 && dist > G[s] * 1.1) s++; while (s > 0 && dist < G[s - 1] * 0.9) s--; this.zoom = s; return s; }
