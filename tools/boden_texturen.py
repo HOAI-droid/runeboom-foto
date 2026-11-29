@@ -32,10 +32,14 @@ def nahtlosX(a):
     return a * (1 - w) + r * w
 mittel = {}
 QUELLEN.update(BAENDER)
+NUR = sys.argv[2].split(',') if len(sys.argv) > 2 else None  # optional: nur diese Arten neu
+HELL = {'pflaster': 1.6}  # dunkle Vorlagen aufhellen
 for art, (f, viertel) in QUELLEN.items():
+    if NUR and art not in NUR: continue
     im = Image.open(os.path.join(sys.argv[1], f)).convert('RGB')
     im = im.crop(viertel).resize((N, N), Image.LANCZOS) if isinstance(viertel, tuple) else im.crop((0, 0, im.width // 2, im.height // 2)).resize((N, N), Image.LANCZOS) if viertel else im.resize((N, N), Image.LANCZOS)
     a = nahtlos(np.asarray(im, dtype=np.float32) / 255) if art not in BAENDER else nahtlosX(np.asarray(im, dtype=np.float32) / 255)
+    if art in HELL: a = np.clip(a * HELL[art] + 0.02, 0, 1)
     L = a @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
     def blur(x, r): return np.asarray(Image.fromarray(np.clip(x * 255, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), dtype=np.float32) / 255
     h = 0.5 + (L - blur(L, 20)) * 1.8 + (blur(L, 3) - blur(L, 40)) * 0.8

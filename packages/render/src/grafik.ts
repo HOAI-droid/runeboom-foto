@@ -45,7 +45,7 @@ vec4 hexT(sampler2D t, vec2 uv) {
 /** Fotoböden (boden.ts): Texturstapel, Ebene = Index in BODEN_ARTEN; null = gemalter Boden */
 export const BODEN_FOTO: { tex: THREE.DataArrayTexture | null } = { tex: null };
 /** mittlere Farbe (linear) je Fotoboden, aus tools/boden_texturen.py – für die Tönung durch die Vertexfarbe */
-export const BODEN_MITTEL = [[0.1078, 0.1678, 0.0328], [0.0467, 0.0592, 0.0105], [0.1099, 0.0699, 0.0479], [0.2082, 0.1315, 0.0634], [0.2228, 0.1627, 0.1082], [0.0975, 0.0788, 0.0449], [0.09, 0.08, 0.07]];
+export const BODEN_MITTEL = [[0.1078, 0.1678, 0.0328], [0.0467, 0.0592, 0.0105], [0.1099, 0.0699, 0.0479], [0.2082, 0.1315, 0.0634], [0.2228, 0.1627, 0.1082], [0.0975, 0.0788, 0.0449], [0.2848, 0.2373, 0.1889]];
 /** Fotoboden: Meter je Texturbild, Anteil der groben Lage, Höhenmischung (Gewicht der Höhe, Breite der Fuge), Helligkeit */
 export const FOTO_W = { m: 2.0, grob: 0.3, hk: 0.5, fuge: 0.32, hell: 1.45 };
 /** Maßstab je Fotoboden (1 = FOTO_W.m Meter je Bild; Uferkies ist ein kleiner Ausschnitt, also enger) */
