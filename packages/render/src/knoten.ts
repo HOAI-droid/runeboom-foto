@@ -58,7 +58,10 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
   if (boden && p.map) { // Bodenshader wie BODEN_GLSL in grafik.ts: Detailmuster nach Bodenart (aus der Vertexfarbe), drei Maßstäbe
     const vc: N = attribute('color', 'vec3'), sm = vc.x.add(vc.y).add(vc.z).add(1e-5), q = vc.y.sub(vc.x.add(vc.z).mul(0.5)).div(sm), wg = smoothstep(0.015, 0.17, q);
     const mx = max(vc.x, max(vc.y, vc.z)), mn = vc.x.min(vc.y).min(vc.z), sat = mx.sub(mn).div(mx.add(1e-5)), ws = wg.oneMinus().mul(smoothstep(0.30, 0.12, sat)), we = max(float(0), wg.oneMinus().sub(ws)), w3 = vec3(wg, we, ws);
-    const tex = p.map as THREE.Texture, bp = positionWorld.xz, t1: N = texture(tex, bp.mul(0.34)), t2: N = texture(tex, bp.mul(0.09).add(vec2(0.37, 0.61))), t3: N = texture(tex, bp.mul(1.7));
+    // gegen sichtbare Kachelung wie BODEN_GLSL: jede Lage zweimal (gedreht, verschoben), großflächig gemischt
+    const tex = p.map as THREE.Texture, bp = positionWorld.xz, r1: N = vec2(bp.x.mul(0.825).sub(bp.y.mul(0.565)), bp.x.mul(0.565).add(bp.y.mul(0.825))), r2: N = vec2(bp.x.mul(-0.323).sub(bp.y.mul(0.946)), bp.x.mul(0.946).sub(bp.y.mul(0.323)));
+    const m1: N = smoothstep(0.32, 0.68, texture(tex, bp.mul(0.0111).add(vec2(0.13, 0.71))).a), m2: N = smoothstep(0.3, 0.7, texture(tex, r1.mul(0.0173).add(vec2(0.47, 0.29))).a);
+    const t1: N = mix(texture(tex, bp.mul(0.34)), texture(tex, r1.mul(0.293).add(vec2(0.5, 0.2))), m1), t2: N = mix(texture(tex, bp.mul(0.09).add(vec2(0.37, 0.61))), texture(tex, r2.mul(0.0771).add(vec2(0.21, 0.83))), m2), t3: N = mix(texture(tex, bp.mul(1.7)), texture(tex, r2.mul(1.53).add(vec2(0.4, 0.1))), m1);
     const pat: N = mix(dot(t1.rgb, w3), dot(t2.rgb, w3), 0.45).add(dot(t3.rgb, w3).sub(0.5).mul(0.5)), k: N = clamp(pat.mul(0.82).add(0.26), 0, 2).mul(t2.a.mul(0.24).add(0.88));
     m.map = null; m.colorNode = vec4(k, k, k, 1);
   }

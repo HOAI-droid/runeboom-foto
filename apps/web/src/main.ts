@@ -96,6 +96,11 @@ let panelArt: 'geb' | 'werkstatt' | 'einst' | 'ruine' | null = null;
 /** Panel nur neu schreiben, wenn sich der Inhalt ändert (sonst gehen Klicks verloren) */
 /** Fenster ordnen, damit sich nichts überdeckt: Meldungen direkt unter die Uhr (die je nach Knöpfen höher wird), das Gebäudefenster unter Tempo-Knöpfe und Karte, über der Bauleiste, nie über den Bildrand */
 function fensterOrdnen(): void {
+  // Uhr (oben Mitte) zwischen linker Tafel und Tempo-Knöpfen halten; reicht der Platz nicht, unter die linke Tafel rücken
+  { const u = $('uhr'), li = document.querySelector('.oben-links')?.getBoundingClientRect(), re = document.querySelector('.oben-rechts')?.getBoundingClientRect(), w = innerWidth;
+    const rand = Math.max(li ? li.right : 0, re ? w - re.left : 0) + 12, frei = w - 2 * rand;
+    if (frei >= 380) { u.style.maxWidth = frei + 'px'; u.style.top = ''; }
+    else { u.style.maxWidth = (w - 24) + 'px'; u.style.top = Math.round((li ? li.bottom : 0) + 8) + 'px'; } }
   const vw = innerWidth, vh = innerHeight, uhr = $('uhr').getBoundingClientRect(), rechts = document.querySelector('.oben-rechts')?.getBoundingClientRect(), leiste = $('leiste').getBoundingClientRect(), p = $('panel'), m = $('meldungen');
   m.style.top = Math.round(uhr.bottom + 8) + 'px';
   let mLinks = vw;

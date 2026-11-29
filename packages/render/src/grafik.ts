@@ -37,7 +37,10 @@ const BODEN_GLSL = `
 { vec3 vc = vColor.rgb; float sm = vc.r + vc.g + vc.b + 1e-5, q = (vc.g - (vc.r + vc.b) * 0.5) / sm, wg = smoothstep(0.015, 0.17, q);
   float mx = max(vc.r, max(vc.g, vc.b)), mn = min(vc.r, min(vc.g, vc.b)), sat = (mx - mn) / (mx + 1e-5), ws = (1.0 - wg) * smoothstep(0.30, 0.12, sat), we = max(0.0, 1.0 - wg - ws);
   vec3 w3 = vec3(wg, we, ws); vec2 bp = vWP.xz;
-  vec4 t1 = texture2D(map, bp * 0.34), t2 = texture2D(map, bp * 0.09 + vec2(0.37, 0.61)), t3 = texture2D(map, bp * 1.7);
+  // gegen sichtbare Kachelung: jede Lage zweimal (gedreht, verschoben) abfragen und großflächig dazwischen blenden
+  vec2 r1 = vec2(bp.x * 0.825 - bp.y * 0.565, bp.x * 0.565 + bp.y * 0.825), r2 = vec2(-bp.x * 0.323 - bp.y * 0.946, bp.x * 0.946 - bp.y * 0.323);
+  float m1 = smoothstep(0.32, 0.68, texture2D(map, bp * 0.0111 + vec2(0.13, 0.71)).a), m2 = smoothstep(0.3, 0.7, texture2D(map, r1 * 0.0173 + vec2(0.47, 0.29)).a);
+  vec4 t1 = mix(texture2D(map, bp * 0.34), texture2D(map, r1 * 0.293 + vec2(0.5, 0.2)), m1), t2 = mix(texture2D(map, bp * 0.09 + vec2(0.37, 0.61)), texture2D(map, r2 * 0.0771 + vec2(0.21, 0.83)), m2), t3 = mix(texture2D(map, bp * 1.7), texture2D(map, r2 * 1.53 + vec2(0.4, 0.1)), m1);
   float pat = mix(dot(t1.rgb, w3), dot(t2.rgb, w3), 0.45) + (dot(t3.rgb, w3) - 0.5) * 0.5;
   diffuseColor.rgb *= clamp(0.26 + 0.82 * pat, 0.0, 2.0) * (0.88 + 0.24 * t2.a); }
 #endif`;

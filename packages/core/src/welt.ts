@@ -1,4 +1,4 @@
-import { mhypot, mpow, msin } from './rechnen.ts';
+import { mhypot, mpow, msin, mcos } from './rechnen.ts';
 import { h3, rng, noise, fbm, clamp01 } from './zufall.ts';
 
 /**
@@ -56,6 +56,14 @@ export function pfadRand(x: number, z: number): number {
 }
 export function amPfad(x: number, z: number, w: number): boolean { return z > B.z + 11 && z < RISS.z + 2 && Math.abs(x - pfadX(z)) <= w; }
 
+/** Aschegebiet an dieser Stelle? (gleiche Regel wie in rohBerechnen) */
+function istAsche(x: number, z: number): boolean { const db = mhypot(x - B.x, z - B.z), t = clamp01((db - 18) / 14), dg = mhypot(x - GLUT.x, z - GLUT.z); return (fbm(x, z, 0.011, SEED + 50) > 0.63 && t > 0.8) || dg < 8; }
+/** Regel: Wasser nie näher als 4 Blöcke an einem Aschegebiet – so liegt zwischen Lava und Wasser immer festes Land */
+const WASSER_ABSTAND = 4;
+function ascheNahe(x: number, z: number): boolean {
+  for (const r of [2, WASSER_ABSTAND]) for (let k = 0; k < 8; k++) { const a = k / 8 * 6.2832; if (istAsche(Math.round(x + mcos(a) * r), Math.round(z + msin(a) * r))) return true; }
+  return false;
+}
 function rohBerechnen(x: number, z: number) {
   const d = mhypot(x, z) / WR + (fbm(x, z, 0.012, SEED) - 0.5) * 0.16; if (d > 1) return null;
   const db = mhypot(x - B.x, z - B.z), t = clamp01((db - 18) / 14);
@@ -69,6 +77,7 @@ function rohBerechnen(x: number, z: number) {
   let pool: Art | null = null;
   if (a === 'gras' && t > 0.7 && dr > 14 && !amPfad(x, z, 4) && (v < 0.32 || lo < 0.3)) pool = 'w';
   if (mhypot(x - TEICH.x, z - TEICH.z) < 3.6 + noise(x * 0.5, z * 0.5, 3)) pool = 'w';
+  if (pool === 'w' && ascheNahe(x, z)) pool = null; // kein Wasser neben Asche/Lava
   if (a === 'asche' && dr > 14 && !amPfad(x, z, 4) && (fbm(x, z, 0.09, SEED + 60) < 0.3 || dg < 3.8 + noise(x * 0.4, z * 0.4, 5) * 1.5)) pool = 'l';
   if (dr < 12) h = Math.min(h, 8);
   if (h >= 12 && !pool) a = h >= 17 ? 'schnee' : 'fels';

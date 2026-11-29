@@ -15,3 +15,16 @@ pruefe(!!spalte(RISS.x, RISS.z), 'Riss liegt auf Land');
 pruefe(spalte(600, 600) === null, 'außerhalb der Welt ist nichts');
 pruefe(/^[A-ZÄÖÜ]+-\d{4}$/.test(neuerWeltcode(rng(3))), 'Weltcode ist lesbar');
 if (fehler) process.exit(1);
+
+// Regel: Lava und Wasser grenzen nie aneinander (mindestens 4 Blöcke Land dazwischen)
+{
+  const { spalte, B: BB } = await import('../src/index.ts');
+  let lavaNahWasser = 0, lavaZahl = 0;
+  for (let x = -480; x <= 480; x += 2) for (let z = -480; z <= 480; z += 2) {
+    const s = spalte(x, z); if (!s || s.a !== 'l') continue; lavaZahl++;
+    for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { const q = spalte(x + dx, z + dz); if (q && q.a === 'w') { lavaNahWasser++; dx = dz = 99; } }
+  }
+  void BB;
+  if (lavaNahWasser) { console.error(`FEHLER: ${lavaNahWasser} Lavafelder liegen näher als 4 Blöcke an Wasser`); process.exit(1); }
+  console.log(`ok – Lava und Wasser getrennt (${lavaZahl} Lavafelder geprüft)`);
+}

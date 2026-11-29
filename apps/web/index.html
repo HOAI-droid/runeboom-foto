@@ -43,7 +43,7 @@
   .bst { display: flex; gap: 12px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
   .bst span.null { opacity: .45; }
 
-  .uhr { position: absolute; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); min-width: 300px; padding: 8px 16px 10px; text-align: center; display: grid; gap: 4px; }
+  .uhr { position: absolute; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); min-width: min(300px, calc(100vw - 24px)); box-sizing: border-box; padding: 8px 16px 10px; text-align: center; display: grid; gap: 4px; }
   .uhr .titel { font-family: var(--display); font-size: 20px; font-weight: 700; }
   .uhr .unter { font-size: 14px; color: var(--muted); }
   .uhr .balken { height: 5px; background: #2a3242; border-radius: 3px; overflow: hidden; }
