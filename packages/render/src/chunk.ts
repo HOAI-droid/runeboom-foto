@@ -126,6 +126,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     if (wd < 2.2 && wd > 0.9 && h3(x, 95, z) < 0.16) natur.push(6, lx, y - 0.04, lz, h3(x, 36, z) * 6.283, 0.2 + h3(x, 96, z) * 0.4, Math.floor(h3(x, 97, z) * 6), 0);
   }
   if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Berge: Felsbrocken in Gruppen, damit Fels- und Gebirgsflächen (Bergwerke) gut zu erkennen sind
+    if (strassenRand(x + 0.5, z + 0.5) < 0.6) continue; // Straße bleibt frei
     const s = S(x, z); if (!s || (s.a !== 'fels' && s.a !== 'schnee')) continue;
     const hoch = Math.min(1, Math.max(0, (s.h - 10) / 10)), grosse = s.a === 'fels' ? 0.22 : 0.07;
     if (h3(x, 201, z) < grosse) {
@@ -135,6 +136,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     }
   }
   if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Ufer: Schilf und Kiesel an Land und im flachen Wasser, nur Darstellung
+    if (strassenRand(x + 0.5, z + 0.5) < 0.6) continue; // Straße bleibt frei
     const s = S(x, z); if (!s || (s.a !== 'gras' && s.a !== 'w')) continue;
     let nah = false, breit = false; for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { const q = S(x + dx, z + dz); if (q && (s.a === 'w' ? q.a !== 'w' : q.a === 'w')) { breit = true; if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) nah = true; } }
     if (!breit) continue;
@@ -144,6 +146,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     if (h3(x, 120, z) < 0.04) natur.push(6, lx, y - 0.1, lz, jz * 6.283, 0.7 + h3(x, 121, z) * 0.7, Math.floor(h3(x, 122, z) * 6), 0); // gelegentlich ein Findling
   }
   if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Lavarand: Basaltbrocken und Aschesteine
+    if (strassenRand(x + 0.5, z + 0.5) < 0.6) continue; // Straße bleibt frei
     const s = S(x, z); if (!s || s.a === 'l' || s.a === 'w') continue;
     let nah = false; for (let dx = -2; dx <= 2 && !nah; dx++) for (let dz = -2; dz <= 2; dz++) { const q = S(x + dx, z + dz); if (q && q.a === 'l') { nah = true; break; } }
     if (!nah) continue;
