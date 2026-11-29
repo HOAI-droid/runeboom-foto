@@ -77,7 +77,7 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     const tr: N = clamp(m1.sub(0.5).mul(2.2).add(m2.sub(0.5).mul(1.6)).add(tm.a.sub(0.5).mul(0.8)), -1, 1);
     const wiese: N = select(tr.greaterThan(0), mix(vec3(1, 1, 1), vec3(1.2, 1.06, 0.6), tr), mix(vec3(1, 1, 1), vec3(0.74, 0.92, 0.72), tr.negate()));
     const weg: N = mix(vec3(0.88, 0.84, 0.8), vec3(1.1, 1.02, 0.9), m1.mul(0.6).add(tm.a.mul(0.4)));
-    const k: N = vec3(clamp(pat.mul(0.78).add(0.3), 0, 2).mul(tn.a.mul(0.28).add(0.86))).mul(mix(vec3(1, 1, 1), wiese, wg.mul(0.8))).mul(mix(vec3(1, 1, 1), weg, we.mul(0.7)));
+    const k: N = vec3(clamp(pat.mul(0.78).add(0.3), 0, 2).mul(mix(tn.a.mul(0.28).add(0.86), tm.a.mul(0.5).add(0.66).mul(tn.a.mul(0.32).add(0.84)), wg))).mul(mix(vec3(1, 1, 1), wiese, wg.mul(0.8))).mul(mix(vec3(1, 1, 1), weg, we.mul(0.7)));
     m.map = null; m.colorNode = vec4(k, 1);
   }
   if (wind) { // Wind wie WIND_GLSL in grafik.ts: Fuß fest, nach oben stärker, eine gemeinsame langsame Welle (bei WebGPU ohne Instanzphase: alle schwanken im Gleichtakt)

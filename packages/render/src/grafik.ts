@@ -55,7 +55,7 @@ const BODEN_GLSL = `
   float tr = clamp((m1 - 0.5) * 2.2 + (m2 - 0.5) * 1.6 + (tm.a - 0.5) * 0.8, -1.0, 1.0); // Flecken: + trocken, − satt/dunkel
   vec3 wiese = tr > 0.0 ? mix(vec3(1.0), vec3(1.2, 1.06, 0.6), tr) : mix(vec3(1.0), vec3(0.74, 0.92, 0.72), -tr);
   vec3 weg = mix(vec3(0.88, 0.84, 0.8), vec3(1.1, 1.02, 0.9), m1 * 0.6 + tm.a * 0.4);
-  diffuseColor.rgb *= clamp(0.3 + 0.78 * pat, 0.0, 2.0) * (0.86 + 0.28 * tn.a) * mix(vec3(1.0), wiese, wg * 0.8) * mix(vec3(1.0), weg, we * 0.7); }
+  diffuseColor.rgb *= clamp(0.3 + 0.78 * pat, 0.0, 2.0) * mix(0.86 + 0.28 * tn.a, (0.66 + 0.5 * tm.a) * (0.84 + 0.32 * tn.a), wg) * mix(vec3(1.0), wiese, wg * 0.8) * mix(vec3(1.0), weg, we * 0.7); }
 #endif`;
 const GRAS_FADE_GLSL = `
 #ifdef USE_INSTANCING
