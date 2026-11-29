@@ -99,8 +99,8 @@ function schale(strang: THREE.Texture): THREE.Material {
     const sf = smoothstep(SCHALE_FERN[0], SCHALE_FERN[1], length(cameraPosition.sub(p))).oneMinus();
     const sw = vec2(sin(uZeit.mul(1.3).add(p.x.mul(0.35)).add(p.z.mul(0.21))), cos(uZeit.mul(1.05).add(p.z.mul(0.31)).sub(p.x.mul(0.12)))).mul(lage.mul(lage).mul(0.06));
     const sp: N = p.xz.add(sw), sr: N = vec2(sp.x.mul(0.81).sub(sp.y.mul(0.59)), sp.x.mul(0.59).add(sp.y.mul(0.81)));
-    const sv = max(texture(strang, sp.mul(1.6)).r, texture(strang, sr.mul(1.13).add(0.37)).r.mul(0.92));
-    If(sv.lessThan(mix(float(1.01), lage.mul(0.8).add(0.12), wg.mul(sf))), () => { Discard(); });
+    const sv = max(texture(strang, sp.mul(0.9)).r, texture(strang, sr.mul(0.67).add(0.37)).r.mul(0.92)), sk = texture(strang, sr.mul(0.041).add(0.13)).r;
+    If(sv.lessThan(mix(float(1.01), lage.mul(0.8).add(0.12), wg.mul(sf).mul(sk.mul(0.75).add(0.45)))), () => { Discard(); });
     vor(b);
     diffuseColor.assign(vec4(diffuseColor.rgb.mul(lage.mul(0.62).add(0.5)).mul(vec3(lage.mul(0.12).add(1), lage.mul(0.08).add(1), 0.92)), diffuseColor.a));
   };

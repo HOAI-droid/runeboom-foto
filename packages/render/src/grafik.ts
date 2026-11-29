@@ -132,15 +132,15 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
 /** Schalen-Gras: Zahl der Schichten und Abstand (m); Schicht i liegt als Instanz i bei y = SCHALE_H·(i + 0,4) über dem Boden */
 export const SCHALEN = 6, SCHALE_H = 0.05;
 /** Schalen-Gras ab dieser Kameraentfernung (m) ganz weg, voll bis SCHALE_FERN[0]: stetig, nichts schaltet sichtbar um */
-export const SCHALE_FERN = [24, 58];
+export const SCHALE_FERN = [18, 48];
 /** Fragment: Halm oder Lücke? Grasanteil aus der Bodenfarbe (wie BODEN_GLSL), Gebäudelücken, Kameraabstand, Wind in den oberen Schichten */
 const SCHALE_GLSL = `{ vec3 svc = vColor.rgb; float ssm = svc.r + svc.g + svc.b + 1e-5, sq = (svc.g - (svc.r + svc.b) * 0.5) / ssm, swg = smoothstep(0.02, 0.15, sq);
   swg *= 1.0 - smoothstep(0.15, 0.85, texture2D(uBauMaske, (vWP.xz + 512.0) / 1024.0).r);
   float sf = 1.0 - smoothstep(${SCHALE_FERN[0].toFixed(1)}, ${SCHALE_FERN[1].toFixed(1)}, distance(cameraPosition, vWP));
   vec2 sw = vec2(sin(uZeit * 1.3 + vWP.x * 0.35 + vWP.z * 0.21), cos(uZeit * 1.05 + vWP.z * 0.31 - vWP.x * 0.12)) * 0.06 * vLage * vLage;
   vec2 sp = vWP.xz + sw, sr = vec2(sp.x * 0.81 - sp.y * 0.59, sp.x * 0.59 + sp.y * 0.81);
-  float sv = max(texture2D(uStrang, sp * 1.6).r, texture2D(uStrang, sr * 1.13 + 0.37).r * 0.92);
-  if (sv < mix(1.01, 0.12 + 0.8 * vLage, swg * sf)) discard; }
+  float sv = max(texture2D(uStrang, sp * 0.9).r, texture2D(uStrang, sr * 0.67 + 0.37).r * 0.92), sk = texture2D(uStrang, sr * 0.041 + 0.13).r; // sk: Büschel/Lücken (stark vergrößerte Halmtextur = weiche Flecken)
+  if (sv < mix(1.01, 0.12 + 0.8 * vLage, swg * sf * (0.45 + 0.75 * sk))) discard; }
 #include <clipping_planes_fragment>`;
 function schaleGL(strang: THREE.Texture): THREE.Material {
   const m = mitLichtkarte(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }), 1.2), vor = m.onBeforeCompile;
