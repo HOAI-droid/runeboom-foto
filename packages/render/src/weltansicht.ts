@@ -18,7 +18,7 @@ export class WeltAnsicht {
   uebersicht: UebersichtDaten | null = null;
   private NCH = (2 * WR) / CH;
   /** geladene Kacheln; stufe 1 = Boden ohne Pflanzen (fern), 2 = Bäume in ganzen Voxeln (mittel), 3 = alles (nah) */
-  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; gras: THREE.Object3D[]; lodNah: THREE.Object3D[]; lodFern: THREE.Object3D[]; lodWeit: THREE.Object3D[]; klein: THREE.Object3D[]; lodZ?: number; kleinAn?: boolean; baeume: BaumInstanzen[]; baumLod?: number }>();
+  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; gras: THREE.Object3D[]; lodNah: THREE.Object3D[]; lodFern: THREE.Object3D[]; lodWeit: THREE.Object3D[]; klein: THREE.Object3D[]; lodZ?: number; kleinAn?: boolean; baeume: BaumInstanzen[]; baumLod?: number; offen?: boolean }>();
   private inArbeit = new Set<number>();
   private rechner: Worker[] = [];
   private frei: Worker[] = [];
@@ -317,16 +317,18 @@ export class WeltAnsicht {
    *  sonst Wechsel im Bild nur in Richtung „feiner nah an der Bildmitte“, alles andere erst außerhalb des Bildschirms. neu: frisch gebaute Kachel, direkt setzen. */
   private sichtKachel(g: WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never, ziel: THREE.Vector3, dist: number, zoomWechsel: boolean, ein: THREE.Object3D[], aus: THREE.Object3D[], neu: boolean): void {
     const s = this.zoom, det = Math.min(1, this.detail), Z = WeltAnsicht.ZR, d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z);
-    const imBild = !neu && this.kachelImBild(g), ueber = zoomWechsel && imBild;
-    const setze = (o: THREE.Object3D, v: boolean): void => { if (this.inUeb.has(o) || o.visible === v) return; if (ueber) (v ? ein : aus).push(o); else o.visible = v; };
+    // offen: ein früherer Wechsel konnte nicht ausgeführt werden (Teile waren gerade in einer Überblendung) – wird wie ein Zoomwechsel nachgeholt
+    const wechsel = zoomWechsel || !!g.offen, imBild = !neu && this.kachelImBild(g), ueber = wechsel && imBild; let blockiert = false;
+    const setze = (o: THREE.Object3D, v: boolean): void => { if (o.visible === v && !this.inUeb.has(o)) return; if (this.inUeb.has(o)) { blockiert = true; return; } if (ueber) (v ? ein : aus).push(o); else o.visible = v; };
     if (g.lodNah.length) {
       const z0 = neu ? -1 : g.lodZ ?? -1, rb = Z.baum[s] * det, rf = Z.fern[s] * det, p1 = z0 === 0 ? 10 : 0, p2 = z0 === 2 ? -10 : 10;
       let z = d < rb + CH * 0.5 + p1 ? 0 : d < rf + CH * 0.5 + p2 ? 1 : 2;
-      if (z !== z0 && z0 >= 0 && imBild && !zoomWechsel && !(z < z0 && d < Z.fern[0] * det)) z = z0;
-      if (z !== z0) { g.lodZ = z; for (const o of g.lodNah) setze(o, z === 0); for (const o of g.lodFern) setze(o, z >= 1); for (const o of g.lodWeit) o.visible = false; }
+      if (z !== z0 && z0 >= 0 && imBild && !wechsel && !(z < z0 && d < Z.fern[0] * det)) z = z0;
+      if (z !== z0) { for (const o of g.lodNah) setze(o, z === 0); for (const o of g.lodFern) setze(o, z >= 1); for (const o of g.lodWeit) o.visible = false; if (!blockiert) g.lodZ = z; }
     }
-    if (g.klein.length) { const an = s === 0 && d < (g.kleinAn ? 100 : 90); if (an !== g.kleinAn || neu) { g.kleinAn = an; for (const o of g.klein) setze(o, an); } }
+    if (g.klein.length) { const an = s === 0 && d < (g.kleinAn ? 100 : 90); if (an !== g.kleinAn || neu) { const b0 = blockiert; blockiert = false; for (const o of g.klein) setze(o, an); if (!blockiert) g.kleinAn = an; blockiert = blockiert || b0; } }
     if (g.gras.length) { const sichtbar = s === 0 && d < GRAS_FOKUS.value.w + CH * 0.75, dF = d < 22 + 0.08 * dist; for (const o of g.gras) setze(o, sichtbar && (o.userData.grasFein ? dF : !dF)); }
+    g.offen = blockiert;
   }
   // ---------- Überblendung: alte und neue Fassung kurz zugleich, gegenläufiges Pixelmuster (keine Lücken, kein Durchscheinen) ----------
   private jobs: { kanal: number; t: number; dauer: number; ein: THREE.Mesh[]; aus: THREE.Mesh[]; orig: Map<THREE.Mesh, THREE.Material | THREE.Material[]>; ende?: () => void }[] = [];
