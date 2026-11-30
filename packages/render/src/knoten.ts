@@ -83,10 +83,10 @@ function fotoBoden(ft: THREE.Texture): { c: N; w: N; schnee: N; schneeW: N } {
   const L1: N = texture(ft, uv.mul(2.1)).depth(int(17)), L2: N = texture(ft, uv.mul(1.9).add(0.37)).depth(int(18)), L3: N = texture(ft, uv.mul(2.0).add(0.71)).depth(int(19));
   const ls1: N = smoothstep(0.62, 0.82, texture(ft, positionWorld.xz.mul(0.031)).depth(int(3)).a), ls2: N = smoothstep(0.66, 0.86, texture(ft, positionWorld.xz.mul(0.027).add(0.5)).depth(int(4)).a);
   const Lb: N = mix(mix(L1, L2, ls1), L3, ls2), auf: N = fw[0].add(fw[1]).add(fw[2]).add(fw[3]).add(fw[4]).div(sw0).add(ww);
-  const lw: N = smoothstep(uHe.mul(-0.42).add(0.82), uHe.mul(-0.3).add(0.9), ln.add(Lb.a.sub(0.75).mul(0.6))).mul(clamp(auf, 0, 1)).mul(step(0.01, uHe));
+  const lw: N = smoothstep(uHe.mul(-0.3).add(0.86), uHe.mul(-0.2).add(0.94), ln.add(Lb.a.sub(0.75).mul(0.6))).mul(clamp(auf, 0, 1)).mul(step(0.01, uHe)).mul(0.9);
   c = (E ? c : mix(c, Lb.rgb, lw)).mul(b1.w).mul(FOTO_W.hell); // niedrige Grafikstufe ohne Laubdecke
   // Winter: Schneedecke als Foto (nach jahreszeit eingesetzt)
-  const Sd: N = texture(ft, uv.mul(0.9)).depth(int(20)), schnee: N = Sd.rgb.mul(1.25).mul(b1.w.mul(0.25).add(0.75)), schneeW: N = smoothstep(0.55, 0.95, normalWorld.y).mul(uWi).mul(0.95).mul(bW);
+  const Sd: N = mix(lage(float(20), uv.mul(0.6)), lage(float(12), uv.mul(0.8).add(0.3)), 0.35), schnee: N = Sd.rgb.mul(1.25).mul(b1.w.mul(0.25).add(0.75)), schneeW: N = smoothstep(0.55, 0.95, normalWorld.y).mul(uWi).mul(0.95).mul(bW);
   return { c, w: bW, schnee, schneeW };
 }
 

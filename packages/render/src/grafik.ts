@@ -101,11 +101,11 @@ ${BODEN_FOTO.einfach ? '' : `vec4 Ag = texture(uFoto, vec3(ug * FS[i1], l1)), Bg
     vec4 L1 = texture(uFoto, vec3(uv * 2.1, 17.0)), L2 = texture(uFoto, vec3(uv * 1.9 + 0.37, 18.0)), L3 = texture(uFoto, vec3(uv * 2.0 + 0.71, 19.0));
     float s1 = smoothstep(0.62, 0.82, texture(uFoto, vec3(vWP.xz * 0.031, 3.0)).a), s2 = smoothstep(0.66, 0.86, texture(uFoto, vec3(vWP.xz * 0.027 + 0.5, 4.0)).a);
     vec4 Lb = mix(mix(L1, L2, s1), L3, s2); float auf = (fw[0] + fw[1] + fw[2] + fw[3] + fw[4]) / max(su, 1e-4) + ww;
-    float lw = smoothstep(0.82 - uHerbst * 0.42, 0.9 - uHerbst * 0.3, ln + (Lb.a - 0.75) * 0.6) * clamp(auf, 0.0, 1.0);
+    float lw = smoothstep(0.86 - uHerbst * 0.3, 0.94 - uHerbst * 0.2, ln + (Lb.a - 0.75) * 0.6) * clamp(auf, 0.0, 1.0) * 0.9;
     c = mix(c, Lb.rgb, lw); }
   c *= vB1.w * ${FOTO_W.hell.toFixed(2)};
   // Winter: Schneedecke als Foto statt flachem Weiß (wird nach jahreszeit() eingesetzt, gleiche Menge)
-  if (uWinter > 0.01) { vec4 Sd = texture(uFoto, vec3(uv * 0.9, 20.0)); fotoSchnee = Sd.rgb * 1.25 * (0.75 + 0.25 * vB1.w); fotoSchneeW = smoothstep(0.55, 0.95, normalize(vWN).y) * uWinter * 0.95 * bW; }
+  if (uWinter > 0.01) { vec4 Sd = mix(fotoHex(20.0, uv * 0.6), fotoHex(12.0, uv * 0.8 + 0.3), 0.35); fotoSchnee = Sd.rgb * 1.25 * (0.75 + 0.25 * vB1.w); fotoSchneeW = smoothstep(0.55, 0.95, normalize(vWN).y) * uWinter * 0.95 * bW; }
   diffuseColor.rgb = mix(diffuseColor.rgb, c, bW); }`;
 const GRAS_FADE_GLSL = `
 #ifdef USE_INSTANCING
