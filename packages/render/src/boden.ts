@@ -24,7 +24,10 @@ export async function bodenLaden(basis = new URL('boden/', document.baseURI).hre
 
 /** Gesteinsfotos für die Felsbrocken (natur.ts): je Variante ein Bild, Farbe aus dem Foto, Tönung aus den Vertexfarben */
 export const FELS_FOTO: THREE.Texture[] = [];
+/** Wegband für die Straßen in der Fernsicht (weltansicht.ts), dieselbe Textur wie im Texturstapel */
+export const WEG_FOTO: { tex: THREE.Texture | null } = { tex: null };
 function felsLaden(basis: string): void {
   const lader = new THREE.TextureLoader();
+  { const t = lader.load(basis + 'wegerde.webp'); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; WEG_FOTO.tex = t; }
   for (let i = 1; i <= 4; i++) { const t = lader.load(basis + 'fels' + i + '.webp'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; FELS_FOTO.push(t); }
 }

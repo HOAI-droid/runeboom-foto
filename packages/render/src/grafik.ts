@@ -65,7 +65,7 @@ const BODEN_GLSL = `
 #endif`;
 /** Fotoboden (nach der Vertexfarbe eingesetzt): die zwei stärksten Bodenarten je Pixel, je in Sechseck-Kachelung (gedreht, verschoben) plus grobe Lage,
  *  Höhenmischung (Steine/Büschel setzen sich durch, Fuge leicht dunkler), Licht aus der Kachel (Verdeckung), Farbton 25 % aus der Vertexfarbe. Gleich in knoten.ts */
-const FOTO_DEKL = () => `uniform sampler2DArray uFoto; varying vec4 vB1; varying vec4 vB2; varying vec4 vB3; varying vec4 vB4; vec3 fotoSchnee = vec3(0.0); float fotoSchneeW = 0.0;
+const FOTO_DEKL = () => `uniform sampler2DArray uFoto; varying vec4 vB1; varying vec4 vB2; varying vec4 vB3; varying vec4 vB4; vec3 fotoSchnee = vec3(0.0); float fotoSchneeW = 0.0; vec3 fotoGlutC = vec3(0.0); uniform float uZeit;
 const vec3 FM[16] = vec3[16](${BODEN_MITTEL.map((m) => `vec3(${m.map((v) => v.toFixed(4)).join(', ')})`).join(', ')});
 const float FS[16] = float[16](${FOTO_MASSSTAB.map((v) => v.toFixed(2)).join(', ')}); varying vec4 vWeg;
 vec4 fotoP(float l, vec2 uv, vec2 v) { vec2 h = bhash(v); float a = h.x * 6.2832, cs = cos(a), sn = sin(a); return texture(uFoto, vec3(vec2(cs * uv.x + sn * uv.y, -sn * uv.x + cs * uv.y) + h * 7.31, l)); }
@@ -106,6 +106,10 @@ ${BODEN_FOTO.einfach ? '' : `vec4 Ag = texture(uFoto, vec3(ug * FS[i1], l1)), Bg
   c *= vB1.w * ${FOTO_W.hell.toFixed(2)};
   // Winter: Schneedecke als Foto statt flachem Weiß (wird nach jahreszeit() eingesetzt, gleiche Menge)
   if (uWinter > 0.01) { vec4 Sd = fotoHex(12.0, uv * 0.8 + 0.3); Sd.rgb *= mix(vec3(1.0), texture(uFoto, vec3(ug * 0.1, 16.0)).rgb / FM[12], 0.35); fotoSchnee = Sd.rgb * 1.25 * (0.75 + 0.25 * vB1.w); fotoSchneeW = smoothstep(0.55, 0.95, normalize(vWN).y) * uWinter * 0.95 * bW; }
+  // Lavarand glüht: Anteil von Lava (und etwas Kruste), nur die heißen (orangen) Stellen, flackernd wie die Lava (langsam ziehende Helligkeit + Zucken)
+  { float glut = ((i1 == 15 ? g1 : 0.0) + (i2 == 15 ? g2 : 0.0) + ((i1 == 14 ? g1 : 0.0) + (i2 == 14 ? g2 : 0.0)) * 0.3) / gs * bW;
+    if (glut > 0.001) { float fl = texture(uFoto, vec3(vWP.xz * 0.09 + vec2(uZeit * 0.021, -uZeit * 0.017), 1.0)).a, zuck = 0.8 + 0.2 * sin(uZeit * 3.1 + fl * 19.0) * sin(uZeit * 1.7 + vWP.x * 0.3);
+      fotoGlutC = c * smoothstep(0.03, 0.2, c.r - c.b * 1.4) * glut * (0.55 + 0.9 * smoothstep(0.62, 0.9, fl)) * zuck * 2.2; } }
   diffuseColor.rgb = mix(diffuseColor.rgb, c, bW); }`;
 const GRAS_FADE_GLSL = `
 #ifdef USE_INSTANCING
@@ -182,7 +186,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
     const foto = boden && !!BODEN_FOTO.tex; if (foto) sh.uniforms.uFoto = { value: BODEN_FOTO.tex };
     sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (foto ? 'attribute vec4 aB1; attribute vec4 aB2; attribute vec4 aB3; attribute vec4 aB4; attribute vec4 aWeg; varying vec4 vB1; varying vec4 vB2; varying vec4 vB3; varying vec4 vB4; varying vec4 vWeg;\n' : '') + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (foto ? '\nvB1 = aB1; vB2 = aB2; vB3 = aB3; vB4 = aB4; vWeg = aWeg;' : '') + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
     sh.fragmentShader = 'uniform sampler2D uLicht; uniform vec2 uBlick; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + (boden ? sh.fragmentShader.replace('void main() {', HEX_GLSL + (foto ? FOTO_DEKL() : '') + '\nvoid main() {').replace('#include <map_fragment>', BODEN_GLSL) : sh.fragmentShader).replace('#include <color_fragment>', '#include <color_fragment>\n' + (foto ? FOTO_GLSL() : '') + '\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);\n' + (foto ? 'diffuseColor.rgb = mix(diffuseColor.rgb, fotoSchnee, fotoSchneeW);\n' : '') + DUNST_GLSL).replace('#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
+      `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${foto ? '\ntotalEmissiveRadiance += fotoGlutC * (0.35 + 0.9 * uNacht);' : ''}${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
     if (maske) { // unter fertigen Kacheln ausblenden
       sh.uniforms.uMaske = { value: maske };
       sh.fragmentShader = 'uniform sampler2D uMaske;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `if (texture2D(uMaske, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r > ${schwelle.toFixed(2)}) discard;\n#include <clipping_planes_fragment>`);
@@ -273,8 +277,11 @@ const wasserGL = () => new THREE.ShaderMaterial({
       float durch = exp(-vT * 0.7); // Durchsicht nach Beer-Lambert: flach sieht man den Grund, tief wird das Wasser dunkel und undurchsichtig
       vec3 c = mix(mix(flach, uTief * (0.75 - 0.35 * (1.0 - durch)), smoothstep(0.0, 0.85, 1.0 - durch)), himmel, fr * 0.8);
       float sd = clamp(dot(R, uSonne), 0.0, 1.0); c += uSonneC * (pow(sd, 220.0) * 6.0 + pow(sd, 24.0) * 0.4);
-      float sch = smoothstep(0.16, 0.0, tiefe + (rausch(p * 3.0 + t * 0.15) - 0.5) * 0.5) * (0.35 + 0.65 * rausch(p * 6.0 - t * 0.3)) * 0.55; // weicher, ungleichmäßiger Uferschaum
-      c = mix(c, vec3(0.92, 0.95, 0.92) * (0.55 + 0.45 * (1.0 - uNacht)), clamp(sch, 0.0, 1.0) * 0.8);
+      // Uferschaum: stehender Saum direkt am Ufer und eine Schaumkante, die mit den Wellen vor- und zurückläuft; aufgelöst in Blasen und Flecken
+      float lap = 0.5 + 0.5 * sin(t * 1.1 + rausch(p * 0.35) * 6.28), kante = smoothstep(0.07, 0.0, abs(vT - (0.025 + 0.11 * lap) + (rausch(p * 2.0 + t * 0.1) - 0.5) * 0.05));
+      float saum = smoothstep(0.07, 0.0, vT + (rausch(p * 3.0 + t * 0.15) - 0.5) * 0.04), blasen = smoothstep(0.32, 0.72, rausch(p * 9.0 + vec2(t * 0.2, -t * 0.15)) * 0.6 + rausch(p * 23.0 - t * 0.4) * 0.4);
+      float sch = clamp((kante * (0.55 + 0.45 * lap) + saum * 0.8) * blasen * (0.7 + 0.3 * rausch(p * 1.3 + t * 0.05)), 0.0, 1.0);
+      c = mix(c, vec3(0.92, 0.95, 0.92) * (0.5 + 0.5 * (1.0 - uNacht)), sch * 0.85);
       float lm = texture2D(uLicht, (vW.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r; c += uLichtFarbe * lm * lm * uNacht * 0.35;
       float alpha = clamp(0.04 + (1.0 - durch) * 0.9 + fr * 0.26 + sch * 0.45, 0.0, 1.0);
       gl_FragColor = vec4(c, alpha);

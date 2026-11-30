@@ -44,7 +44,7 @@ const fbm3 = Fn(([p0]: N[]) => {
 const bhash = (p: N): N => fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))).mul(43758.5453));
 
 // ---------- Fotoboden wie FOTO_GLSL in grafik.ts ----------
-function fotoBoden(ft: THREE.Texture): { c: N; w: N; schnee: N; schneeW: N } {
+function fotoBoden(ft: THREE.Texture): { c: N; w: N; schnee: N; schneeW: N; glutC: N } {
   const b1: N = attribute('aB1', 'vec4'), b2: N = attribute('aB2', 'vec4'), b3: N = attribute('aB3', 'vec4'), b4: N = attribute('aB4', 'vec4'), wg: N = attribute('aWeg', 'vec4'), vc: N = attribute('color', 'vec3'), fw: N[] = [b1.x, b1.y, b1.z, b2.x, b2.y, b2.z, b2.w, b3.x, b3.y, b3.z, b3.w, b4.x, b4.y, b4.z], Z = fw.length;
   let i1: N = float(0), v1: N = fw[0];
   for (let k = 1; k < Z; k++) { const c = fw[k].greaterThan(v1); i1 = select(c, float(k), i1); v1 = max(v1, fw[k]); }
@@ -87,7 +87,11 @@ function fotoBoden(ft: THREE.Texture): { c: N; w: N; schnee: N; schneeW: N } {
   c = (E ? c : mix(c, Lb.rgb, lw)).mul(b1.w).mul(FOTO_W.hell); // niedrige Grafikstufe ohne Laubdecke
   // Winter: Schneedecke als Foto (nach jahreszeit eingesetzt)
   const Sd0: N = lage(float(12), uv.mul(0.8).add(0.3)), Sd: N = vec4(Sd0.rgb.mul(mix(vec3(1, 1, 1), texture(ft, ug.mul(0.1)).depth(int(16)).rgb.div(vec3(...BODEN_MITTEL[12])), 0.35)), Sd0.a), schnee: N = Sd.rgb.mul(1.25).mul(b1.w.mul(0.25).add(0.75)), schneeW: N = smoothstep(0.55, 0.95, normalWorld.y).mul(uWi).mul(0.95).mul(bW);
-  return { c, w: bW, schnee, schneeW };
+  // Lavarand glüht (wie in FOTO_GLSL): Anteil Lava/Kruste, heiße Stellen, flackernd
+  const glut: N = select(i1.equal(15), g1, float(0)).add(select(i2.equal(15), g2, float(0))).add(select(i1.equal(14), g1, float(0)).add(select(i2.equal(14), g2, float(0))).mul(0.3)).div(gs).mul(bW);
+  const fl: N = texture(ft, positionWorld.xz.mul(0.09).add(vec2(uZeit.mul(0.021), uZeit.mul(-0.017)))).depth(int(1)).a, zuck: N = sin(uZeit.mul(3.1).add(fl.mul(19))).mul(sin(uZeit.mul(1.7).add(positionWorld.x.mul(0.3)))).mul(0.2).add(0.8);
+  const glutC: N = c.mul(smoothstep(0.03, 0.2, c.x.sub(c.z.mul(1.4)))).mul(glut).mul(smoothstep(0.62, 0.9, fl).mul(0.9).add(0.55)).mul(zuck).mul(2.2);
+  return { c, w: bW, schnee, schneeW, glutC };
 }
 
 // ---------- Jahreszeit (wie JAHR_GLSL) ----------
@@ -136,6 +140,7 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
   // Durchleuchten: Laub glüht, wenn man gegen die Sonne schaut (wie in licht() in grafik.ts)
   const rueck = pow(clamp(dot(normalize(cameraPosition.sub(positionWorld)).negate(), uSonne), 0, 1), 2.2);
   m.emissiveNode = durch > 0 ? nachts.add(diffuseColor.rgb.mul(uSonneC).mul(rueck).mul(durch)) : nachts;
+  if (foto) m.emissiveNode = (m.emissiveNode as N).add(foto.glutC.mul(uNacht.mul(0.9).add(0.35))); // Lavarand glüht
   if (maske) { m.opacityNode = select(texture(maske, weltUV(positionWorld)).r.greaterThan(schwelle), float(0), float(1)); m.alphaTest = 0.5; }
   return m;
 }
@@ -157,8 +162,13 @@ function wasser(): THREE.Material {
     const durch = exp(tiefeA.mul(-0.7)); // Durchsicht nach Beer-Lambert (gleiche Rechnung wie wasserGL)
     const c = mix(mix(flach, uTief.mul(durch.oneMinus().mul(-0.35).add(0.75)), smoothstep(0, 0.85, durch.oneMinus())), himmel, fr.mul(0.8)).toVar();
     const sd = clamp(dot(R, uSonne), 0, 1); c.addAssign(uSonneC.mul(pow(sd, 220).mul(6).add(pow(sd, 24).mul(0.4))));
-    const sch = smoothstep(0.16, 0, tiefe.add(rausch(p.mul(3).add(t.mul(0.15))).sub(0.5).mul(0.5))).mul(rausch(p.mul(6).sub(t.mul(0.3))).mul(0.65).add(0.35)).mul(0.55);
-    c.assign(mix(c, vec3(0.92, 0.95, 0.92).mul(uNacht.oneMinus().mul(0.45).add(0.55)), clamp(sch, 0, 1).mul(0.8)));
+    // Uferschaum wie in wasserGL(): stehender Saum und laufende Schaumkante, in Blasen aufgelöst
+    const lap = sin(t.mul(1.1).add(rausch(p.mul(0.35)).mul(6.28))).mul(0.5).add(0.5);
+    const kante = smoothstep(0.07, 0, abs(tiefeA.sub(lap.mul(0.11).add(0.025)).add(rausch(p.mul(2).add(t.mul(0.1))).sub(0.5).mul(0.05))));
+    const saum = smoothstep(0.07, 0, tiefeA.add(rausch(p.mul(3).add(t.mul(0.15))).sub(0.5).mul(0.04)));
+    const blasen = smoothstep(0.32, 0.72, rausch(p.mul(9).add(vec2(t.mul(0.2), t.mul(-0.15)))).mul(0.6).add(rausch(p.mul(23).sub(t.mul(0.4))).mul(0.4)));
+    const sch = clamp(kante.mul(lap.mul(0.45).add(0.55)).add(saum.mul(0.8)).mul(blasen).mul(rausch(p.mul(1.3).add(t.mul(0.05))).mul(0.3).add(0.7)), 0, 1);
+    c.assign(mix(c, vec3(0.92, 0.95, 0.92).mul(uNacht.oneMinus().mul(0.5).add(0.5)), sch.mul(0.85)));
     const lm = lichtWert(); c.addAssign(uLichtFarbe.mul(lm.mul(lm)).mul(uNacht).mul(0.35));
     const alpha = clamp(durch.oneMinus().mul(0.9).add(0.04).add(fr.mul(0.26)).add(sch.mul(0.45)), 0, 1);
     return vec4(c, alpha);

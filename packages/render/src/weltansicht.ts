@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CH, WR, NZ, NN, h3 } from '@runeboom/core';
+import { CH, WR, NZ, NN, h3, bodenHoehe, eckeHoehe } from '@runeboom/core';
 import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS, LICHT_U, UEB_KANAELE, uebFassung } from './grafik.ts';
 import { baueNatur, type BaumInstanzen } from './natur.ts';
 import { ATLAS, imposterBereit, imposterZelle, imposterKreuz } from './imposter.ts';
@@ -7,6 +7,7 @@ import { baumModellId, baumNetz } from './baeume.ts';
 import { bauChunk, uebersicht, type ChunkDaten, type UebersichtDaten } from './chunk.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bodenTex, bodenDetailTex } from './texturen.ts';
+import { WEG_FOTO } from './boden.ts';
 import WeltRechner from './welt.worker.ts?worker&inline';
 
 /**
@@ -59,11 +60,32 @@ export class WeltAnsicht {
   private strassen: number[][] = []; private strassenSig = '';
   setzeStrassen(l: number[][], neuBauen = true): void {
     const sig = l.map((p) => p.length + ':' + p.slice(0, 4).join(',')).join('|'); if (sig === this.strassenSig) return;
-    const alt = this.strassen; this.strassen = l; this.strassenSig = sig; this.strassenWald();
+    const alt = this.strassen; this.strassen = l; this.strassenSig = sig; this.strassenWald(); this.strassenFern();
     if (!neuBauen) return;
     const ks = new Set<number>(); for (const p of [...alt, ...l]) for (let i = 0; i < p.length; i += 2) for (const dx of [-4, 4]) for (const dz of [-4, 4]) ks.add(Math.floor((p[i] + dx) / CH) * 1000 + Math.floor((p[i + 1] + dz) / CH));
     for (const k of ks) { const g = this.geladen.get(k); if (g) this.kachelNeu(g.cx, g.cz); }
   }
+  /** Straßen in der Fernsicht: Band über der Übersicht (unter geladenen Kacheln ausgeblendet, dort zeichnet der Boden sie selbst) */
+  private strassenNetz: THREE.Mesh | null = null;
+  private strassenFern(): void {
+    if (this.strassenNetz) { weg(this.strassenNetz); this.strassenNetz = null; }
+    if (!WEG_FOTO.tex || !this.strassen.length) return;
+    const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [], hb = 1.35, L = 1.5 * 2.7 * 1.72;
+    const hoeheUeb = (x: number, z: number): number => { const gx = (x + WR) / 4, gz = (z + WR) / 4, i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, e = (a: number, b: number) => eckeHoehe(-WR + a * 4, -WR + b * 4); return (e(i, j) * (1 - fx) + e(i + 1, j) * fx) * (1 - fz) + (e(i, j + 1) * (1 - fx) + e(i + 1, j + 1) * fx) * fz; };
+    for (const p of this.strassen) {
+      let s0 = 0; const n = p.length / 2, b = pos.length / 3;
+      for (let k = 0; k < n; k++) {
+        const a = Math.max(0, k - 1), c = Math.min(n - 1, k + 1), dx = p[c * 2] - p[a * 2], dz = p[c * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, x = p[k * 2], z = p[k * 2 + 1];
+        if (k) s0 += Math.hypot(x - p[k * 2 - 2], z - p[k * 2 - 1]);
+        for (const sgn of [-1, 1]) { const qx = x + nx * hb * sgn, qz = z + nz * hb * sgn; pos.push(qx, Math.max(bodenHoehe(qx, qz), hoeheUeb(qx, qz)) + 0.35, qz); nor.push(0, 1, 0); uv.push(s0 / L, sgn < 0 ? 0.2 : 0.8); }
+        if (k) { const v = b + k * 2; idx.push(v - 2, v, v - 1, v - 1, v, v + 1); }
+      }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeBoundingSphere();
+    const mat = this.STRASSE_MAT ??= FABRIK.licht({ map: WEG_FOTO.tex, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, 1.2, this.maskeTex, 0.25);
+    this.strassenNetz = new THREE.Mesh(geo, mat); this.strassenNetz.receiveShadow = true; this.gruppe.add(this.strassenNetz);
+  }
+  private STRASSE_MAT?: THREE.Material;
   /** grober Wald (Fernsicht): Bäume auf den Straßen ausblenden, wie in den Kacheln (chunk.ts) */
   private strassenWald(): void {
     if (!this.wald) return; const gesehen = new Set<number>();
@@ -387,7 +409,7 @@ export class WeltAnsicht {
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
   /** Radien je Zoomstufe (nah, mittel, weit, sehr weit): feine Kacheln, Kacheln mit Fernbild-Bäumen, Ladegrenze, feine Baumfassung */
-  private static ZR = { nah: [70, 70, 70, 45], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [44, 30, 0, 0], fern: [85, 65, 45, 0], weit: [150, 165, 180, 160], fels: [40, 0, 0, 0] };
+  private static ZR = { nah: [70, 70, 70, 70], mittel: [185, 185, 185, 185], laden: [210, 210, 210, 210], baum: [44, 30, 0, 0], fern: [85, 65, 45, 0], weit: [150, 165, 180, 160], fels: [40, 0, 0, 0] };
   private zoom = 0;
   /** Zoomstufe mit 10 % Puffer an jeder Grenze, damit nichts beim leichten Zoomen hin- und herspringt */
   private zoomStufe(dist: number): number { const G = [85, 180, 420]; let s = this.zoom; while (s < 3 && dist > G[s] * 1.1) s++; while (s > 0 && dist < G[s - 1] * 0.9) s--; this.zoom = s; return s; }
