@@ -184,7 +184,7 @@ export function bodenNetz(cx: number, cz: number, fein: boolean, S: (x: number, 
     const mulde = Math.max(0, (bodenHoehe(wx - 1, wz) + bodenHoehe(wx + 1, wz) + bodenHoehe(wx, wz - 1) + bodenHoehe(wx, wz + 1)) / 4 - bodenHoehe(wx, wz));
     const streu = Math.min(0.7, occ * 1.1), schatten = (1 - Math.min(0.34, occ)) * (1 - Math.min(0.2, mulde * 0.7)), col = farbeAn(wx, wz, h, nm[1], S, sd, gw, occ).map((q, k) => (q + ([0.2, 0.12, 0.055][k] - q) * streu * 0.55) * 1.4 * schatten * (k === 2 ? 1.0 + (1 - schatten) * 0.25 : k === 0 ? 1 - (1 - schatten) * 0.1 : 1));
     uvk[(a * V + b) * 2] = wx / 6; uvk[(a * V + b) * 2 + 1] = wz / 6; p[o] = lx; p[o + 1] = h; p[o + 2] = lz; nn[o] = nm[0]; nn[o + 1] = nm[1]; nn[o + 2] = nm[2]; c[o] = col[0]; c[o + 1] = col[1]; c[o + 2] = col[2];
-    { const q = (a * V + b) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = schatten * (1 - streu * 0.35) * (0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63)); b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = gw[6];
+    { const q = (a * V + b) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = schatten * (1 - streu * 0.35) * (0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63)) * (gw[6] > 0.99 ? 0.5 : 1); // Grund unter Wasser dunkler b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = gw[6];
       const sp = S(Math.floor(wx), Math.floor(wz)); if (sp && sp.a !== 'w') { wegAn(wx, wz, wa); wg[q] = wa[0]; wg[q + 1] = wa[1]; wg[q + 2] = wa[2]; wg[q + 3] = wa[3]; } } // .w: Licht (Verdeckung, Flecken)
   }
   const idx: number[] = [], skp: number[] = [], skn: number[] = [], skc: number[] = [], ski: number[] = [];
@@ -241,7 +241,7 @@ export function uebersichtNetz(N: number, Z: number, farbe: Uint8Array, hoch: Fl
     let r = 0, g = 0, b = 0, k = 0;
     for (const [a, bb] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) { const q = zelle(a, bb); if (q < 0) continue; r += zf[q * 3]; g += zf[q * 3 + 1]; b += zf[q * 3 + 2]; k++; }
     if (!k) { c[o] = RAND[0]; c[o + 1] = RAND[1]; c[o + 2] = RAND[2]; continue; }
-    { let wn = false; for (const [a, bb] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (a >= 0 && bb >= 0 && a < N && bb < N && art[bb * N + a] === 1) wn = true; uebersichtGewichte(gw, wx, wz, nn[o + 1], wn, sd); const q = (i * V + j) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = 0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63); b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = gw[6]; }
+    { let wn = false; for (const [a, bb] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (a >= 0 && bb >= 0 && a < N && bb < N && art[bb * N + a] === 1) wn = true; uebersichtGewichte(gw, wx, wz, nn[o + 1], wn, sd); const q = (i * V + j) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = (0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63)) * (gw[6] > 0.99 ? 0.5 : 1); b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = gw[6]; }
     const m = 0.85 + 0.3 * fbm(wx, wz, 0.12, sd + 51), steil = glatt(0.25, 0.5, 1 - nn[o + 1]) * 0.5;
     r = (r / k) * m; g = (g / k) * m; b = (b / k) * m;
     c[o] = (r + (FELS[0] - r) * steil) * 1.7; c[o + 1] = (g + (FELS[1] - g) * steil) * 1.7; c[o + 2] = (b + (FELS[2] - b) * steil) * 1.7;
