@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FELS_FOTO } from './boden.ts';
 import { FABRIK, GLOW } from './grafik.ts';
 import { baumNetz, baumArtZuordnen, baumZahl, baumModellId } from './baeume.ts';
 import { ATLAS, imposterBereit, imposterZelle } from './imposter.ts';
@@ -323,6 +324,7 @@ function felsbrocken(sx: number, sy: number, sz: number, x: number, y: number, z
     const unten = Math.min(1, Math.max(0, ((py - y) / sy + 0.45) * 1.8)); c.multiplyScalar(0.62 + 0.38 * unten); // feuchter, dunkler Fuß
     const m = Math.min(1, Math.max(0, (ny - 0.32) * 2.2)) * (0.45 + 0.7 * n) + Math.max(0, 0.18 - (py - y) / sy) * 0.4; // Moos oben und im Fuß
     if (m > 0.05) c.lerp(fein > 0.55 ? moos2 : moos, Math.min(0.95, m));
+    if (FELS_FOTO.length) { const k = (0.6 + 0.4 * unten) * (0.88 + 0.24 * n) * 1.3; return c.setRGB(k, k * 0.99, k * 0.97); } // Foto bringt Farbe, Moos und Flechten; hier nur feuchter Fuß und Helligkeit
     return c.multiplyScalar(1.7);
   });
   // UV: Würfelprojektion nach der Hauptachse der Normalen, damit die Gesteinstextur nicht gedehnt wird
@@ -427,11 +429,11 @@ function kristall(v: number): THREE.BufferGeometry {
 }
 const BLUMEN = ['#dcc878', '#c880a8', '#96b8d8', '#ece8e0'];
 const NETZE: (Map<string, THREE.BufferGeometry> | null)[] = [null, null];
-let MAT: { fest: THREE.Material; gras: THREE.Material; halm: THREE.Material; laub: THREE.Material; nadel: THREE.Material } | null = null;
+let MAT: { fest: THREE.Material; fels: THREE.Material[]; gras: THREE.Material; halm: THREE.Material; laub: THREE.Material; nadel: THREE.Material } | null = null;
 /** Netze je Detailstufe (1 = nah, fein; 0 = mittlere Entfernung, wenige Dreiecke); einmal je Art, geteilt von allen Kacheln */
 /** Zahl der Varianten je Art (prozedural erzeugt, Instanzen wählen eine aus) */
 // weniger Varianten = weniger Zeichenaufrufe (jede Variante je Kachel ist ein eigener Aufruf, bei WebGPU doppelt durch den Schattendurchgang)
-const NV: Record<number, number> = { [NAT.laub]: 16, [NAT.tanne]: 12, [NAT.herbst]: 16, [NAT.leucht]: 8, [NAT.busch]: 5, [NAT.tot]: 2, [NAT.fels]: 3, [NAT.gras]: 3, [NAT.blume]: 2, [NAT.farn]: 2, [NAT.bluete]: 2, [NAT.schilf]: 2, [NAT.kristall]: 3, [NAT.stumpf]: 3, [NAT.setzling]: 3 };
+const NV: Record<number, number> = { [NAT.laub]: 16, [NAT.tanne]: 12, [NAT.herbst]: 16, [NAT.leucht]: 8, [NAT.busch]: 5, [NAT.tot]: 2, [NAT.fels]: 4, [NAT.gras]: 3, [NAT.blume]: 2, [NAT.farn]: 2, [NAT.bluete]: 2, [NAT.schilf]: 2, [NAT.kristall]: 3, [NAT.stumpf]: 3, [NAT.setzling]: 3 };
 /** Netz einer Art und Variante, erst beim ersten Bedarf gebaut (die Baumgerüste kosten etwas Rechenzeit) */
 function netzFuer(fein: boolean, key: string): THREE.BufferGeometry | undefined {
   const L = fein ? 1 : 0, cache = (NETZE[L] ??= new Map<string, THREE.BufferGeometry>()); let g = cache.get(key); if (g) return g;
@@ -455,8 +457,9 @@ function netzFuer(fein: boolean, key: string): THREE.BufferGeometry | undefined 
   }
   if (g) cache.set(key, g); return g;
 }
-function material(): { fest: THREE.Material; gras: THREE.Material; halm: THREE.Material; laub: THREE.Material; nadel: THREE.Material } {
+function material(): NonNullable<typeof MAT> {
   return MAT ??= {
+    fels: FELS_FOTO.map((t) => FABRIK.licht({ vertexColors: true, map: t, roughness: 0.88, metalness: 0 }, 1.2)), // Gesteinsfotos je Variante (boden.ts)
     // Halmbüschel: kaum Wind (kleine Büschel), Ausdünnen mit dem Abstand (fade)
     halm: FABRIK.licht({ vertexColors: true, roughness: 0.92, metalness: 0 }, 0.6, undefined, 0.5, 0.1, [0.022, 2.4, 5], true),
     fest: FABRIK.licht({ vertexColors: true, map: felsTex(), roughness: 0.9, metalness: 0 }, 1.2), gras: FABRIK.licht({ vertexColors: true, map: grasTex(), alphaTest: 0.4, alphaToCoverage: true, roughness: 0.85, metalness: 0 }, 1.2, undefined, 0.5, 0.7, [0.05, 2.0, 0.94]),
@@ -535,7 +538,7 @@ export function baueNatur(liste: Float32Array, schatten: boolean, baeume?: BaumI
       continue;
     }
     const geo = netzFuer(schatten, key); if (!geo) continue; const klein = art === NAT.gras || art === NAT.blume || art === NAT.farn || art === NAT.schilf || art === NAT.kristall;
-    const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : art === NAT.gras ? M.halm : klein ? M.gras : art === NAT.fels || art === NAT.stumpf ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
+    const mesh = new THREE.InstancedMesh(geo, art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : art === NAT.gras ? M.halm : klein ? M.gras : art === NAT.fels && M.fels.length ? M.fels[v % M.fels.length] : art === NAT.fels || art === NAT.stumpf ? M.fest : art === NAT.tanne ? M.nadel : M.laub, idx.length);
     fuelle(mesh, idx, art); mesh.userData.art = art; mesh.castShadow = schatten && !klein;
     if (klein && art !== NAT.gras && art !== NAT.kristall) mesh.userData.klein = true;
     if (art === NAT.gras) {

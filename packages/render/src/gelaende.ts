@@ -34,16 +34,19 @@ function segAbstand(px: number, pz: number, x0: number, z0: number, x1: number, 
 /** Fotoböden der Übersicht (Fernsicht): wie bodenGewichte, aber ohne Bäume/Wege/Gebäude der Kachel (die liegen nur nah), w = Wassernachbar */
 function uebersichtGewichte(gw: number[], wx: number, wz: number, ny: number, wasser: boolean, sd: number): void {
   gw.fill(0); const s = spalte(Math.floor(wx), Math.floor(wz)); if (!s) return; const art = s.a;
-  if (art === 'w') { gw[6] = 1; return; } if (art === 'l' || art === 'schnee' || art === 'asche') return;
-  const n = fbm(wx, wz, 0.35, sd + 61) - 0.5, m3 = fbm(wx, wz, 0.18, sd + 33), wf = fbm(wx, wz, 0.045, sd + 20) + n * 0.05;
-  let rest = 1; const nimm = (v: number): number => { const a = Math.min(rest, v); rest -= a; return a; };
-  gw[6] = nimm(wasser ? 0.7 : 0); gw[4] = nimm((1 - glatt(5, 12, s.db + n * 6)) * 0.85); gw[3] = nimm(art !== 'gras' && art !== 'fels' ? 0.7 : glatt(0.66, 0.8, m3 + n * 0.25) * 0.8);
-  gw[5] = nimm(art === 'fels' ? 1 : glatt(0.2, 0.4, 1 - ny + n * 0.12)); const wald = glatt(0.575, 0.62, wf); gw[2] = nimm(wald); gw[1] = nimm(glatt(0.52, 0.575, wf) * 0.85 * (1 - wald)); gw[0] = rest;
+  let rest = 1; const nimm = (v: number): number => { const a = Math.min(rest, Math.max(0, v)); rest -= a; return a; };
+  if (art === 'w') { uferVerteilen(gw, 1, wx, wz, sd, nimm); return; } if (art === 'l') { gw[G.lava] = 1; return; }
+  const n = fbm(wx, wz, 0.35, sd + 61) - 0.5, m3 = fbm(wx, wz, 0.18, sd + 33), wf = fbm(wx, wz, 0.045, sd + 20) + n * 0.05, steil = glatt(0.2, 0.4, 1 - ny + n * 0.12);
+  if (art === 'schnee') { gw[G.geroell] = nimm(steil * 0.8); gw[G.schnee] = rest; return; }
+  if (art === 'asche') { gw[G.kruste] = nimm(glatt(0.62, 0.75, fbm(wx, wz, 0.08, sd + 66)) * 0.6); gw[G.asche] = rest; return; }
+  if (wasser) uferVerteilen(gw, 0.7, wx, wz, sd, nimm);
+  gw[G.dorf] = nimm((1 - glatt(5, 12, s.db + n * 6)) * 0.85); gw[G.pfad] = nimm(art !== 'gras' && art !== 'fels' ? 0.7 : glatt(0.66, 0.8, m3 + n * 0.25) * 0.8);
+  gw[G.geroell] = nimm(art === 'fels' ? 1 : steil); const wald = glatt(0.575, 0.62, wf); gw[G.wald] = nimm(wald); gw[G.moos] = nimm(glatt(0.52, 0.575, wf) * 0.85 * (1 - wald)); gw[G.wiese] = rest;
 }
-export interface BodenNetz { p: Float32Array; n: Float32Array; c: Float32Array; i: Uint32Array; uv: Float32Array; b1?: Float32Array; b2?: Float32Array; weg?: Float32Array }
+export interface BodenNetz { p: Float32Array; n: Float32Array; c: Float32Array; i: Uint32Array; uv: Float32Array; b1?: Float32Array; b2?: Float32Array; b3?: Float32Array; b4?: Float32Array; weg?: Float32Array }
 /** Fotoböden (Reihenfolge der Ebenen im Texturstapel, siehe boden.ts): Gewichte je Eckpunkt in b1 (Wiese, Moos, Waldboden, Licht) und b2 (Pfad, Dorf, Geröll, Ufer); dahinter das Straßenband (weg: entlang, quer, halbe Breite, Pflaster 0/1);
  *  Rest auf 1 = alter Boden (Vertexfarbe × Muster) für Schnee, Asche, Lava, Wassergrund */
-export const BODEN_ARTEN = ['wiese', 'moos', 'wald', 'pfad', 'dorf', 'geroell', 'ufer', 'wegerde', 'pflaster'] as const;
+export const BODEN_ARTEN = ['wiese', 'moos', 'wald', 'pfad', 'dorf', 'geroell', 'ufer', 'wegerde', 'pflaster', 'sand', 'sandstein', 'schlamm', 'schnee', 'asche', 'kruste', 'lava', 'schnee2', 'laub1', 'laub2', 'laub3', 'schneedecke'] as const;
 
 const klemme = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const glatt = (a: number, b: number, t: number) => { const u = klemme((t - a) / (b - a)); return u * u * (3 - 2 * u); };
@@ -120,27 +123,44 @@ export function farbeAn(wx: number, wz: number, hv: number, ny: number, S: (x: n
 }
 /** Anteile der Fotoböden an einer Stelle (siehe BODEN_ARTEN): Wald/Moos aus der Verdeckung durch Bäume, Pfad aus Wegen und Trampelpfaden,
  *  Dorf um Gebäude, Geröll an Steilhängen, auf Fels und im Uferkies; die Wiese füllt den Rest. Ränder unregelmäßig über Rauschen. */
+/** Plätze der Bodenarten in den Gewichten (gw) – Reihenfolge der Attribute aB1.xyz, aB2.xyzw, aB3.xyzw, aB4.xyz; Ebene im Texturstapel: k < 7 → k, sonst k + 2 */
+export const G = { wiese: 0, moos: 1, wald: 2, pfad: 3, dorf: 4, geroell: 5, ufer: 6, sand: 7, sandstein: 8, schlamm: 9, schnee: 10, asche: 11, kruste: 12, lava: 13 } as const;
+export const GZAHL = 14;
+/** Uferart nach großem Rauschen: Schlammufer, Kiesufer (Kies + Sand mit Steinen) oder Sandstrand; verteilt einen Anteil weich auf die vier Böden */
+function uferVerteilen(gw: number[], anteil: number, wx: number, wz: number, sd: number, nimm: (v: number) => number): void {
+  const typ = fbm(wx, wz, 0.03, sd + 64), schl = glatt(0.46, 0.36, typ), sand = glatt(0.54, 0.64, typ), kies = Math.max(0, 1 - schl - sand), st = glatt(0.4, 0.6, fbm(wx, wz, 0.2, sd + 65));
+  gw[G.schlamm] += nimm(anteil * schl); gw[G.sand] += nimm(anteil * sand); gw[G.ufer] += nimm(anteil * kies * (1 - st * 0.6)); gw[G.sandstein] += nimm(anteil * kies * st * 0.6);
+}
+function lavaAbstand(wx: number, wz: number, S: (x: number, z: number) => Spalte | null, r = 3): number {
+  let d = 99; for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) { const q = S(Math.floor(wx) + dx, Math.floor(wz) + dz); if (q && q.a === 'l') d = Math.min(d, Math.hypot(Math.floor(wx) + dx + 0.5 - wx, Math.floor(wz) + dz + 0.5 - wz) - 0.5); }
+  return d;
+}
 function bodenGewichte(gw: number[], wx: number, wz: number, art: string, db: number, ny: number, occ: number, S: (x: number, z: number) => Spalte | null, m1: number, m3: number, sd: number): void {
-  if (art === 'w') { gw[6] = 1; return; } // Grund unter dem Wasser: Uferkies
-  if (art === 'l' || art === 'schnee' || art === 'asche') return;
-  const n = fbm(wx, wz, 0.35, sd + 61) - 0.5, n2 = fbm(wx, wz, 0.09, sd + 62) - 0.5;
-  let moos = 0, wald = 0, pfad = 0, dorf = 0, geroell = 0, ufer = 0;
+  let rest = 1; const nimm = (v: number): number => { const a = Math.min(rest, Math.max(0, v)); rest -= a; return a; };
+  if (art === 'w') { uferVerteilen(gw, 1, wx, wz, sd, nimm); return; } // Grund unter dem Wasser wie das Ufer daneben
+  if (art === 'l') { gw[G.lava] = 1; return; }
+  const n = fbm(wx, wz, 0.35, sd + 61) - 0.5, n2 = fbm(wx, wz, 0.09, sd + 62) - 0.5, steil = glatt(0.2, 0.4, 1 - ny + n * 0.12);
+  if (art === 'schnee') { gw[G.geroell] = nimm(steil * 0.8); gw[G.schnee] = rest; return; }
+  if (art === 'asche') { // Lavarand: glühender Rand, abgekühlte Kruste, dann Asche/Basalt
+    const dl = lavaAbstand(wx, wz, S); gw[G.lava] = nimm(glatt(0.9, 0.05, dl + n * 0.5)); gw[G.kruste] = nimm(glatt(2.6 + m3, 0.5, dl + n * 1.2)); gw[G.asche] = rest; return;
+  }
+  let moos = 0, wald = 0, pfad = 0, dorf = 0, geroell = 0, uferA = 0, nass = 0;
   if (art === 'fels') geroell = 1;
   else if (art !== 'gras') pfad = 0.7; // Sand, Erde
   const wf = fbm(wx, wz, 0.045, sd + 20) + n * 0.05 + occ * 0.06; // Waldfeld wie deko() in welt.ts (dort stehen die dichten Wälder)
   wald = Math.max(glatt(0.575, 0.62, wf), glatt(0.45, 0.75, occ + n * 0.3) * 0.8); moos = Math.max(glatt(0.52, 0.575, wf) * 0.85, glatt(0.12, 0.32, occ + n * 0.25) * 0.7) * (1 - wald) + glatt(0.6, 0.78, m3 + n2 * 0.3) * 0.3;
-  // Ufer: feucht → Moos, Kiesband → Geröll
+  // Ufer: nasser Schlammsaum direkt am Wasser, dahinter Uferband (Schlamm, Kies, Sand – je nach Uferabschnitt), dann feuchtes Moos
   let dw = 99; for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { const q = S(Math.floor(wx) + dx, Math.floor(wz) + dz); if (q && q.a === 'w') dw = Math.min(dw, Math.hypot(Math.floor(wx) + dx + 0.5 - wx, Math.floor(wz) + dz + 0.5 - wz) - 0.5); }
-  if (dw < 4) { ufer = glatt(1.3 + 1.0 * m3, 0.15, dw + n * 1.1); moos = Math.max(moos, glatt(3.2, 1.2, dw + n * 1.5) * (1 - ufer) * 0.8); }
-  geroell = Math.max(geroell, glatt(0.2, 0.4, 1 - ny + n * 0.12)); // Steilhang
+  if (dw < 4) { nass = glatt(0.55 + 0.4 * m3, 0.0, dw + n * 0.5); uferA = glatt(1.6 + 1.4 * m3, 0.2, dw + n * 1.1); moos = Math.max(moos, glatt(3.2, 1.2, dw + n * 1.5) * (1 - uferA) * 0.8); }
+  geroell = Math.max(geroell, steil); // Steilhang
   // die Straße vom Riss zur Burg ist ein Band entlang der Wegrichtung (wegAn); hier Trampelpfade zwischen Gebäuden und kahle Stellen
   pfad = Math.max(pfad, glatt(0.66, 0.8, m3 + n * 0.25) * 0.8); // kahle Stellen
   if (TRAMPEL.length) { let w = 0; for (let i = 0; i < TRAMPEL.length; i += 5) w = Math.max(w, glatt(1.5, 0.35, segAbstand(wx, wz, TRAMPEL[i], TRAMPEL[i + 1], TRAMPEL[i + 2], TRAMPEL[i + 3]) + n * 1.1) * TRAMPEL[i + 4]); if (db < 24 && m1 + n > 0.55) dorf = Math.max(dorf, w); else pfad = Math.max(pfad, w); }
   if (BAUTEN.length) { let w = 0; for (let i = 0; i < BAUTEN.length; i += 5) { const dx = Math.max(BAUTEN[i] - wx, 0, wx - (BAUTEN[i] + BAUTEN[i + 2])), dz = Math.max(BAUTEN[i + 1] - wz, 0, wz - (BAUTEN[i + 1] + BAUTEN[i + 3])); w = Math.max(w, glatt(3.6, 0.8, Math.hypot(dx, dz) + n * 2.4 + n2 * 2)); } dorf = Math.max(dorf, w); }
   dorf = Math.max(dorf, (1 - glatt(5, 12, db + n * 6)) * 0.85); // Platz direkt an der Burg
-  // Vorrang: Dorf > Pfad > Geröll > Wald > Moos > Wiese (jede Lage nimmt vom Rest)
-  let rest = 1; const nimm = (v: number): number => { const a = Math.min(rest, v); rest -= a; return a; };
-  gw[6] = nimm(ufer); gw[4] = nimm(dorf); gw[3] = nimm(pfad); gw[5] = nimm(geroell); gw[2] = nimm(wald); gw[1] = nimm(moos); gw[0] = art === 'gras' || art === 'fels' ? rest : nimm(rest * 0.6);
+  // Vorrang: nasser Saum > Ufer > Dorf > Pfad > Geröll > Wald > Moos > Wiese (jede Lage nimmt vom Rest)
+  gw[G.schlamm] = nimm(nass); uferVerteilen(gw, uferA, wx, wz, sd, nimm);
+  gw[G.dorf] = nimm(dorf); gw[G.pfad] = nimm(pfad); gw[G.geroell] = nimm(geroell); gw[G.wald] = nimm(wald); gw[G.moos] = nimm(moos); gw[G.wiese] = art === 'gras' || art === 'fels' ? rest : nimm(rest * 0.6);
 }
 
 
@@ -172,7 +192,7 @@ function wegAn(wx: number, wz: number, aus: number[]): void {
 /** Boden einer Kachel. fein: 2 × 2 Eckpunkte je Block mit feinem Farbrauschen und leichten Unebenheiten, sonst 1 × 1. */
 export function bodenNetz(cx: number, cz: number, fein: boolean, S: (x: number, z: number) => Spalte | null, quellen: number[] = []): BodenNetz {
   const ox = cx * CH, oz = cz * CH, R = fein ? 2 : 1, M = CH * R, V = M + 1, sd = seed();
-  const p = new Float32Array(V * V * 3), nn = new Float32Array(V * V * 3), c = new Float32Array(V * V * 3), uvk = new Float32Array(V * V * 2), b1 = new Float32Array(V * V * 4), b2 = new Float32Array(V * V * 4), wg = new Float32Array(V * V * 4), gw = [0, 0, 0, 0, 0, 0, 0], wa = [0, 0, 0, 0];
+  const p = new Float32Array(V * V * 3), nn = new Float32Array(V * V * 3), c = new Float32Array(V * V * 3), uvk = new Float32Array(V * V * 2), b1 = new Float32Array(V * V * 4), b2 = new Float32Array(V * V * 4), b3 = new Float32Array(V * V * 4), b4 = new Float32Array(V * V * 4), wg = new Float32Array(V * V * 4), gw = new Array<number>(14).fill(0), wa = [0, 0, 0, 0];
   for (let a = 0; a < V; a++) for (let b = 0; b < V; b++) {
     const lx = a / R, lz = b / R, wx = ox + lx, wz = oz + lz;
     let h = bodenHoehe(wx, wz);
@@ -184,7 +204,7 @@ export function bodenNetz(cx: number, cz: number, fein: boolean, S: (x: number, 
     const mulde = Math.max(0, (bodenHoehe(wx - 1, wz) + bodenHoehe(wx + 1, wz) + bodenHoehe(wx, wz - 1) + bodenHoehe(wx, wz + 1)) / 4 - bodenHoehe(wx, wz));
     const streu = Math.min(0.7, occ * 1.1), schatten = (1 - Math.min(0.34, occ)) * (1 - Math.min(0.2, mulde * 0.7)), col = farbeAn(wx, wz, h, nm[1], S, sd, gw, occ).map((q, k) => (q + ([0.2, 0.12, 0.055][k] - q) * streu * 0.55) * 1.4 * schatten * (k === 2 ? 1.0 + (1 - schatten) * 0.25 : k === 0 ? 1 - (1 - schatten) * 0.1 : 1));
     uvk[(a * V + b) * 2] = wx / 6; uvk[(a * V + b) * 2 + 1] = wz / 6; p[o] = lx; p[o + 1] = h; p[o + 2] = lz; nn[o] = nm[0]; nn[o + 1] = nm[1]; nn[o + 2] = nm[2]; c[o] = col[0]; c[o + 1] = col[1]; c[o + 2] = col[2];
-    { const q = (a * V + b) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = schatten * (1 - streu * 0.35) * (0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63)) * (gw[6] > 0.99 ? 0.5 : 1); // Grund unter Wasser dunkler b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = gw[6];
+    { const q = (a * V + b) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = schatten * (1 - streu * 0.35) * (0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63)) * (S(Math.floor(wx), Math.floor(wz))?.a === 'w' ? 0.5 : 1); // Grund unter Wasser dunkler b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = gw[6]; b3.set(gw.slice(7, 11), q); b4[q] = gw[11]; b4[q + 1] = gw[12]; b4[q + 2] = gw[13];
       const sp = S(Math.floor(wx), Math.floor(wz)); if (sp && sp.a !== 'w') { wegAn(wx, wz, wa); wg[q] = wa[0]; wg[q + 1] = wa[1]; wg[q + 2] = wa[2]; wg[q + 3] = wa[3]; } } // .w: Licht (Verdeckung, Flecken)
   }
   const idx: number[] = [], skp: number[] = [], skn: number[] = [], skc: number[] = [], ski: number[] = [];
@@ -205,8 +225,8 @@ export function bodenNetz(cx: number, cz: number, fein: boolean, S: (x: number, 
   const vo = V * V, pp = new Float32Array(p.length + skp.length), n2 = new Float32Array(nn.length + skn.length), cc = new Float32Array(c.length + skc.length), ii = new Uint32Array(idx.length + ski.length);
   pp.set(p); pp.set(skp, p.length); n2.set(nn); n2.set(skn, nn.length); cc.set(c); cc.set(skc, c.length); ii.set(idx); for (let k = 0; k < ski.length; k++) ii[idx.length + k] = ski[k] + vo;
   const uu = new Float32Array(uvk.length + (skp.length / 3) * 2); uu.set(uvk);
-  const g1 = new Float32Array(pp.length / 3 * 4), g2 = new Float32Array(pp.length / 3 * 4), g3 = new Float32Array(pp.length / 3 * 4); g1.set(b1); g2.set(b2); g3.set(wg);
-  return { p: pp, n: n2, c: cc, i: ii, uv: uu, b1: g1, b2: g2, weg: g3 };
+  const L4 = pp.length / 3 * 4, g1 = new Float32Array(L4), g2 = new Float32Array(L4), g3 = new Float32Array(L4), g4 = new Float32Array(L4), g5 = new Float32Array(L4); g1.set(b1); g2.set(b2); g3.set(wg); g4.set(b3); g5.set(b4);
+  return { p: pp, n: n2, c: cc, i: ii, uv: uu, b1: g1, b2: g2, b3: g4, b4: g5, weg: g3 };
 }
 
 /** Wasser- und Lavaflächen einer Kachel: jede Spalte mit Becken und ihre Nachbarn, damit der Spiegel am Ufer unter dem Boden verschwindet (natürliche Uferlinie) */
@@ -224,7 +244,7 @@ export function beckenZellen(cx: number, cz: number, S: (x: number, z: number) =
 /** Übersichtsnetz: Eckpunkte alle Z Blöcke, Höhe aus dem glatten Gelände, Farbe aus den Zellfarben mit Flecken */
 export function uebersichtNetz(N: number, Z: number, farbe: Uint8Array, hoch: Float32Array, art: Uint8Array): BodenNetz {
   const V = N + 1, sd = seed(), p = new Float32Array(V * V * 3), nn = new Float32Array(V * V * 3), c = new Float32Array(V * V * 3), H = new Float32Array(V * V), uvk = new Float32Array(V * V * 2);
-  const b1 = new Float32Array(V * V * 4), b2 = new Float32Array(V * V * 4), gw = [0, 0, 0, 0, 0, 0, 0];
+  const b1 = new Float32Array(V * V * 4), b2 = new Float32Array(V * V * 4), b3 = new Float32Array(V * V * 4), b4 = new Float32Array(V * V * 4), gw = new Array<number>(14).fill(0);
   const zelle = (i: number, j: number) => (i < 0 || j < 0 || i >= N || j >= N ? -1 : hoch[i * N + j] > -900 ? j * N + i : -1);
   const zf = new Float32Array(N * N * 3); for (let q = 0; q < N * N; q++) for (let k = 0; k < 3; k++) zf[q * 3 + k] = srgbLin(farbe[q * 3 + k] / 255);
   for (let i = 0; i < V; i++) for (let j = 0; j < V; j++) {
@@ -241,7 +261,7 @@ export function uebersichtNetz(N: number, Z: number, farbe: Uint8Array, hoch: Fl
     let r = 0, g = 0, b = 0, k = 0;
     for (const [a, bb] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) { const q = zelle(a, bb); if (q < 0) continue; r += zf[q * 3]; g += zf[q * 3 + 1]; b += zf[q * 3 + 2]; k++; }
     if (!k) { c[o] = RAND[0]; c[o + 1] = RAND[1]; c[o + 2] = RAND[2]; continue; }
-    { let wn = false; for (const [a, bb] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (a >= 0 && bb >= 0 && a < N && bb < N && art[bb * N + a] === 1) wn = true; uebersichtGewichte(gw, wx, wz, nn[o + 1], wn, sd); const q = (i * V + j) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = (0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63)) * (gw[6] > 0.99 ? 0.5 : 1); b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = gw[6]; }
+    { let wn = false; for (const [a, bb] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (a >= 0 && bb >= 0 && a < N && bb < N && art[bb * N + a] === 1) wn = true; uebersichtGewichte(gw, wx, wz, nn[o + 1], wn, sd); const q = (i * V + j) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = (0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63)) * (spalte(Math.floor(wx), Math.floor(wz))?.a === 'w' ? 0.5 : 1); b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = gw[6]; b3.set(gw.slice(7, 11), q); b4[q] = gw[11]; b4[q + 1] = gw[12]; b4[q + 2] = gw[13]; }
     const m = 0.85 + 0.3 * fbm(wx, wz, 0.12, sd + 51), steil = glatt(0.25, 0.5, 1 - nn[o + 1]) * 0.5;
     r = (r / k) * m; g = (g / k) * m; b = (b / k) * m;
     c[o] = (r + (FELS[0] - r) * steil) * 1.7; c[o + 1] = (g + (FELS[1] - g) * steil) * 1.7; c[o + 2] = (b + (FELS[2] - b) * steil) * 1.7;
@@ -260,8 +280,8 @@ export function uebersichtNetz(N: number, Z: number, farbe: Uint8Array, hoch: Fl
   const vo = V * V, pp = new Float32Array(p.length + skp.length), n2 = new Float32Array(nn.length + skn.length), cc = new Float32Array(c.length + skc.length), ii = new Uint32Array(idx.length + ski.length);
   pp.set(p); pp.set(skp, p.length); n2.set(nn); n2.set(skn, nn.length); cc.set(c); cc.set(skc, c.length); ii.set(idx); for (let k = 0; k < ski.length; k++) ii[idx.length + k] = ski[k] + vo;
   const uu = new Float32Array(uvk.length + (skp.length / 3) * 2); uu.set(uvk);
-  const g1 = new Float32Array(pp.length / 3 * 4), g2 = new Float32Array(pp.length / 3 * 4); g1.set(b1); g2.set(b2);
-  return { p: pp, n: n2, c: cc, i: ii, uv: uu, b1: g1, b2: g2, weg: new Float32Array(pp.length / 3 * 4) };
+  const L4 = pp.length / 3 * 4, g1 = new Float32Array(L4), g2 = new Float32Array(L4), g3 = new Float32Array(L4), g4 = new Float32Array(L4); g1.set(b1); g2.set(b2); g3.set(b3); g4.set(b4);
+  return { p: pp, n: n2, c: cc, i: ii, uv: uu, b1: g1, b2: g2, b3: g3, b4: g4, weg: new Float32Array(L4) };
 }
 
 /** Verdunkelnde Dinge um eine Kachel (Bäume, Büsche, Felsen, auch aus dem Rand ringsum): je 4 Werte x, z, Radius, Stärke */

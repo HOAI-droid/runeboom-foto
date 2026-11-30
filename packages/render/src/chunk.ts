@@ -194,7 +194,7 @@ export function vereine(a: MeshDaten | null, b: MeshDaten | null, sb: number): M
   return { p, n, c, i };
 }
 
-export interface UebersichtDaten { p: Float32Array; n: Float32Array; uv: Float32Array; c: Float32Array; i: Uint32Array; b1?: Float32Array; b2?: Float32Array; weg?: Float32Array; hoch: Float32Array; boden: Float32Array; farbe: Uint8Array; N: number;
+export interface UebersichtDaten { p: Float32Array; n: Float32Array; uv: Float32Array; c: Float32Array; i: Uint32Array; b1?: Float32Array; b2?: Float32Array; b3?: Float32Array; b4?: Float32Array; weg?: Float32Array; hoch: Float32Array; boden: Float32Array; farbe: Uint8Array; N: number;
   /** grobe Bäume und Felsen der ganzen Welt: je 4 Werte x, Bodenhöhe, z, Art (0 laub, 1 tanne, 2 herbst, 3 leucht, 4 busch, 5 tot, 9 fels) */
   dekoListe: Float32Array }
 
@@ -223,5 +223,5 @@ export function uebersicht(): UebersichtDaten {
     dl.push(x, GLATT.an ? bodenHoehe(x + 0.5, z + 0.5) : s.h + 1, z, d.art === 'fels' ? 9 : ART[d.typ]);
   }
   const netz = uebersichtNetz(N, Z, farbe, hoch, art);
-  return { p: netz.p, n: netz.n, c: netz.c, i: netz.i, uv: netz.uv, b1: netz.b1, b2: netz.b2, weg: netz.weg, hoch, boden, farbe, N, dekoListe: new Float32Array(dl) };
+  return { p: netz.p, n: netz.n, c: netz.c, i: netz.i, uv: netz.uv, b1: netz.b1, b2: netz.b2, b3: netz.b3, b4: netz.b4, weg: netz.weg, hoch, boden, farbe, N, dekoListe: new Float32Array(dl) };
 }

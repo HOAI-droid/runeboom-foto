@@ -32,7 +32,7 @@ def nahtlosX(a):
     return a * (1 - w) + r * w
 mittel = {}
 QUELLEN.update(BAENDER)
-NUR = sys.argv[2].split(',') if len(sys.argv) > 2 else None  # optional: nur diese Arten neu
+NUR = sys.argv[2].split(',') if len(sys.argv) > 2 and sys.argv[2] != '-' else None  # optional: nur diese Arten neu
 HELL = {'pflaster': 1.6}  # dunkle Vorlagen aufhellen
 for art, (f, viertel) in QUELLEN.items():
     if NUR and art not in NUR: continue
@@ -48,4 +48,23 @@ for art, (f, viertel) in QUELLEN.items():
     Image.fromarray(rgba, 'RGBA').save(os.path.join(ZIEL, art + '.webp'), quality=82, method=6)
     mittel[art] = [round(float(v), 4) for v in lin(a).reshape(-1, 3).mean(0)]
     print(art, os.path.getsize(os.path.join(ZIEL, art + '.webp')) // 1024, 'KB', mittel[art])
+# freie Texturen (CC0, Poly Haven / ambientCG; Quelle: tools/boden_quellen.md), schon nahtlos, Höhe aus der Höhenkarte (Displacement)
+CC0 = {  # Art: Dateistamm im Ordner sys.argv[3] (…_farbe.jpg, …_hoehe.jpg)
+  'sand': 'coast_sand_01', 'sandstein': 'coast_sand_rocks_02', 'schlamm': 'brown_mud_02', 'schnee': 'snow_03', 'schnee2': 'snow_field_aerial',
+  'asche': 'dark_rock_02', 'kruste': 'Lava003', 'lava': 'Lava004', 'laub1': 'forest_leaves_04', 'laub2': 'dry_decay_leaves', 'laub3': 'leaves_forest_ground', 'schneedecke': 'snow_04',
+}
+FELS = {'fels1': 'mossy_rock', 'fels2': 'rock_surface', 'fels3': 'rock_pitted_mossy', 'fels4': 'Rock051'}  # Felsbrocken (natur.ts), nur Farbe
+if len(sys.argv) > 3:
+    Q = sys.argv[3]
+    for art, f in CC0.items():
+        if NUR and art not in NUR: continue
+        a = np.asarray(Image.open(os.path.join(Q, f + '_farbe.jpg')).convert('RGB').resize((N, N), Image.LANCZOS), dtype=np.float32) / 255
+        d = np.asarray(Image.open(os.path.join(Q, f + '_hoehe.jpg')).convert('L').resize((N, N), Image.LANCZOS), dtype=np.float32) / 255
+        h = np.clip(0.5 + (d - d.mean()) / (d.std() + 1e-4) * 0.2, 0, 1)
+        rgba = np.clip(np.dstack([a, 0.5 + 0.5 * h]) * 255 + 0.5, 0, 255).astype(np.uint8)
+        Image.fromarray(rgba, 'RGBA').save(os.path.join(ZIEL, art + '.webp'), quality=82, method=6)
+        mittel[art] = [round(float(v), 4) for v in lin(a).reshape(-1, 3).mean(0)]; print(art, mittel[art])
+    for art, f in FELS.items():
+        if NUR and art not in NUR: continue
+        Image.open(os.path.join(Q, f + '_farbe.jpg')).convert('RGB').resize((N, N), Image.LANCZOS).save(os.path.join(ZIEL, art + '.webp'), quality=82, method=6); print(art)
 print(json.dumps(mittel))

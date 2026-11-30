@@ -31,7 +31,7 @@ const einstSpeichern = () => { try { localStorage.setItem(EINST, JSON.stringify(
 const canvas = $<HTMLCanvasElement>('leinwand');
 /** WebGPU, wenn eingestellt und vom Gerät unterstützt, sonst WebGL */
 const { renderer, weg: aktiverWeg } = await neuerRenderer(canvas, einst.darstellung, () => speichern());
-await Promise.all([baeumeLaden(), leuteLaden(), tiereLaden(), bodenLaden()]); // fertige Baummodelle (Holz + Laub); bei Fehlern bleiben die selbst gebauten Bäume
+await Promise.all([baeumeLaden(), leuteLaden(), tiereLaden(), bodenLaden(undefined, einst.grafik === 'niedrig' ? 512 : 1024)]); // fertige Baummodelle (Holz + Laub); bei Fehlern bleiben die selbst gebauten Bäume
 try { imposterBauen(); } catch (err) { console.warn('Fernbilder nicht erstellt', err); }
 const aktiveDarstellung = einst.darstellung;
 const gpuWeg = () => aktiverWeg;
@@ -419,7 +419,7 @@ $('zummenue').onclick = zeigeStart;
 $('nochmal').onclick = () => { const c = $('weltcode').textContent || neuerWeltcode(); starte(c, undefined, spiel?.schwierigkeit); };
 $('menue').onclick = () => (panelArt === 'einst' ? schliessePanel() : zeigeEinstellungen());
 // für Tests und Neugierige in der Konsole
-(window as unknown as { runeboom: unknown }).runeboom = { klang, skizze: (id: ErfId) => zeigeSkizze(id), bauwerkzeug: (typ: GebTyp) => werkzeugSetzen({ art: 'bau', typ }), leistung: () => ({ ...mess.letzt, aufl: aufl.faktor, weg: gpuWeg() }), get spiel() { return spiel; }, get obj() { return obj; }, get welt() { return welt; }, get szene() { return scene; }, get koop() { return koop; }, grossbauSkizze: (typ: string, stufe = 1) => grossbauSkizze(typ, 360, 300, stufe), grossbauVoxel: (typ: string, stufe = 1) => { const g = new Grid(); grossbau(g, typ, stufe); return [...g.m.values()].map((v) => [v.x, v.y, v.z, v.r, v.g, v.b, v.e]); }, get bewohner() { return [...bewohner].map(([id, i]) => ({ id, name: BEWOHNER[i] })); }, bewohnerAn: (x: number, z: number) => bewohnerAn(x, z), get prolog() { return prolog ? { t: prolog.t, vonTon: prolog.vonTon, art: prolog.art } : null; }, befehl: (b: Befehl) => befehl(b), camera, controls, get menueZeit() { return menueZeit; }, set menueZeit(v: number) { menueZeit = v; }, menueStopp: false };
+(window as unknown as { runeboom: unknown }).runeboom = { klang, skizze: (id: ErfId) => zeigeSkizze(id), bauwerkzeug: (typ: GebTyp) => werkzeugSetzen({ art: 'bau', typ }), leistung: () => ({ ...mess.letzt, aufl: aufl.faktor, weg: gpuWeg() }), get spiel() { return spiel; }, get obj() { return obj; }, get welt() { return welt; }, get szene() { return scene; }, get koop() { return koop; }, grossbauSkizze: (typ: string, stufe = 1) => grossbauSkizze(typ, 360, 300, stufe), grossbauVoxel: (typ: string, stufe = 1) => { const g = new Grid(); grossbau(g, typ, stufe); return [...g.m.values()].map((v) => [v.x, v.y, v.z, v.r, v.g, v.b, v.e]); }, get bewohner() { return [...bewohner].map(([id, i]) => ({ id, name: BEWOHNER[i] })); }, bewohnerAn: (x: number, z: number) => bewohnerAn(x, z), get prolog() { return prolog ? { t: prolog.t, vonTon: prolog.vonTon, art: prolog.art } : null; }, befehl: (b: Befehl) => befehl(b), camera, controls, get menueZeit() { return menueZeit; }, set menueZeit(v: number) { menueZeit = v; }, menueStopp: false, set jz(v: number | null) { jzTest = v; } };
 
 // ================= Bauleiste =================
 let gruppeOffen: string | null = null;
@@ -1383,7 +1383,9 @@ function zeigeBericht(b: import('@runeboom/core').Nachtbericht): void {
 
 // ================= Jahreszeiten =================
 /** s = 0…4 über die Partie (je Akt eine Jahreszeit: Frühling, Sommer, Herbst, Winter), Übergang über etwa zwei Nächte */
+let jzTest: number | null = null; // nur für Tests: feste Jahreszeit (window.runeboom.jz = 2.5)
 function jahreszeit(s: number): void {
+  if (jzTest !== null) s = jzTest;
   const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   s = ((s % 4) + 4) % 4;
   jahreszeitSetzen(1 - sm(0.85, 1.05, s) + sm(3.85, 4, s), sm(1.85, 2.05, s) * (1 - sm(2.85, 3.05, s)), sm(2.85, 3.05, s) * (1 - sm(3.85, 4, s)));

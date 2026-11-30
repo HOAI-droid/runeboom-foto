@@ -44,12 +44,13 @@ const fbm3 = Fn(([p0]: N[]) => {
 const bhash = (p: N): N => fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))).mul(43758.5453));
 
 // ---------- Fotoboden wie FOTO_GLSL in grafik.ts ----------
-function fotoBoden(ft: THREE.Texture): { c: N; w: N } {
-  const b1: N = attribute('aB1', 'vec4'), b2: N = attribute('aB2', 'vec4'), wg: N = attribute('aWeg', 'vec4'), vc: N = attribute('color', 'vec3'), fw: N[] = [b1.x, b1.y, b1.z, b2.x, b2.y, b2.z, b2.w], Z = fw.length;
+function fotoBoden(ft: THREE.Texture): { c: N; w: N; schnee: N; schneeW: N } {
+  const b1: N = attribute('aB1', 'vec4'), b2: N = attribute('aB2', 'vec4'), b3: N = attribute('aB3', 'vec4'), b4: N = attribute('aB4', 'vec4'), wg: N = attribute('aWeg', 'vec4'), vc: N = attribute('color', 'vec3'), fw: N[] = [b1.x, b1.y, b1.z, b2.x, b2.y, b2.z, b2.w, b3.x, b3.y, b3.z, b3.w, b4.x, b4.y, b4.z], Z = fw.length;
   let i1: N = float(0), v1: N = fw[0];
   for (let k = 1; k < Z; k++) { const c = fw[k].greaterThan(v1); i1 = select(c, float(k), i1); v1 = max(v1, fw[k]); }
   let i2: N = select(i1.equal(0), float(1), float(0)), v2: N = select(i1.equal(0), fw[1], fw[0]);
   for (let k = 0; k < Z; k++) { const c = fw[k].greaterThan(v2).and(i1.notEqual(k)); i2 = select(c, float(k), i2); v2 = select(c, fw[k], v2); }
+  const k1: N = i1, k2: N = i2; i1 = select(k1.lessThan(7), k1, k1.add(2)); i2 = select(k2.lessThan(7), k2, k2.add(2)); // Ebene im Texturstapel
   const nachI = (i: N, liste: number[][]): N => { let r: N = vec3(...liste[0]); for (let k = 1; k < liste.length; k++) r = select(i.equal(k), vec3(...liste[k]), r); return r; };
   const massI = (i: N): N => { let r: N = float(FOTO_MASSSTAB[0]); for (let k = 1; k < FOTO_MASSSTAB.length; k++) r = select(i.equal(k), float(FOTO_MASSSTAB[k]), r); return r; };
   let su: N = fw[0]; for (let k = 1; k < Z; k++) su = su.add(fw[k]);
@@ -63,7 +64,7 @@ function fotoBoden(ft: THREE.Texture): { c: N; w: N } {
     return probe(b.add(vec2(s, s))).mul(hw.x).add(probe(b.add(vec2(s, s.oneMinus()))).mul(hw.y)).add(probe(b.add(vec2(s.oneMinus(), s))).mul(hw.z));
   };
   const S1: N = massI(i1), S2: N = massI(i2), M1: N = nachI(i1, BODEN_MITTEL), M2: N = nachI(i2, BODEN_MITTEL);
-  const A0: N = lage(i1, uv.mul(S1)), B0: N = lage(i2, uv.mul(S2)), Ag: N = texture(ft, ug.mul(S1)).depth(int(i1)), Bg: N = texture(ft, ug.mul(S2)).depth(int(i2));
+  const A0: N = lage(i1, uv.mul(S1)), B0: N = lage(i2, uv.mul(S2)), Ag: N = texture(ft, ug.mul(S1)).depth(int(select(i1.equal(12), float(16), i1))), Bg: N = texture(ft, ug.mul(S2)).depth(int(select(i2.equal(12), float(16), i2)));
   const A: N = E ? A0.rgb : A0.rgb.mul(mix(vec3(1, 1, 1), Ag.rgb.div(M1), FOTO_W.grob)), B: N = E ? B0.rgb : B0.rgb.mul(mix(vec3(1, 1, 1), Bg.rgb.div(M2), FOTO_W.grob));
   const sw0: N = max(su, 1e-4), s1: N = v1.div(sw0).add(A0.a.sub(0.75).mul(FOTO_W.hk * 2)), s3: N = v2.div(sw0).add(B0.a.sub(0.75).mul(FOTO_W.hk * 2)), m: N = max(s1, s3).sub(FOTO_W.fuge);
   const g1: N = max(s1.sub(m), 0), g2: N = max(s3.sub(m), 0), gs: N = g1.add(g2).add(1e-5);
@@ -77,7 +78,16 @@ function fotoBoden(ft: THREE.Texture): { c: N; w: N } {
   const gw2: N = max(swg.sub(mw), 0), gb: N = max(sb.sub(mw), 0), ww: N = gw2.div(gw2.add(gb).add(1e-5));
   c = mix(c, W.rgb, ww).mul(smoothstep(0.15, 0.6, abs(ww.sub(0.5)).mul(2)).mul(0.18).add(0.82));
   bW = max(bW, ww);
-  return { c: c.mul(b1.w).mul(FOTO_W.hell), w: bW };
+  // Herbst: Laubdecke wie in FOTO_GLSL
+  const ln: N = texture(ft, positionWorld.xz.mul(0.043).add(0.61)).depth(int(2)).a.mul(0.6).add(texture(ft, positionWorld.xz.mul(0.17).add(0.2)).depth(int(1)).a.mul(0.4));
+  const L1: N = texture(ft, uv.mul(2.1)).depth(int(17)), L2: N = texture(ft, uv.mul(1.9).add(0.37)).depth(int(18)), L3: N = texture(ft, uv.mul(2.0).add(0.71)).depth(int(19));
+  const ls1: N = smoothstep(0.62, 0.82, texture(ft, positionWorld.xz.mul(0.031)).depth(int(3)).a), ls2: N = smoothstep(0.66, 0.86, texture(ft, positionWorld.xz.mul(0.027).add(0.5)).depth(int(4)).a);
+  const Lb: N = mix(mix(L1, L2, ls1), L3, ls2), auf: N = fw[0].add(fw[1]).add(fw[2]).add(fw[3]).add(fw[4]).div(sw0).add(ww);
+  const lw: N = smoothstep(uHe.mul(-0.42).add(0.82), uHe.mul(-0.3).add(0.9), ln.add(Lb.a.sub(0.75).mul(0.6))).mul(clamp(auf, 0, 1)).mul(step(0.01, uHe));
+  c = (E ? c : mix(c, Lb.rgb, lw)).mul(b1.w).mul(FOTO_W.hell); // niedrige Grafikstufe ohne Laubdecke
+  // Winter: Schneedecke als Foto (nach jahreszeit eingesetzt)
+  const Sd: N = texture(ft, uv.mul(0.9)).depth(int(20)), schnee: N = Sd.rgb.mul(1.25).mul(b1.w.mul(0.25).add(0.75)), schneeW: N = smoothstep(0.55, 0.95, normalWorld.y).mul(uWi).mul(0.95).mul(bW);
+  return { c, w: bW, schnee, schneeW };
 }
 
 // ---------- Jahreszeit (wie JAHR_GLSL) ----------
@@ -119,7 +129,7 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     if (uebU) { const d = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189)); If(uebAus ? d.lessThan(uebU) : d.greaterThanEqual(uebU), () => { Discard(); }); }
     grund(b); if (foto) diffuseColor.assign(vec4(mix(diffuseColor.rgb, foto.c, foto.w), diffuseColor.a));
     const jz = jahreszeit(diffuseColor.rgb, normalWorld), dz = smoothstep(90, 360, length(positionWorld.xz.sub(uBlick))); // Tiefenwirkung wie DUNST_GLSL (ab dem Blickpunkt)
-    const dunst: N = mix(jz, mix(vec3(0.42, 0.5, 0.6), vec3(0.05, 0.06, 0.1), uNacht), dz.mul(0.34)); diffuseColor.assign(vec4(dunst, diffuseColor.a));
+    const jz2: N = foto ? mix(jz, foto.schnee, foto.schneeW) : jz, dunst: N = mix(jz2, mix(vec3(0.42, 0.5, 0.6), vec3(0.05, 0.06, 0.1), uNacht), dz.mul(0.34)); diffuseColor.assign(vec4(dunst, diffuseColor.a));
   };
   const lm = lichtWert();
   const nachts = diffuseColor.rgb.mul(uLichtFarbe).mul(lm.mul(lm)).mul(uNacht).mul(staerke);
