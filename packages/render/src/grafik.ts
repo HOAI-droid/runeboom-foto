@@ -104,6 +104,8 @@ ${BODEN_FOTO.einfach ? '' : `vec4 Ag = texture(uFoto, vec3(ug * FS[i1], l1)), Bg
     float lw = smoothstep(0.86 - uHerbst * 0.3, 0.94 - uHerbst * 0.2, ln + (Lb.a - 0.75) * 0.6) * clamp(auf, 0.0, 1.0) * 0.9;
     c = mix(c, Lb.rgb, lw); }
   c *= vB1.w * ${FOTO_W.hell.toFixed(2)};
+  // Nacht: Farben im Mondlicht schwächer und kühler (wie bei Bäumen und Felsen), die helle Straße etwas dunkler
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.82, 0.93, 1.18), uNacht * 0.55) * (1.0 - uNacht * ww * 0.3);
   // Winter: Schneedecke als Foto statt flachem Weiß (wird nach jahreszeit() eingesetzt, gleiche Menge)
   if (uWinter > 0.01) { vec4 Sd = fotoHex(12.0, uv * 0.8 + 0.3); Sd.rgb *= mix(vec3(1.0), texture(uFoto, vec3(ug * 0.1, 16.0)).rgb / FM[12], 0.35); fotoSchnee = Sd.rgb * 1.25 * (0.75 + 0.25 * vB1.w); fotoSchneeW = smoothstep(0.55, 0.95, normalize(vWN).y) * uWinter * 0.95 * bW; }
   // Lavarand glüht: Anteil von Lava (und etwas Kruste), nur die heißen (orangen) Stellen, flackernd wie die Lava (langsam ziehende Helligkeit + Zucken)

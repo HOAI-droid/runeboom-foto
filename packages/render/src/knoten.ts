@@ -85,6 +85,7 @@ function fotoBoden(ft: THREE.Texture): { c: N; w: N; schnee: N; schneeW: N; glut
   const Lb: N = mix(mix(L1, L2, ls1), L3, ls2), auf: N = fw[0].add(fw[1]).add(fw[2]).add(fw[3]).add(fw[4]).div(sw0).add(ww);
   const lw: N = smoothstep(uHe.mul(-0.3).add(0.86), uHe.mul(-0.2).add(0.94), ln.add(Lb.a.sub(0.75).mul(0.6))).mul(clamp(auf, 0, 1)).mul(step(0.01, uHe)).mul(0.9);
   c = (E ? c : mix(c, Lb.rgb, lw)).mul(b1.w).mul(FOTO_W.hell); // niedrige Grafikstufe ohne Laubdecke
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(0.82, 0.93, 1.18)), uNacht.mul(0.55)).mul(uNacht.mul(ww).mul(-0.3).add(1)); // Nacht: schwächere, kühlere Farben, Straße dunkler
   // Winter: Schneedecke als Foto (nach jahreszeit eingesetzt)
   const Sd0: N = lage(float(12), uv.mul(0.8).add(0.3)), Sd: N = vec4(Sd0.rgb.mul(mix(vec3(1, 1, 1), texture(ft, ug.mul(0.1)).depth(int(16)).rgb.div(vec3(...BODEN_MITTEL[12])), 0.35)), Sd0.a), schnee: N = Sd.rgb.mul(1.25).mul(b1.w.mul(0.25).add(0.75)), schneeW: N = smoothstep(0.55, 0.95, normalWorld.y).mul(uWi).mul(0.95).mul(bW);
   // Lavarand glüht (wie in FOTO_GLSL): Anteil Lava/Kruste, heiße Stellen, flackernd
