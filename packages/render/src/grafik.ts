@@ -105,7 +105,7 @@ ${BODEN_FOTO.einfach ? '' : `vec4 Ag = texture(uFoto, vec3(ug * FS[i1], l1)), Bg
     c = mix(c, Lb.rgb, lw); }
   c *= vB1.w * ${FOTO_W.hell.toFixed(2)};
   // Winter: Schneedecke als Foto statt flachem Weiß (wird nach jahreszeit() eingesetzt, gleiche Menge)
-  if (uWinter > 0.01) { vec4 Sd = mix(fotoHex(20.0, uv * 0.6), fotoHex(12.0, uv * 0.8 + 0.3), 0.35); fotoSchnee = Sd.rgb * 1.25 * (0.75 + 0.25 * vB1.w); fotoSchneeW = smoothstep(0.55, 0.95, normalize(vWN).y) * uWinter * 0.95 * bW; }
+  if (uWinter > 0.01) { vec4 Sd = fotoHex(12.0, uv * 0.8 + 0.3); Sd.rgb *= mix(vec3(1.0), texture(uFoto, vec3(ug * 0.1, 16.0)).rgb / FM[12], 0.35); fotoSchnee = Sd.rgb * 1.25 * (0.75 + 0.25 * vB1.w); fotoSchneeW = smoothstep(0.55, 0.95, normalize(vWN).y) * uWinter * 0.95 * bW; }
   diffuseColor.rgb = mix(diffuseColor.rgb, c, bW); }`;
 const GRAS_FADE_GLSL = `
 #ifdef USE_INSTANCING

@@ -86,7 +86,7 @@ function fotoBoden(ft: THREE.Texture): { c: N; w: N; schnee: N; schneeW: N } {
   const lw: N = smoothstep(uHe.mul(-0.3).add(0.86), uHe.mul(-0.2).add(0.94), ln.add(Lb.a.sub(0.75).mul(0.6))).mul(clamp(auf, 0, 1)).mul(step(0.01, uHe)).mul(0.9);
   c = (E ? c : mix(c, Lb.rgb, lw)).mul(b1.w).mul(FOTO_W.hell); // niedrige Grafikstufe ohne Laubdecke
   // Winter: Schneedecke als Foto (nach jahreszeit eingesetzt)
-  const Sd: N = mix(lage(float(20), uv.mul(0.6)), lage(float(12), uv.mul(0.8).add(0.3)), 0.35), schnee: N = Sd.rgb.mul(1.25).mul(b1.w.mul(0.25).add(0.75)), schneeW: N = smoothstep(0.55, 0.95, normalWorld.y).mul(uWi).mul(0.95).mul(bW);
+  const Sd0: N = lage(float(12), uv.mul(0.8).add(0.3)), Sd: N = vec4(Sd0.rgb.mul(mix(vec3(1, 1, 1), texture(ft, ug.mul(0.1)).depth(int(16)).rgb.div(vec3(...BODEN_MITTEL[12])), 0.35)), Sd0.a), schnee: N = Sd.rgb.mul(1.25).mul(b1.w.mul(0.25).add(0.75)), schneeW: N = smoothstep(0.55, 0.95, normalWorld.y).mul(uWi).mul(0.95).mul(bW);
   return { c, w: bW, schnee, schneeW };
 }
 
