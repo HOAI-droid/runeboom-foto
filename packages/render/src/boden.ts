@@ -42,7 +42,7 @@ async function ktxLaden(basis: string, renderer: unknown): Promise<boolean> {
     }
     const t = new THREE.CompressedArrayTexture(mips as never, w, h, BODEN_ARTEN.length, f, tex[0].type);
     t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = false; t.anisotropy = 8; t.needsUpdate = true;
-    tex.forEach((x) => x.dispose()); BODEN_FOTO.tex = t as unknown as THREE.DataArrayTexture; return true;
+    tex.forEach((x) => x.dispose()); BODEN_FOTO.tex = t as unknown as THREE.DataArrayTexture; console.info('Fotoböden: KTX2, GPU-Format', f); return true;
   } catch (err) { console.warn('KTX2-Böden nicht geladen, nehme WebP', err); return false; }
 }
 
