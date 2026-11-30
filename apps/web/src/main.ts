@@ -31,7 +31,7 @@ const einstSpeichern = () => { try { localStorage.setItem(EINST, JSON.stringify(
 const canvas = $<HTMLCanvasElement>('leinwand');
 /** WebGPU, wenn eingestellt und vom Gerät unterstützt, sonst WebGL */
 const { renderer, weg: aktiverWeg } = await neuerRenderer(canvas, einst.darstellung, () => speichern());
-await Promise.all([baeumeLaden(), leuteLaden(), tiereLaden(), bodenLaden(undefined, einst.grafik === 'niedrig' ? 512 : 1024)]); // fertige Baummodelle (Holz + Laub); bei Fehlern bleiben die selbst gebauten Bäume
+await Promise.all([baeumeLaden(), leuteLaden(), tiereLaden(), bodenLaden(undefined, einst.grafik === 'niedrig' ? 512 : 1024, renderer)]); // fertige Baummodelle (Holz + Laub); bei Fehlern bleiben die selbst gebauten Bäume
 try { imposterBauen(); } catch (err) { console.warn('Fernbilder nicht erstellt', err); }
 const aktiveDarstellung = einst.darstellung;
 const gpuWeg = () => aktiverWeg;
