@@ -59,9 +59,18 @@ export class WeltAnsicht {
   private strassen: number[][] = []; private strassenSig = '';
   setzeStrassen(l: number[][], neuBauen = true): void {
     const sig = l.map((p) => p.length + ':' + p.slice(0, 4).join(',')).join('|'); if (sig === this.strassenSig) return;
-    const alt = this.strassen; this.strassen = l; this.strassenSig = sig; if (!neuBauen) return;
+    const alt = this.strassen; this.strassen = l; this.strassenSig = sig; this.strassenWald();
+    if (!neuBauen) return;
     const ks = new Set<number>(); for (const p of [...alt, ...l]) for (let i = 0; i < p.length; i += 2) for (const dx of [-4, 4]) for (const dz of [-4, 4]) ks.add(Math.floor((p[i] + dx) / CH) * 1000 + Math.floor((p[i + 1] + dz) / CH));
     for (const k of ks) { const g = this.geladen.get(k); if (g) this.kachelNeu(g.cx, g.cz); }
+  }
+  /** grober Wald (Fernsicht): Bäume auf den Straßen ausblenden, wie in den Kacheln (chunk.ts) */
+  private strassenWald(): void {
+    if (!this.wald) return; const gesehen = new Set<number>();
+    for (const p of this.strassen) for (let i = 0; i + 3 < p.length; i += 2) {
+      const x0 = p[i], z0 = p[i + 1], x1 = p[i + 2], z1 = p[i + 3], l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(l / 0.7));
+      for (let k = 0; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) { const bx = Math.floor(x) + dx, bz = Math.floor(z) + dz, key = bx * 4096 + bz; if (gesehen.has(key) || Math.hypot(bx + 0.5 - x, bz + 0.5 - z) > 2.3) continue; gesehen.add(key); this.grobDeko(bx, bz, false); } }
+    }
   }
   private strassenFuer(cx: number, cz: number): number[] {
     const aus: number[] = [], x0 = cx * CH - 8, x1 = (cx + 1) * CH + 8, z0 = cz * CH - 8, z1 = (cz + 1) * CH + 8;
@@ -87,7 +96,7 @@ export class WeltAnsicht {
     this.maskeTex.magFilter = this.maskeTex.minFilter = THREE.NearestFilter; this.maskeTex.needsUpdate = true;
     this.nebelTex.magFilter = this.nebelTex.minFilter = THREE.LinearFilter;
     const mt = this.maskeTex;
-    this.UEBER = FABRIK.licht({ vertexColors: true, map: bodenTex(), roughness: 0.96 }, 1.2, mt, 0.25);
+    this.UEBER = FABRIK.licht({ vertexColors: true, map: bodenDetailTex(), roughness: 0.96 }, 1.2, mt, 0.25, 0, 0, false, true); // wie der nahe Boden: Fotoböden (grobe Mip-Stufen), damit am Rand der Kacheln nichts springt
     this.BODEN = FABRIK.licht({ vertexColors: true, map: bodenDetailTex(), roughness: 0.97, metalness: 0 }, 1.2, undefined, 0.5, 0, 0, false, true);
     const zahl = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
     try { for (let i = 0; i < zahl; i++) { const w = new WeltRechner(); w.onmessage = (e) => this.antwort(w, e.data); w.postMessage({ art: 'seed', seed }); this.rechner.push(w); this.frei.push(w); } }
@@ -170,7 +179,7 @@ export class WeltAnsicht {
   private uebersichtFertig(u: UebersichtDaten): void {
     this.uebersicht = u;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(u.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(u.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(u.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(u.uv, 2)); geo.setIndex(new THREE.BufferAttribute(u.i, 1));
+    geo.setAttribute('position', new THREE.BufferAttribute(u.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(u.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(u.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(u.uv, 2)); if (u.b1) { geo.setAttribute('aB1', new THREE.BufferAttribute(u.b1, 4)); geo.setAttribute('aB2', new THREE.BufferAttribute(u.b2!, 4)); geo.setAttribute('aWeg', new THREE.BufferAttribute(u.weg!, 4)); } geo.setIndex(new THREE.BufferAttribute(u.i, 1));
     this.uebersichtMesh = new THREE.Mesh(geo, this.UEBER); this.uebersichtMesh.receiveShadow = true; this.gruppe.add(this.uebersichtMesh);
     this.baueWald(u.dekoListe);
     this.baueNebel(); this.onUebersicht();
@@ -233,6 +242,7 @@ export class WeltAnsicht {
     for (const e of index.values()) { const k = e.ms[0]; if (k <= -1000000) { const b = -(k + 1000000); e.ms = [pos.get(-2000000 - b * 2)!, pos.get(-2000000 - b * 2 - 1)!]; } else e.ms = [pos.get(k)!]; }
     const teile = alle;
     this.wald = { teile, index };
+    this.strassenWald();
   }
   /** groben Baum an (x, z) aus- oder wieder einblenden */
   grobDeko(x: number, z: number, sichtbar: boolean): void {
@@ -377,7 +387,7 @@ export class WeltAnsicht {
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
   /** Radien je Zoomstufe (nah, mittel, weit, sehr weit): feine Kacheln, Kacheln mit Fernbild-Bäumen, Ladegrenze, feine Baumfassung */
-  private static ZR = { nah: [70, 70, 0, 0], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [44, 30, 0, 0], fern: [85, 65, 45, 0], weit: [150, 165, 180, 160], fels: [40, 0, 0, 0] };
+  private static ZR = { nah: [70, 70, 70, 45], mittel: [150, 170, 190, 170], laden: [175, 195, 215, 195], baum: [44, 30, 0, 0], fern: [85, 65, 45, 0], weit: [150, 165, 180, 160], fels: [40, 0, 0, 0] };
   private zoom = 0;
   /** Zoomstufe mit 10 % Puffer an jeder Grenze, damit nichts beim leichten Zoomen hin- und herspringt */
   private zoomStufe(dist: number): number { const G = [85, 180, 420]; let s = this.zoom; while (s < 3 && dist > G[s] * 1.1) s++; while (s > 0 && dist < G[s - 1] * 0.9) s--; this.zoom = s; return s; }

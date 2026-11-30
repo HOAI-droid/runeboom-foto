@@ -1,4 +1,4 @@
-import { CH, WR, bodenHoehe, eckeHoehe, fbm, seed, pfadRand, pfadMitte, WASSER_Y, LAVA_Y, type Spalte } from '@runeboom/core';
+import { CH, WR, bodenHoehe, eckeHoehe, fbm, seed, pfadRand, pfadMitte, spalte, WASSER_Y, LAVA_Y, type Spalte } from '@runeboom/core';
 import { lin, srgbLin } from './voxel.ts';
 
 /**
@@ -30,6 +30,15 @@ export function bauAbstand(x: number, z: number): number {
 function segAbstand(px: number, pz: number, x0: number, z0: number, x1: number, z1: number): number {
   const dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz, t = l2 > 0 ? Math.min(1, Math.max(0, ((px - x0) * dx + (pz - z0) * dz) / l2)) : 0;
   return Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t));
+}
+/** Fotoböden der Übersicht (Fernsicht): wie bodenGewichte, aber ohne Bäume/Wege/Gebäude der Kachel (die liegen nur nah), w = Wassernachbar */
+function uebersichtGewichte(gw: number[], wx: number, wz: number, ny: number, wasser: boolean, sd: number): void {
+  gw.fill(0); const s = spalte(Math.floor(wx), Math.floor(wz)); if (!s) return; const art = s.a;
+  if (art === 'w') { gw[6] = 1; return; } if (art === 'l' || art === 'schnee' || art === 'asche') return;
+  const n = fbm(wx, wz, 0.35, sd + 61) - 0.5, m3 = fbm(wx, wz, 0.18, sd + 33), wf = fbm(wx, wz, 0.045, sd + 20) + n * 0.05;
+  let rest = 1; const nimm = (v: number): number => { const a = Math.min(rest, v); rest -= a; return a; };
+  gw[6] = nimm(wasser ? 0.7 : 0); gw[4] = nimm((1 - glatt(5, 12, s.db + n * 6)) * 0.85); gw[3] = nimm(art !== 'gras' && art !== 'fels' ? 0.7 : glatt(0.66, 0.8, m3 + n * 0.25) * 0.8);
+  gw[5] = nimm(art === 'fels' ? 1 : glatt(0.2, 0.4, 1 - ny + n * 0.12)); const wald = glatt(0.575, 0.62, wf); gw[2] = nimm(wald); gw[1] = nimm(glatt(0.52, 0.575, wf) * 0.85 * (1 - wald)); gw[0] = rest;
 }
 export interface BodenNetz { p: Float32Array; n: Float32Array; c: Float32Array; i: Uint32Array; uv: Float32Array; b1?: Float32Array; b2?: Float32Array; weg?: Float32Array }
 /** Fotoböden (Reihenfolge der Ebenen im Texturstapel, siehe boden.ts): Gewichte je Eckpunkt in b1 (Wiese, Moos, Waldboden, Licht) und b2 (Pfad, Dorf, Geröll, Ufer); dahinter das Straßenband (weg: entlang, quer, halbe Breite, Pflaster 0/1);
@@ -215,6 +224,7 @@ export function beckenZellen(cx: number, cz: number, S: (x: number, z: number) =
 /** Übersichtsnetz: Eckpunkte alle Z Blöcke, Höhe aus dem glatten Gelände, Farbe aus den Zellfarben mit Flecken */
 export function uebersichtNetz(N: number, Z: number, farbe: Uint8Array, hoch: Float32Array, art: Uint8Array): BodenNetz {
   const V = N + 1, sd = seed(), p = new Float32Array(V * V * 3), nn = new Float32Array(V * V * 3), c = new Float32Array(V * V * 3), H = new Float32Array(V * V), uvk = new Float32Array(V * V * 2);
+  const b1 = new Float32Array(V * V * 4), b2 = new Float32Array(V * V * 4), gw = [0, 0, 0, 0, 0, 0, 0];
   const zelle = (i: number, j: number) => (i < 0 || j < 0 || i >= N || j >= N ? -1 : hoch[i * N + j] > -900 ? j * N + i : -1);
   const zf = new Float32Array(N * N * 3); for (let q = 0; q < N * N; q++) for (let k = 0; k < 3; k++) zf[q * 3 + k] = srgbLin(farbe[q * 3 + k] / 255);
   for (let i = 0; i < V; i++) for (let j = 0; j < V; j++) {
@@ -231,6 +241,7 @@ export function uebersichtNetz(N: number, Z: number, farbe: Uint8Array, hoch: Fl
     let r = 0, g = 0, b = 0, k = 0;
     for (const [a, bb] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) { const q = zelle(a, bb); if (q < 0) continue; r += zf[q * 3]; g += zf[q * 3 + 1]; b += zf[q * 3 + 2]; k++; }
     if (!k) { c[o] = RAND[0]; c[o + 1] = RAND[1]; c[o + 2] = RAND[2]; continue; }
+    { let wn = false; for (const [a, bb] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (a >= 0 && bb >= 0 && a < N && bb < N && art[bb * N + a] === 1) wn = true; uebersichtGewichte(gw, wx, wz, nn[o + 1], wn, sd); const q = (i * V + j) * 4; b1[q] = gw[0]; b1[q + 1] = gw[1]; b1[q + 2] = gw[2]; b1[q + 3] = 0.86 + 0.28 * fbm(wx, wz, 0.21, sd + 63); b2[q] = gw[3]; b2[q + 1] = gw[4]; b2[q + 2] = gw[5]; b2[q + 3] = gw[6]; }
     const m = 0.85 + 0.3 * fbm(wx, wz, 0.12, sd + 51), steil = glatt(0.25, 0.5, 1 - nn[o + 1]) * 0.5;
     r = (r / k) * m; g = (g / k) * m; b = (b / k) * m;
     c[o] = (r + (FELS[0] - r) * steil) * 1.7; c[o + 1] = (g + (FELS[1] - g) * steil) * 1.7; c[o + 2] = (b + (FELS[2] - b) * steil) * 1.7;
@@ -249,7 +260,8 @@ export function uebersichtNetz(N: number, Z: number, farbe: Uint8Array, hoch: Fl
   const vo = V * V, pp = new Float32Array(p.length + skp.length), n2 = new Float32Array(nn.length + skn.length), cc = new Float32Array(c.length + skc.length), ii = new Uint32Array(idx.length + ski.length);
   pp.set(p); pp.set(skp, p.length); n2.set(nn); n2.set(skn, nn.length); cc.set(c); cc.set(skc, c.length); ii.set(idx); for (let k = 0; k < ski.length; k++) ii[idx.length + k] = ski[k] + vo;
   const uu = new Float32Array(uvk.length + (skp.length / 3) * 2); uu.set(uvk);
-  return { p: pp, n: n2, c: cc, i: ii, uv: uu };
+  const g1 = new Float32Array(pp.length / 3 * 4), g2 = new Float32Array(pp.length / 3 * 4); g1.set(b1); g2.set(b2);
+  return { p: pp, n: n2, c: cc, i: ii, uv: uu, b1: g1, b2: g2, weg: new Float32Array(pp.length / 3 * 4) };
 }
 
 /** Verdunkelnde Dinge um eine Kachel (Bäume, Büsche, Felsen, auch aus dem Rand ringsum): je 4 Werte x, z, Radius, Stärke */

@@ -55,7 +55,8 @@ function fotoBoden(ft: THREE.Texture): { c: N; w: N } {
   let su: N = fw[0]; for (let k = 1; k < Z; k++) su = su.add(fw[k]);
   let bW: N = clamp(su.mul(1.02), 0, 1);
   const uv: N = positionWorld.xz.div(FOTO_W.m), ug: N = vec2(uv.x.mul(0.6).sub(uv.y.mul(0.8)), uv.x.mul(0.8).add(uv.y.mul(0.6))).mul(0.125).add(0.21);
-  const lage = (l: N, u: N): N => { // Sechseck-Kachelung wie fotoHex in grafik.ts
+  const E = BODEN_FOTO.einfach; // niedrige Grafikstufe: je Bodenart eine Abfrage, keine grobe Lage, kein Randrauschen
+  const lage = (l: N, u: N): N => { if (E) return texture(ft, u).depth(int(l)); // Sechseck-Kachelung wie fotoHex in grafik.ts
     const g: N = u.mul(2), sk: N = vec2(g.x.sub(g.y.mul(0.57735027)), g.y.mul(1.15470054)), b: N = floor(sk), fx: N = fract(sk.x), fy: N = fract(sk.y), fz: N = float(1).sub(fx).sub(fy);
     const s: N = step(0, fz.negate()), s2: N = s.mul(2).sub(1), h0: N = vec3(fz.negate().mul(s2), s.sub(fy.mul(s2)), s.sub(fx.mul(s2))), h5: N = h0.mul(h0).mul(h0).mul(h0).mul(h0), hw: N = h5.div(h5.x.add(h5.y).add(h5.z));
     const probe = (v: N): N => { const h: N = bhash(v), a: N = h.x.mul(6.2832), cs: N = cos(a), sn: N = sin(a); return texture(ft, vec2(u.x.mul(cs).add(u.y.mul(sn)), u.y.mul(cs).sub(u.x.mul(sn))).add(h.mul(7.31))).depth(int(l)); };
@@ -63,7 +64,7 @@ function fotoBoden(ft: THREE.Texture): { c: N; w: N } {
   };
   const S1: N = massI(i1), S2: N = massI(i2), M1: N = nachI(i1, BODEN_MITTEL), M2: N = nachI(i2, BODEN_MITTEL);
   const A0: N = lage(i1, uv.mul(S1)), B0: N = lage(i2, uv.mul(S2)), Ag: N = texture(ft, ug.mul(S1)).depth(int(i1)), Bg: N = texture(ft, ug.mul(S2)).depth(int(i2));
-  const A: N = A0.rgb.mul(mix(vec3(1, 1, 1), Ag.rgb.div(M1), FOTO_W.grob)), B: N = B0.rgb.mul(mix(vec3(1, 1, 1), Bg.rgb.div(M2), FOTO_W.grob));
+  const A: N = E ? A0.rgb : A0.rgb.mul(mix(vec3(1, 1, 1), Ag.rgb.div(M1), FOTO_W.grob)), B: N = E ? B0.rgb : B0.rgb.mul(mix(vec3(1, 1, 1), Bg.rgb.div(M2), FOTO_W.grob));
   const sw0: N = max(su, 1e-4), s1: N = v1.div(sw0).add(A0.a.sub(0.75).mul(FOTO_W.hk * 2)), s3: N = v2.div(sw0).add(B0.a.sub(0.75).mul(FOTO_W.hk * 2)), m: N = max(s1, s3).sub(FOTO_W.fuge);
   const g1: N = max(s1.sub(m), 0), g2: N = max(s3.sub(m), 0), gs: N = g1.add(g2).add(1e-5);
   const c0: N = A.mul(g1).add(B.mul(g2)).div(gs).mul(smoothstep(0.5, 0.95, max(g1, g2).div(gs)).mul(0.2).add(0.8));
@@ -72,7 +73,7 @@ function fotoBoden(ft: THREE.Texture): { c: N; w: N } {
   // Wegband wie in FOTO_GLSL
   const hb: N = max(wg.z, 0.05), pf: N = step(0.5, wg.w), wv: N = wg.y.div(hb.mul(WEG_W.quer)).add(0.5), wl: N = hb.mul(WEG_W.quer).mul(mix(float(WEG_W.laenge[0]), float(WEG_W.laenge[1]), pf));
   const W: N = texture(ft, vec2(wg.x.div(wl), clamp(wv, 0.002, 0.998))).depth(int(pf.add(7)));
-  const wr: N = texture(ft, positionWorld.xz.mul(0.06).add(0.3)).depth(int(1)).a.mul(0.6).add(texture(ft, positionWorld.xz.mul(0.23)).depth(int(2)).a.mul(0.4)), wb: N = smoothstep(WEG_W.rand[0], WEG_W.rand[1], abs(wv.sub(0.5)).add(wr.sub(0.75).mul(0.32))).oneMinus().mul(step(0.05, wg.z)), swg: N = wb.add(W.a.sub(0.75).mul(1.2)), sb: N = wb.oneMinus().add(max(A0.a, B0.a).sub(0.75).mul(1.2)), mw: N = max(swg, sb).sub(0.22);
+  const wr: N = E ? float(0.75) : texture(ft, positionWorld.xz.mul(0.06).add(0.3)).depth(int(1)).a.mul(0.6).add(texture(ft, positionWorld.xz.mul(0.23)).depth(int(2)).a.mul(0.4)), wb: N = smoothstep(WEG_W.rand[0], WEG_W.rand[1], abs(wv.sub(0.5)).add(wr.sub(0.75).mul(0.32))).oneMinus().mul(step(0.05, wg.z)), swg: N = wb.add(W.a.sub(0.75).mul(1.2)), sb: N = wb.oneMinus().add(max(A0.a, B0.a).sub(0.75).mul(1.2)), mw: N = max(swg, sb).sub(0.22);
   const gw2: N = max(swg.sub(mw), 0), gb: N = max(sb.sub(mw), 0), ww: N = gw2.div(gw2.add(gb).add(1e-5));
   c = mix(c, W.rgb, ww).mul(smoothstep(0.15, 0.6, abs(ww.sub(0.5)).mul(2)).mul(0.18).add(0.82));
   bW = max(bW, ww);

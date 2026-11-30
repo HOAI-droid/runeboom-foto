@@ -43,7 +43,7 @@ vec4 hexT(sampler2D t, vec2 uv) {
   vec4 c = hexProbe(t, uv, b + vec2(s)) * w.x + hexProbe(t, uv, b + vec2(s, 1.0 - s)) * w.y + hexProbe(t, uv, b + vec2(1.0 - s, s)) * w.z;
   return mix(vec4(0.47), c, min(inversesqrt(dot(w, w)), 1.6)); }`;
 /** Fotoböden (boden.ts): Texturstapel, Ebene = Index in BODEN_ARTEN; null = gemalter Boden */
-export const BODEN_FOTO: { tex: THREE.DataArrayTexture | null } = { tex: null };
+export const BODEN_FOTO: { tex: THREE.DataArrayTexture | null; einfach: boolean } = { tex: null, einfach: false }; // einfach: niedrige Grafikstufe (je Bodenart eine Abfrage, ohne grobe Lage)
 /** mittlere Farbe (linear) je Fotoboden, aus tools/boden_texturen.py – für die Tönung durch die Vertexfarbe */
 export const BODEN_MITTEL = [[0.1078, 0.1678, 0.0328], [0.0467, 0.0592, 0.0105], [0.1099, 0.0699, 0.0479], [0.2082, 0.1315, 0.0634], [0.2228, 0.1627, 0.1082], [0.0975, 0.0788, 0.0449], [0.2848, 0.2373, 0.1889]];
 /** Fotoboden: Meter je Texturbild, Anteil der groben Lage, Höhenmischung (Gewicht der Höhe, Breite der Fuge), Helligkeit */
@@ -64,11 +64,11 @@ const BODEN_GLSL = `
 #endif`;
 /** Fotoboden (nach der Vertexfarbe eingesetzt): die zwei stärksten Bodenarten je Pixel, je in Sechseck-Kachelung (gedreht, verschoben) plus grobe Lage,
  *  Höhenmischung (Steine/Büschel setzen sich durch, Fuge leicht dunkler), Licht aus der Kachel (Verdeckung), Farbton 25 % aus der Vertexfarbe. Gleich in knoten.ts */
-const FOTO_DEKL = `uniform sampler2DArray uFoto; varying vec4 vB1; varying vec4 vB2;
+const FOTO_DEKL = () => `uniform sampler2DArray uFoto; varying vec4 vB1; varying vec4 vB2;
 const vec3 FM[7] = vec3[7](${BODEN_MITTEL.map((m) => `vec3(${m.map((v) => v.toFixed(4)).join(', ')})`).join(', ')});
 const float FS[7] = float[7](${FOTO_MASSSTAB.map((v) => v.toFixed(2)).join(', ')}); varying vec4 vWeg;
 vec4 fotoP(float l, vec2 uv, vec2 v) { vec2 h = bhash(v); float a = h.x * 6.2832, cs = cos(a), sn = sin(a); return texture(uFoto, vec3(vec2(cs * uv.x + sn * uv.y, -sn * uv.x + cs * uv.y) + h * 7.31, l)); }
-vec4 fotoHex(float l, vec2 uv) { vec2 g = uv * 2.0, sk = vec2(g.x - 0.57735027 * g.y, 1.15470054 * g.y), b = floor(sk), f = fract(sk); float fz = 1.0 - f.x - f.y;
+vec4 fotoHex(float l, vec2 uv) {${BODEN_FOTO.einfach ? ' return texture(uFoto, vec3(uv, l)); }\nvec4 fotoHexVoll(float l, vec2 uv) {' : ''} vec2 g = uv * 2.0, sk = vec2(g.x - 0.57735027 * g.y, 1.15470054 * g.y), b = floor(sk), f = fract(sk); float fz = 1.0 - f.x - f.y;
   float s = step(0.0, -fz), s2 = 2.0 * s - 1.0; vec3 hw = vec3(-fz * s2, s - f.y * s2, s - f.x * s2); hw = hw * hw * hw * hw * hw; hw /= (hw.x + hw.y + hw.z);
   return fotoP(l, uv, b + vec2(s)) * hw.x + fotoP(l, uv, b + vec2(s, 1.0 - s)) * hw.y + fotoP(l, uv, b + vec2(1.0 - s, s)) * hw.z; }`;
 const FOTO_GLSL = () => `
@@ -79,8 +79,8 @@ const FOTO_GLSL = () => `
   vec2 uv = vWP.xz / ${FOTO_W.m.toFixed(2)}, ug = vec2(uv.x * 0.6 - uv.y * 0.8, uv.x * 0.8 + uv.y * 0.6) * 0.125 + 0.21;
   float l1 = float(i1), l2 = float(i2);
   vec4 A = fotoHex(l1, uv * FS[i1]), B = fotoHex(l2, uv * FS[i2]);
-  vec4 Ag = texture(uFoto, vec3(ug * FS[i1], l1)), Bg = texture(uFoto, vec3(ug * FS[i2], l2));
-  A.rgb *= mix(vec3(1.0), Ag.rgb / FM[i1], ${FOTO_W.grob.toFixed(2)}); B.rgb *= mix(vec3(1.0), Bg.rgb / FM[i2], ${FOTO_W.grob.toFixed(2)});
+${BODEN_FOTO.einfach ? '' : `vec4 Ag = texture(uFoto, vec3(ug * FS[i1], l1)), Bg = texture(uFoto, vec3(ug * FS[i2], l2));
+  A.rgb *= mix(vec3(1.0), Ag.rgb / FM[i1], ${FOTO_W.grob.toFixed(2)}); B.rgb *= mix(vec3(1.0), Bg.rgb / FM[i2], ${FOTO_W.grob.toFixed(2)});`}
   float w1 = fw[i1] / max(su, 1e-4), w2 = fw[i2] / max(su, 1e-4), s1 = w1 + (A.a - 0.75) * ${(FOTO_W.hk * 2).toFixed(2)}, s3 = w2 + (B.a - 0.75) * ${(FOTO_W.hk * 2).toFixed(2)}, m = max(s1, s3) - ${FOTO_W.fuge.toFixed(2)};
   float g1 = max(s1 - m, 0.0), g2 = max(s3 - m, 0.0), gs = g1 + g2 + 1e-5;
   vec3 c = (A.rgb * g1 + B.rgb * g2) / gs * (0.8 + 0.2 * smoothstep(0.5, 0.95, max(g1, g2) / gs));
@@ -89,7 +89,7 @@ const FOTO_GLSL = () => `
   // Wegband: entlang der Wegrichtung, quer Rand – Mitte – Rand; setzt sich nach Höhe gegen den Boden daneben durch
   float hb = max(vWeg.z, 0.05), pf = step(0.5, vWeg.w), wv = vWeg.y / (hb * ${WEG_W.quer.toFixed(2)}) + 0.5, wl = hb * ${WEG_W.quer.toFixed(2)} * mix(${WEG_W.laenge[0].toFixed(2)}, ${WEG_W.laenge[1].toFixed(2)}, pf);
   vec4 W = texture(uFoto, vec3(vWeg.x / wl, clamp(wv, 0.002, 0.998), 7.0 + pf));
-  float wr = texture(uFoto, vec3(vWP.xz * 0.06 + 0.3, 1.0)).a * 0.6 + texture(uFoto, vec3(vWP.xz * 0.23, 2.0)).a * 0.4, wb = (1.0 - smoothstep(${WEG_W.rand[0].toFixed(2)}, ${WEG_W.rand[1].toFixed(2)}, abs(wv - 0.5) + (wr - 0.75) * 0.32)) * step(0.05, vWeg.z), sw = wb + (W.a - 0.75) * 1.2, sb = (1.0 - wb) + (max(A.a, B.a) - 0.75) * 1.2, mw = max(sw, sb) - 0.22;
+  float wr = ${BODEN_FOTO.einfach ? '0.75' : 'texture(uFoto, vec3(vWP.xz * 0.06 + 0.3, 1.0)).a * 0.6 + texture(uFoto, vec3(vWP.xz * 0.23, 2.0)).a * 0.4'}, wb = (1.0 - smoothstep(${WEG_W.rand[0].toFixed(2)}, ${WEG_W.rand[1].toFixed(2)}, abs(wv - 0.5) + (wr - 0.75) * 0.32)) * step(0.05, vWeg.z), sw = wb + (W.a - 0.75) * 1.2, sb = (1.0 - wb) + (max(A.a, B.a) - 0.75) * 1.2, mw = max(sw, sb) - 0.22;
   float gw2 = max(sw - mw, 0.0), gb = max(sb - mw, 0.0), ww = gw2 / (gw2 + gb + 1e-5);
   c = mix(c, W.rgb, ww) * (0.82 + 0.18 * smoothstep(0.15, 0.6, abs(ww - 0.5) * 2.0));
   bW = max(bW, ww);
@@ -169,7 +169,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
     if (fade) { sh.uniforms.uGrasFokus = GRAS_FOKUS; sh.uniforms.uBauMaske = BAU_MASKE; }
     const foto = boden && !!BODEN_FOTO.tex; if (foto) sh.uniforms.uFoto = { value: BODEN_FOTO.tex };
     sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (foto ? 'attribute vec4 aB1; attribute vec4 aB2; attribute vec4 aWeg; varying vec4 vB1; varying vec4 vB2; varying vec4 vWeg;\n' : '') + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (foto ? '\nvB1 = aB1; vB2 = aB2; vWeg = aWeg;' : '') + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
-    sh.fragmentShader = 'uniform sampler2D uLicht; uniform vec2 uBlick; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + (boden ? sh.fragmentShader.replace('void main() {', HEX_GLSL + (foto ? FOTO_DEKL : '') + '\nvoid main() {').replace('#include <map_fragment>', BODEN_GLSL) : sh.fragmentShader).replace('#include <color_fragment>', '#include <color_fragment>\n' + (foto ? FOTO_GLSL() : '') + '\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);\n' + DUNST_GLSL).replace('#include <emissivemap_fragment>',
+    sh.fragmentShader = 'uniform sampler2D uLicht; uniform vec2 uBlick; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + (boden ? sh.fragmentShader.replace('void main() {', HEX_GLSL + (foto ? FOTO_DEKL() : '') + '\nvoid main() {').replace('#include <map_fragment>', BODEN_GLSL) : sh.fragmentShader).replace('#include <color_fragment>', '#include <color_fragment>\n' + (foto ? FOTO_GLSL() : '') + '\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);\n' + DUNST_GLSL).replace('#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
     if (maske) { // unter fertigen Kacheln ausblenden
       sh.uniforms.uMaske = { value: maske };
@@ -177,7 +177,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
     }
     if (ueb) { const aus = ueb > 4; sh.uniforms.uUeb = UEB_KANAELE[(ueb - 1) % 4]; sh.fragmentShader = 'uniform float uUeb;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', UEB_GLSL(aus)); }
   };
-  mat.customProgramCacheKey = () => `lichtkarte-${boden && BODEN_FOTO.tex ? 'foto-' : ''}${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}`;
+  mat.customProgramCacheKey = () => `lichtkarte-${boden && BODEN_FOTO.tex ? (BODEN_FOTO.einfach ? 'foto1-' : 'foto-') : ''}${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}`;
   return mat;
 }
 

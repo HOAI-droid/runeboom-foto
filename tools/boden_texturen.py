@@ -16,7 +16,7 @@ QUELLEN = {  # Art: (Dateiname, Viertel ausschneiden)
 }
 # Wegbänder: entlang = x (nahtlos nur in x), quer = y (Rand – Mitte – Rand); im Spiel entlang der Wegrichtung gelegt
 BAENDER = {
-  'wegerde': ('65.webp', (0, 0, 1766, 1026)),  # Waldweg: Bewuchs – festgetretener Boden mit Nadeln und Laub – Bewuchs
+  'wegerde': ('65_ohne.png', (0, 0, 1766, 1026)),  # Waldweg (Wasserzeichen in der Mitte mit einem Streifen aus dem Bild überdeckt): Bewuchs – festgetretener Boden mit Nadeln und Laub – Bewuchs
   'pflaster': ('63.webp', (0, 62, 1068, 690)),                                       # Kopfsteinpflaster mit Erde an den Seiten
 }
 N = 1024

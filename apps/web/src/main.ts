@@ -4,7 +4,7 @@ import {
   Spiel, t, setzeSprache, sprache, systemSprache, registriereSprache, SPRACHEN, type Sprache, DT, B, WR, CH, EBNEN_STEIN, BAUGRUPPEN, VOELKER, LEITSAETZE, OMEN, AKTE, ENDE_NACHT, RISSE, HAUPT_STUFEN, RES_NAMEN, STUFE_NAME, SCHWIERIGKEIT, runenkraft, WISSEN_NAME, TAG_DAUER as TAGD, FAEHIGKEIT_NAME, VERSCHMELZUNGEN, ZEITALTER_NAME, hoeheGeaendert, GEBAEUDE, BAULEISTE, ERFINDUNGEN, BAUSTEIN_NAME, GEGNER, TAG_DAUER, hoehe, neuerWeltcode,
   type GebTyp, type GegTyp, type Geb, type Ruine, type Res, type Schwierigkeit, type Wissen, type Volk, type Baustein, type ErfId, type Spielstand, type Befehl, SEITEN_NAME, GROSSBAU_FAEHIGKEIT
 } from '@runeboom/core';
-import { baeumeLaden, leuteLaden, tiereLaden, bodenLaden, imposterBauen, trampelNetz, bautenListe, neuerRenderer, jahreszeitSetzen, FABRIK, Beleuchtung, WeltAnsicht, Objekte, lichtkarteSetzen, ZEIT, Grid, grossbau } from '@runeboom/render';
+import { baeumeLaden, leuteLaden, tiereLaden, bodenLaden, BODEN_FOTO, imposterBauen, trampelNetz, bautenListe, neuerRenderer, jahreszeitSetzen, FABRIK, Beleuchtung, WeltAnsicht, Objekte, lichtkarteSetzen, ZEIT, Grid, grossbau } from '@runeboom/render';
 import { Klang } from './klang.ts';
 import { Koop, neuerRaumcode } from './mehrspieler.ts';
 import { PROLOG, type ProlSprache, type ProlZeiten } from './prolog.ts';
@@ -156,7 +156,7 @@ function starte(code: string, stand?: Spielstand, schwierigkeit: Schwierigkeit =
   spiel = new Spiel(code, stand, { schwierigkeit, volk });
   if (koop) spiel.ansicht = koop.ich;
   $('sieg').hidden = true;
-  welt = new WeltAnsicht(scene, spiel.seed, spiel.erkundet); welt.nebelLagen = einst.grafik === 'hoch' ? 5 : 3; welt.detail = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
+  BODEN_FOTO.einfach = einst.grafik === 'niedrig'; welt = new WeltAnsicht(scene, spiel.seed, spiel.erkundet); welt.nebelLagen = einst.grafik === 'hoch' ? 5 : 3; welt.detail = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
   const sp = spiel, wa = welt;
   welt.aenderungen = (cx, cz) => sp.dekoAenderungen(cx, cz, CH); trampelNacht = sp.nacht; wa.setzeTrampel(trampelNetz(sp.gebaeude, sp.nacht), bautenListe(sp.gebaeude), false); sp.strassenPruefen(); wa.setzeStrassen([...sp.strassen.values()], false); strassenStand = sp.strassenVersion;
   welt.hoehen = (cx, cz) => { const out: [number, number, number][] = []; for (let x = cx * CH - 2; x < cx * CH + CH + 2; x++) for (let z = cz * CH - 2; z < cz * CH + CH + 2; z++) { const h = hoeheGeaendert(x, z); if (h !== undefined) out.push([x, z, h]); } return out; };
@@ -238,7 +238,7 @@ function baueMenueWelt(): void {
   const code = 'NEBELKRAKE-4127';
   const s = schauFeste(code, 'sturmweber');
   spiel = s;
-  welt = new WeltAnsicht(scene, s.seed, s.erkundet); welt.nebelLagen = einst.grafik === 'hoch' ? 5 : 3; welt.detail = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
+  BODEN_FOTO.einfach = einst.grafik === 'niedrig'; welt = new WeltAnsicht(scene, s.seed, s.erkundet); welt.nebelLagen = einst.grafik === 'hoch' ? 5 : 3; welt.detail = einst.grafik === 'hoch' ? 1 : einst.grafik === 'mittel' ? 0.8 : 0.6;
   const wa = welt;
   welt.aenderungen = (cx, cz) => s.dekoAenderungen(cx, cz, CH); trampelNacht = s.nacht; wa.setzeTrampel(trampelNetz(s.gebaeude, s.nacht), bautenListe(s.gebaeude), false); s.strassenPruefen(); wa.setzeStrassen([...s.strassen.values()], false); strassenStand = s.strassenVersion;
   welt.hoehen = () => [];
