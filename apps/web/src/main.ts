@@ -419,7 +419,7 @@ $('zummenue').onclick = zeigeStart;
 $('nochmal').onclick = () => { const c = $('weltcode').textContent || neuerWeltcode(); starte(c, undefined, spiel?.schwierigkeit); };
 $('menue').onclick = () => (panelArt === 'einst' ? schliessePanel() : zeigeEinstellungen());
 // für Tests und Neugierige in der Konsole
-(window as unknown as { runeboom: unknown }).runeboom = { klang, skizze: (id: ErfId) => zeigeSkizze(id), bauwerkzeug: (typ: GebTyp) => werkzeugSetzen({ art: 'bau', typ }), leistung: () => ({ ...mess.letzt, aufl: aufl.faktor, weg: gpuWeg() }), get spiel() { return spiel; }, get obj() { return obj; }, get welt() { return welt; }, get szene() { return scene; }, get koop() { return koop; }, grossbauSkizze: (typ: string, stufe = 1) => grossbauSkizze(typ, 360, 300, stufe), grossbauVoxel: (typ: string, stufe = 1) => { const g = new Grid(); grossbau(g, typ, stufe); return [...g.m.values()].map((v) => [v.x, v.y, v.z, v.r, v.g, v.b, v.e]); }, get bewohner() { return [...bewohner].map(([id, i]) => ({ id, name: BEWOHNER[i] })); }, bewohnerAn: (x: number, z: number) => bewohnerAn(x, z), get prolog() { return prolog ? { t: prolog.t, vonTon: prolog.vonTon, art: prolog.art } : null; }, befehl: (b: Befehl) => befehl(b), camera, controls, get menueZeit() { return menueZeit; }, set menueZeit(v: number) { menueZeit = v; }, menueStopp: false, set jz(v: number | null) { jzTest = v; } };
+(window as unknown as { runeboom: unknown }).runeboom = { klang, skizze: (id: ErfId) => zeigeSkizze(id), bauwerkzeug: (typ: GebTyp) => werkzeugSetzen({ art: 'bau', typ }), leistung: () => ({ ...mess.letzt, aufl: aufl.faktor, weg: gpuWeg() }), get spiel() { return spiel; }, get obj() { return obj; }, get welt() { return welt; }, get szene() { return scene; }, get koop() { return koop; }, grossbauSkizze: (typ: string, stufe = 1) => grossbauSkizze(typ, 360, 300, stufe), grossbauVoxel: (typ: string, stufe = 1) => { const g = new Grid(); grossbau(g, typ, stufe); return [...g.m.values()].map((v) => [v.x, v.y, v.z, v.r, v.g, v.b, v.e]); }, get bewohner() { return [...bewohner].map(([id, i]) => ({ id, name: BEWOHNER[i] })); }, bewohnerAn: (x: number, z: number) => bewohnerAn(x, z), get prolog() { return prolog ? { t: prolog.t, vonTon: prolog.vonTon, art: prolog.art } : null; }, befehl: (b: Befehl) => befehl(b), starte: (code: string) => starte(code), waehle: (typ: string) => waehle(spiel?.gebaeude.find((g) => g.typ === typ) ?? null), camera, controls, get menueZeit() { return menueZeit; }, set menueZeit(v: number) { menueZeit = v; }, menueStopp: false, set jz(v: number | null) { jzTest = v; } };
 
 // ================= Bauleiste =================
 let gruppeOffen: string | null = null;
@@ -1572,7 +1572,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !W.__TAURI
 karteSetzen(einst.karte); lagePruefen();
 // kompakte Oberfläche bei wenig Höhe (Handy quer); Tipp auf die Rohstofftafel klappt Einzelheiten auf
 const kompaktMq = matchMedia('(max-height: 520px)');
-const kompaktSetzen = () => document.body.classList.toggle('kompakt', einst.oberflaeche === 'kompakt' || (einst.oberflaeche === 'auto' && kompaktMq.matches));
+// schlanke Oberfläche ist Standard: auto = schlank, auf größeren Bildschirmen etwas größer (gross); kompakt = immer klein; normal = alte große Tafeln
+const kompaktSetzen = () => { const k = einst.oberflaeche !== 'normal'; document.body.classList.toggle('kompakt', k); document.body.classList.toggle('gross', einst.oberflaeche === 'auto' && !kompaktMq.matches); };
 kompaktMq.addEventListener('change', kompaktSetzen); kompaktSetzen();
 // das Fenster rechts übernimmt Breite und Unterkante der Tempo-Leiste (kompakte Oberfläche)
 {

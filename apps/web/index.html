@@ -638,6 +638,37 @@
   body.kompakt .aufklapp .bau { width: 108px; padding: 3px 5px; } body.kompakt .aufklapp .bau b { font-size: 11.5px; } body.kompakt .aufklapp .bau .preis { font-size: 9px; }
   body.kompakt .tipp { font-size: 11px; padding: 4px 8px; }
   body.kompakt .koop { font-size: 10.5px; }
+  /* ---------- Schlanke Oberfläche auf größeren Bildschirmen: eine Leistenhöhe für alle Tafeln, bündige Kanten, Fenster gleich breit ---------- */
+  body.kompakt.gross { --lh: 34px; --rand: max(10px, env(safe-area-inset-top)); --fb: 300px; }
+  body.kompakt.gross .oben-links, body.kompakt.gross .uhr, body.kompakt.gross .knoepfe { top: var(--rand); min-height: var(--lh); box-sizing: border-box; }
+  body.kompakt.gross .oben-rechts { top: var(--rand); gap: 8px; }
+  body.kompakt.gross .oben-links { padding: 0 12px; align-content: center; gap: 6px; max-width: 46vw; }
+  body.kompakt.gross .oben-links.offen { padding: 9px 12px; }
+  body.kompakt.gross .oben-links.offen .zeitalter-anz { display: block; font-size: 11px; }
+  body.kompakt.gross .res { font-size: 13.5px; gap: 11px; } body.kompakt.gross .bst, body.kompakt.gross .bewohner { font-size: 12px; }
+  body.kompakt.gross .uhr { padding: 0 12px; column-gap: 10px; position: absolute; overflow: hidden; align-content: center; }
+  body.kompakt.gross .uhr .titel { font-size: 15px; } body.kompakt.gross .uhr .unter { font-size: 12.5px; }
+  body.kompakt.gross .uhr .balken { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; }
+  body.kompakt.gross .uhr .faehig { padding: 2px 0 6px; } body.kompakt.gross .uhr .faehig button { font-size: 12px; padding: 3px 10px; }
+  body.kompakt.gross #einlaeuten { width: 26px; height: 24px; } body.kompakt.gross #einlaeuten::before { font-size: 14px; line-height: 24px; }
+  body.kompakt.gross .knoepfe { padding: 3px; gap: 3px; }
+  body.kompakt.gross .knoepfe button { height: 26px; min-width: 32px; font-size: 12.5px; }
+  body.kompakt.gross .karte canvas { width: 160px; height: 160px; }
+  body.kompakt.gross .unten { bottom: var(--rand); }
+  body.kompakt.gross .gruppen { padding: 3px; gap: 3px; }
+  body.kompakt.gross .gruppe, body.kompakt.gross .gruppe.sonder { padding: 0 12px; height: 26px; display: flex; align-items: center; gap: 6px; }
+  body.kompakt.gross .gruppe b, body.kompakt.gross .gruppe.sonder b { font-size: 12.5px; letter-spacing: .03em; }
+  body.kompakt.gross .gruppe kbd { display: inline; position: static; font-size: 9.5px; opacity: .7; }
+  body.kompakt.gross .aufklapp .bau { width: 128px; padding: 4px 7px; } body.kompakt.gross .aufklapp .bau b { font-size: 12.5px; } body.kompakt.gross .aufklapp .bau .preis { font-size: 10px; }
+  body.kompakt.gross .panel { width: var(--fb); font-size: 13px; padding: 9px 12px; gap: 5px; }
+  body.kompakt.gross .panel h2 { font-size: 15px; } body.kompakt.gross .panel h3 { font-size: 13px; }
+  body.kompakt.gross .panel .zeile, body.kompakt.gross .panel p { font-size: 13px; }
+  body.kompakt.gross .panel .akt b { font-size: 12.5px; } body.kompakt.gross .panel .akt small { font-size: 10.5px; } body.kompakt.gross .panel .aktion { font-size: 12.5px; padding: 4px 9px; }
+  body.kompakt.gross .einfuehrung { top: calc(var(--rand) + var(--lh) + 8px); width: var(--fb); font-size: 13px; padding: 8px 12px; gap: 5px; }
+  body.kompakt.gross .bericht { top: calc(var(--rand) + var(--lh) + 8px); width: min(360px, 46vw); padding: 9px 13px; }
+  body.kompakt.gross .bericht h2 { font-size: 15px; } body.kompakt.gross .bericht .zeile, body.kompakt.gross .bericht ol { font-size: 13px; }
+  body.kompakt.gross .tipp { font-size: 13px; padding: 6px 12px; bottom: calc(var(--rand) + var(--lh) + 8px); }
+  body.kompakt.gross .koop { font-size: 12px; }
   /* Fenster rechts genau unter der Tempo-Leiste, gleich breit, bündig – wie ein Stück */
   body.kompakt .panel { top: calc(var(--rechts-unten, 44px) + 4px); bottom: auto !important; height: auto !important; left: var(--rechts-links, auto) !important; right: auto !important; width: var(--rechts-breite, 230px) !important; min-width: 0 !important; max-width: none !important; max-height: calc(100vh - var(--rechts-unten, 44px) - 64px); box-sizing: border-box; border-radius: 6px; }
   body.kompakt .knoepfe button { min-width: 32px; }
