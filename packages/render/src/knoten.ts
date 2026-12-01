@@ -142,7 +142,11 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
   const rueck = pow(clamp(dot(normalize(cameraPosition.sub(positionWorld)).negate(), uSonne), 0, 1), 2.2);
   m.emissiveNode = durch > 0 ? nachts.add(diffuseColor.rgb.mul(uSonneC).mul(rueck).mul(durch)) : nachts;
   if (foto) m.emissiveNode = (m.emissiveNode as N).add(foto.glutC.mul(uNacht.mul(0.9).add(0.35))); // Lavarand glüht
-  if (maske) { m.opacityNode = select(texture(maske, weltUV(positionWorld)).r.greaterThan(schwelle), float(0), float(1)); m.alphaTest = 0.5; }
+  if (maske && schwelle < 0) { // Wald-Maske mit Überblendung wie in grafik.ts (WALD_MASKE)
+    const mw = texture(maske, weltUV(positionWorld)).r, d = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189));
+    const weg = mw.greaterThan(0.755).or(mw.greaterThan(0.505).and(d.lessThan(mw.sub(0.51).div(0.24)))).or(mw.greaterThan(0.255).and(mw.lessThanEqual(0.505)).and(d.greaterThanEqual(mw.sub(0.26).div(0.24))));
+    m.opacityNode = select(weg, float(0), float(1)); m.alphaTest = Math.max(m.alphaTest, 0.5);
+  } else if (maske) { m.opacityNode = select(texture(maske, weltUV(positionWorld)).r.greaterThan(schwelle), float(0), float(1)); m.alphaTest = 0.5; }
   return m;
 }
 function wasser(): THREE.Material {

@@ -179,6 +179,9 @@ const BAU_MASKE = { value: BAU_MASKE_TEX };
 /** Überblendung (weicher Wechsel der Detailstufen): vier Kanäle, je Kanal ein Wert 0..1; Material-Fassungen „ein“ zeigen Pixel mit Muster < Wert, „aus“ die übrigen (gegenläufig, keine Lücken) */
 export const UEB_KANAELE = [{ value: 1 }, { value: 1 }, { value: 1 }, { value: 1 }];
 /** ueb: 0 = keine, 1–4 = Kanal 0–3 einblenden, 5–8 = Kanal 0–3 ausblenden */
+/** Wald-Maske (schwelle < 0, ganzer Wald unter den Kacheln): bis 0,255 sichtbar, 0,26–0,5 blendet ein (Pixelmuster wie UEB_GLSL, ein),
+ *  0,51–0,75 blendet aus (wie UEB_GLSL, aus), darüber verborgen – so wechseln Fernbild und 3D-Baum einer Kachel weich */
+export const WALD_MASKE = { ein: (u: number) => Math.round((0.26 + 0.24 * u) * 255), aus: (u: number) => Math.round((0.51 + 0.24 * u) * 255) };
 const UEB_GLSL = (aus: boolean) => `{ float ubd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ubd ${aus ? '<' : '>='} uUeb) discard; }\n#include <clipping_planes_fragment>`;
 export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false, boden = false, ueb = 0): T {
   mat.onBeforeCompile = (sh) => {
@@ -191,7 +194,9 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
       `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${foto ? '\ntotalEmissiveRadiance += fotoGlutC * (0.35 + 0.9 * uNacht);' : ''}${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
     if (maske) { // unter fertigen Kacheln ausblenden
       sh.uniforms.uMaske = { value: maske };
-      sh.fragmentShader = 'uniform sampler2D uMaske;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `if (texture2D(uMaske, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r > ${schwelle.toFixed(2)}) discard;\n#include <clipping_planes_fragment>`);
+      const mw = `texture2D(uMaske, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r`;
+      sh.fragmentShader = 'uniform sampler2D uMaske;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', (schwelle < 0 ? `{ float mw = ${mw}; float ubd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  if (mw > 0.755) discard; if (mw > 0.505) { if (ubd < (mw - 0.51) / 0.24) discard; } else if (mw > 0.255) { if (ubd >= (mw - 0.26) / 0.24) discard; } }` : `if (${mw} > ${schwelle.toFixed(2)}) discard;`) + '\n#include <clipping_planes_fragment>');
     }
     if (ueb) { const aus = ueb > 4; sh.uniforms.uUeb = UEB_KANAELE[(ueb - 1) % 4]; sh.fragmentShader = 'uniform float uUeb;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', UEB_GLSL(aus)); }
   };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CH, WR, NZ, NN, h3, bodenHoehe, eckeHoehe } from '@runeboom/core';
-import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS, LICHT_U, UEB_KANAELE, uebFassung } from './grafik.ts';
+import { zuGruppe, becken, weg, WASSER, LAVA, ZEIT, FABRIK, GRAS_FOKUS, LICHT_U, UEB_KANAELE, WALD_MASKE, uebFassung } from './grafik.ts';
 import { baueNatur, type BaumInstanzen } from './natur.ts';
 import { ATLAS, imposterBereit, imposterZelle, imposterKreuz } from './imposter.ts';
 import { baumModellId, baumNetz } from './baeume.ts';
@@ -19,7 +19,7 @@ export class WeltAnsicht {
   uebersicht: UebersichtDaten | null = null;
   private NCH = (2 * WR) / CH;
   /** geladene Kacheln; stufe 1 = Boden ohne Pflanzen (fern), 2 = Bäume in ganzen Voxeln (mittel), 3 = alles (nah) */
-  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; gras: THREE.Object3D[]; lodNah: THREE.Object3D[]; lodFern: THREE.Object3D[]; lodWeit: THREE.Object3D[]; klein: THREE.Object3D[]; lodZ?: number; kleinAn?: boolean; baeume: BaumInstanzen[]; baumLod?: number; offen?: boolean }>();
+  private geladen = new Map<number, { grp: THREE.Group; extra: THREE.Object3D[]; cx: number; cz: number; stufe: number; gras: THREE.Object3D[]; lodNah: THREE.Object3D[]; lodFern: THREE.Object3D[]; lodWeit: THREE.Object3D[]; klein: THREE.Object3D[]; lodZ?: number; kleinAn?: boolean; baeume: BaumInstanzen[]; baumLod?: number; baumUeb?: { von: number; nach: number }; offen?: boolean }>();
   private inArbeit = new Set<number>();
   private rechner: Worker[] = [];
   private frei: Worker[] = [];
@@ -162,26 +162,73 @@ export class WeltAnsicht {
     this.gruppe.add(grp); for (const b of baeume) for (let i = 0; i < b.m.length; i += 16) { b.m[i + 12] += cx * CH; b.m[i + 14] += cz * CH; } // Kachel → Welt
     const eintrag = { grp, extra, cx, cz, stufe, gras, lodNah, lodFern, lodWeit, klein, baeume } as WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never;
     this.geladen.set(k, eintrag);
-    if (this.lz) { eintrag.baumLod = this.baumLodFuer(Math.hypot((cx + 0.5) * CH - this.lz.x, (cz + 0.5) * CH - this.lz.z), -2); this.sichtKachel(eintrag, this.lz, this.ld, false, [], [], true); }
+    // Bäume: im Bild übernimmt die neue Kachel die bisherige Darstellung (alte Kachel oder Fernbild), planen() blendet dann weich um; außerhalb gleich die richtige Stufe
+    eintrag.baumLod = this.kachelImBild(eintrag) ? (alt ? (alt.baumUeb?.nach ?? alt.baumLod ?? -1) : -1) : this.baumZiel(eintrag, -2);
+    if (this.lz) this.sichtKachel(eintrag, this.lz, this.ld, false, [], [], true);
     if (weich) this.ueberblenden([grp], alt ? [alt.grp] : [], alt ? () => weg(alt.grp) : undefined, 0.9, true);
     this.maskeSetzen(this.geladen.get(k)!); this.poolBauen();
   }
   /** Ganzwelt-Wald (Bildkarten) nur dort, wo die Kachel keine 3D-Bäume zeigt; Übersichtsboden unter jeder geladenen Kachel aus */
-  private maskeSetzen(g: { cx: number; cz: number; stufe: number; baumLod?: number }): void {
-    this.maske[(g.cz + this.NCH / 2) * this.NCH + (g.cx + this.NCH / 2)] = g.stufe >= 2 && (g.baumLod ?? -1) >= 0 ? (g.stufe >= 3 ? 255 : 210) : 128; this.maskeTex.needsUpdate = true;
+  private maskeSetzen(g: { cx: number; cz: number; stufe: number; baumLod?: number }, wert?: number): void {
+    this.maske[(g.cz + this.NCH / 2) * this.NCH + (g.cx + this.NCH / 2)] = wert ?? (g.stufe >= 2 && (g.baumLod ?? -1) >= 0 ? (g.stufe >= 3 ? 255 : 210) : 128); this.maskeTex.needsUpdate = true;
   }
-  /** Detailstufe der Bäume einer Kachel: 0 fein, 1 mittel, 2 grob (alles 3D), -1 keine (dort zeigt der Ganzwelt-Wald Bildkarten); mit 10 Blöcken Puffer an jeder Grenze */
-  private baumLodFuer(d: number, alt: number): number {
-    const s = this.zoom, det = Math.min(1, this.detail), Z = WeltAnsicht.ZR, thr = [Z.baum[s] * det, Z.fern[s] * det, Z.weit[s] * Math.max(0.8, det)];
-    for (let i = 0; i < 3; i++) if (d < thr[i] + CH * 0.5 + (alt >= 0 && alt <= i ? 10 : 0)) return i;
+  /** Liegt die ganze Kachel noch im Nebel? Dort reichen die Fernbilder des Ganzwelt-Walds (nur Kronen ragen heraus) */
+  private imNebel(g: { cx: number; cz: number }): boolean {
+    const i0 = (g.cx * CH + WR) / NZ, j0 = (g.cz * CH + WR) / NZ, n = CH / NZ;
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) if (this.erkundet[(i0 + a) * NN + j0 + b]) return false;
+    return true;
+  }
+  /** Kamera für die Bildgröße (aus planen) */
+  private kamPos = new THREE.Vector3(); private pxFaktor = 0;
+  /** so viele Bildpunkte hoch erscheint ein Gegenstand dieser Höhe am nächsten Rand der Kachel */
+  private pixel(g: { cx: number; cz: number }, hoehe: number): number {
+    const k = this.kamPos, d = Math.max(4, Math.hypot((g.cx + 0.5) * CH - k.x, (this.lz?.y ?? 0) + 4 - k.y, (g.cz + 0.5) * CH - k.z) - CH * 0.5);
+    return (hoehe * this.pxFaktor) / d;
+  }
+  /** Detailstufe der Bäume einer Kachel nach ihrer Größe auf dem Bildschirm: 0 fein, 1 mittel, 2 grob (alles 3D), -1 Fernbild (Ganzwelt-Wald);
+   *  erst wenn ein Baum (10 m) unter etwa 18 Bildpunkte schrumpft, wird er zum Fernbild. Im Nebel immer Fernbild. 15 % Puffer gegen Hin und Her. */
+  private baumZiel(g: { cx: number; cz: number }, alt: number): number {
+    if (this.imNebel(g)) return -1;
+    if (!this.pxFaktor) return 2;
+    const px = this.pixel(g, 10), det = Math.min(1, this.detail), T = WeltAnsicht.BAUM_PX;
+    for (let i = 0; i < 3; i++) if (px >= (T[i] / det) * (alt >= 0 && alt <= i ? 0.85 : 1)) return i;
     return -1;
+  }
+  /** Bildpunkte (Baumhöhe) ab denen die feine, mittlere und grobe 3D-Fassung gilt */
+  private static BAUM_PX = [110, 50, 18];
+  /** Bäume dieser Kacheln wechseln weich die Fassung: alte Instanzen (oder das Fernbild über die Wald-Maske) blenden aus, neue ein; danach zurück in die Sammlung */
+  private baumUmblenden(liste: (WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never)[]): void {
+    const ziele = liste.map((g) => this.baumZiel(g, g.baumLod ?? -1)), ein: THREE.InstancedMesh[] = [], aus: THREE.InstancedMesh[] = [];
+    const sammeln = (lod: number, nachGruppe: Map<string, { b: BaumInstanzen[] }>, g: typeof liste[number]): void => { if (lod < 0) return; for (const b of g.baeume) { const k = b.art + '/' + b.v + '/' + lod; let e = nachGruppe.get(k); if (!e) nachGruppe.set(k, e = { b: [] }); e.b.push(b); } };
+    const alt = new Map<string, { b: BaumInstanzen[] }>(), neu = new Map<string, { b: BaumInstanzen[] }>();
+    liste.forEach((g, i) => { g.baumUeb = { von: g.baumLod ?? -1, nach: ziele[i] }; sammeln(g.baumUeb.von, alt, g); sammeln(g.baumUeb.nach, neu, g); });
+    const netze = (m: Map<string, { b: BaumInstanzen[] }>, ziel: THREE.InstancedMesh[]): void => {
+      for (const [k, e] of m) {
+        const [art, v, lod] = k.split('/').map(Number), netz = baumNetz(art, v, lod === 0 ? true : lod === 1 ? false : 'weit'); if (!netz) continue;
+        const n = e.b.reduce((s, b) => s + b.m.length / 16, 0); if (!n) continue;
+        for (const [geo, mat] of [[netz.holz, netz.matHolz], [netz.laub, netz.matLaub]] as [THREE.BufferGeometry, THREE.Material][]) {
+          const im = new THREE.InstancedMesh(geo, mat, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+          let o = 0; for (const b of e.b) { (im.instanceMatrix.array as Float32Array).set(b.m, o * 16); (im.instanceColor.array as Float32Array).set(b.c, o * 3); o += b.m.length / 16; }
+          im.frustumCulled = false; im.castShadow = lod === 0; im.receiveShadow = true; im.userData.geteilt = true; this.gruppe.add(im); ziel.push(im);
+        }
+      }
+    };
+    netze(alt, aus); netze(neu, ein);
+    // Fernbild: vom 3D-Baum zum Bild blendet das Bild ein, vom Bild zum 3D-Baum aus (Pixelmuster passend zu den 3D-Fassungen)
+    const maske = (u: number): void => { for (const g of liste) { const w = g.baumUeb; if (!w) continue; if (w.von < 0 && w.nach >= 0) this.maskeSetzen(g, WALD_MASKE.aus(u)); else if (w.von >= 0 && w.nach < 0) this.maskeSetzen(g, WALD_MASKE.ein(u)); } };
+    maske(0);
+    this.ueberblenden(ein, aus, () => {
+      for (const m of [...ein, ...aus]) { this.gruppe.remove(m); m.dispose(); }
+      for (const g of liste) { if (!g.baumUeb) continue; g.baumLod = g.baumUeb.nach; g.baumUeb = undefined; this.maskeSetzen(g); }
+      this.poolBauen();
+    }, 0.9, false, maske);
   }
   /** gemeinsame Baum-Sammlungen: je Modell (Art/Variante) und Detailstufe ein Instanznetz für Holz und Laub – wenige Zeichenaufrufe, unabhängig von der Kachelzahl */
   private pool = new Map<string, { holz: THREE.InstancedMesh; laub: THREE.InstancedMesh; kap: number }>();
   private lz: THREE.Vector3 | null = null;
   private poolBauen(): void {
     const zahl = new Map<string, number>(), key = (b: BaumInstanzen, lod: number) => b.art + '/' + b.v + '/' + lod;
-    for (const g of this.geladen.values()) if ((g.baumLod ?? -1) >= 0) for (const b of g.baeume) { const k = key(b, g.baumLod!); zahl.set(k, (zahl.get(k) ?? 0) + b.m.length / 16); }
+    for (const g of this.geladen.values()) if ((g.baumLod ?? -1) >= 0 && !g.baumUeb) for (const b of g.baeume) { const k = key(b, g.baumLod!); zahl.set(k, (zahl.get(k) ?? 0) + b.m.length / 16); }
     for (const [k, n] of zahl) {
       let p = this.pool.get(k); if (p && p.kap >= n) continue;
       if (p) { this.gruppe.remove(p.holz, p.laub); p.holz.dispose(); p.laub.dispose(); }
@@ -191,7 +238,7 @@ export class WeltAnsicht {
       p = { holz: mk(netz.holz, netz.matHolz), laub: mk(netz.laub, netz.matLaub), kap }; this.pool.set(k, p);
     }
     const voll = new Map<string, number>();
-    for (const g of this.geladen.values()) if ((g.baumLod ?? -1) >= 0) for (const b of g.baeume) {
+    for (const g of this.geladen.values()) if ((g.baumLod ?? -1) >= 0 && !g.baumUeb) for (const b of g.baeume) {
       const k = key(b, g.baumLod!), p = this.pool.get(k); if (!p) continue; const o = voll.get(k) ?? 0;
       for (const m of [p.holz, p.laub]) { (m.instanceMatrix.array as Float32Array).set(b.m, o * 16); (m.instanceColor!.array as Float32Array).set(b.c, o * 3); }
       voll.set(k, o + b.m.length / 16);
@@ -215,7 +262,7 @@ export class WeltAnsicht {
   }
   private baueWald(liste: Float32Array): void {
     const n = liste.length / 4;
-    const mat = FABRIK.licht({ roughness: 0.92, vertexColors: true }, 1.2, this.maskeTex, 0.75);
+    const mat = FABRIK.licht({ roughness: 0.92, vertexColors: true }, 1.2, this.maskeTex, -1);
     const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
     // Kronen aus der Ferne: weich ausgebeulte Eiform statt Würfel (etwa 50 Dreiecke), unten dunkler, oben heller
     let kron: THREE.BufferGeometry = new THREE.SphereGeometry(0.5, 6, 4); kron.deleteAttribute('uv'); kron.deleteAttribute('normal'); kron = mergeVertices(kron, 1e-4);
@@ -235,7 +282,7 @@ export class WeltAnsicht {
     // Laub- und Nadelbäume als Fernbilder (imposter.ts, gekreuzte Flächen mit gemaltem Baum), übrige Arten (Büsche, tote Bäume, Felsen) als Eiformen
     const impArten = [0, 1, 2, 3], impZiel: Record<number, number> = { 0: 9, 1: 12, 2: 8.5, 3: 8 }, impZellen = new Map<number, ReturnType<typeof imposterZelle>>();
     if (imposterBereit()) for (const a of impArten) { const id = baumModellId(a, 0); const z = id ? imposterZelle(id) : undefined; if (z) impZellen.set(a, z); }
-    const impMat = impZellen.size ? FABRIK.licht({ map: ATLAS!, vertexColors: true, alphaTest: 0.45, alphaToCoverage: true, roughness: 0.95, metalness: 0 }, 1.2, this.maskeTex, 0.75) : null;
+    const impMat = impZellen.size ? FABRIK.licht({ map: ATLAS!, vertexColors: true, alphaTest: 0.45, alphaToCoverage: true, roughness: 0.95, metalness: 0 }, 1.2, this.maskeTex, -1) : null;
     const impGeo = new Map<number, THREE.BufferGeometry>(); for (const [a, z] of impZellen) impGeo.set(a, imposterKreuz(z!));
     const zahlEi = new Array(NB * NB).fill(0), zahlImp = new Map<number, number>();
     for (let i = 0; i < n; i++) { const a = liste[i * 4 + 3], b = bereich(liste[i * 4], liste[i * 4 + 2]); if (impZellen.has(a)) zahlImp.set(b * 16 + a, (zahlImp.get(b * 16 + a) ?? 0) + 1); else zahlEi[b]++; }
@@ -294,34 +341,18 @@ export class WeltAnsicht {
     // Feste Zoomstufen mit Puffer: nah Gras + feine Bäume, weiter weg kein Gras, dafür Bäume (Fernbilder) in größerem Umkreis.
     // Die Radien hängen nur an der Stufe, nicht am stufenlosen Zoom – so wird beim Zoomen nichts ständig neu gebaut oder umgeschaltet.
     const s = this.zoomStufe(dist), Z = WeltAnsicht.ZR, det = Math.min(1, this.detail);
-    { const grasAn = s === 0, nahR = Z.nah[0] * det, r0 = 12 + 0.1 * dist, r1 = Math.min(nahR * 0.7, 30 + 0.4 * dist); GRAS_FOKUS.value.set(ziel.x, ziel.z, r0, Math.max(r0 + 20, r1));
-      const rb = Z.baum[s] * det; // feine Baumfassung nur nah am Blickpunkt, mit Puffer je Kachel
-      // drei Baumfassungen je naher Kachel: fein (nah), mittel (3D, wenige Dreiecke), Fernbild – mit Puffer, damit nichts flackert
-      const rf = Z.fern[s] * det;
-      this.lz = ziel.clone(); let neu = false, imBildGewechselt = false; const zoomWechsel = s !== this.letzterZoom;
-      // Wechsel der Baumdarstellung nur außerhalb des Bildschirms (beim Zoomen springt nichts sichtbar um);
-      // einzige Ausnahme: ein Waldstück nah an der Bildmitte, das noch Bildkarten zeigt, wird sofort 3D
-      const tk = new THREE.Sphere(new THREE.Vector3(), CH * 0.8), naheMitte = Z.fern[0] * det;
-      for (const g of this.geladen.values()) if (g.baeume.length) {
-        const d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z), alt = g.baumLod ?? -2, z = this.baumLodFuer(d, alt); if (z === alt) continue;
-        tk.center.set((g.cx + 0.5) * CH, 8, (g.cz + 0.5) * CH);
-        const sichtbar = !!kamera && this.frustum.intersectsSphere(tk), noetig = alt < 0 && z >= 0 && d < naheMitte;
-        if (sichtbar && !noetig && !zoomWechsel) continue;
-        if (sichtbar) imBildGewechselt = true;
-        g.baumLod = z; this.maskeSetzen(g); neu = true;
+    { const nahR = Z.nah[0] * det, r0 = 12 + 0.1 * dist, r1 = Math.min(nahR * 0.7, 30 + 0.4 * dist); GRAS_FOKUS.value.set(ziel.x, ziel.z, r0, Math.max(r0 + 20, r1));
+      this.lz = ziel.clone(); const zoomWechsel = s !== this.letzterZoom;
+      if (kamera) { this.kamPos.setFromMatrixPosition(kamera.matrixWorld); const fov = (kamera as THREE.PerspectiveCamera).fov ?? 32; this.pxFaktor = (globalThis.innerHeight || 800) / (2 * Math.tan((fov * Math.PI) / 360)); }
+      // Baumdarstellung je Kachel nach Bildgröße; Wechsel im Bild blenden weich über (alte und neue Fassung im gegenläufigen Pixelmuster)
+      let neu = this.poolNeu; const umblenden: (WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never)[] = [];
+      for (const g of this.geladen.values()) if (g.baeume.length && !g.baumUeb) {
+        const alt = g.baumLod ?? -2, z = this.baumZiel(g, alt); if (z === alt) continue;
+        if (alt >= -1 && kamera && this.kachelImBild(g)) umblenden.push(g);
+        else { g.baumLod = z; this.maskeSetzen(g); neu = true; }
       }
-      if (neu || this.poolNeu) {
-        this.poolNeu = false;
-        // beim Zoomwechsel im Bild: alte Baumsammlung als Kopie ausblenden, neue einblenden (gleiche Bäume decken sich, nur geänderte wechseln sichtbar weich)
-        const kopie: THREE.InstancedMesh[] = [];
-        if (zoomWechsel && imBildGewechselt) for (const p of this.pool.values()) for (const m of [p.holz, p.laub]) if (m.visible && m.count > 0) {
-          const k = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, m.count); (k.instanceMatrix.array as Float32Array).set((m.instanceMatrix.array as Float32Array).subarray(0, m.count * 16));
-          k.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.count * 3), 3); (k.instanceColor.array as Float32Array).set((m.instanceColor!.array as Float32Array).subarray(0, m.count * 3));
-          k.frustumCulled = false; k.castShadow = false; k.receiveShadow = true; k.userData.geteilt = true; this.gruppe.add(k); kopie.push(k);
-        }
-        this.poolBauen();
-        if (kopie.length) { const neuL: THREE.Object3D[] = []; for (const p of this.pool.values()) for (const m of [p.holz, p.laub]) if (m.visible && m.count > 0) neuL.push(m); this.ueberblenden(neuL, kopie, () => { for (const k of kopie) { this.gruppe.remove(k); k.dispose(); } }, 0.9); }
-      }
+      if (umblenden.length) { this.baumUmblenden(umblenden); neu = true; }
+      if (neu) { this.poolNeu = false; this.poolBauen(); }
       // Felsen, Pflanzen und Gras je Kachel; beim Zoomwechsel blendet alles Sichtbare weich über (gegenläufiges Pixelmuster)
       this.letzterZoom = s; this.ld = dist;
       const ein: THREE.Object3D[] = [], aus: THREE.Object3D[] = [];
@@ -363,26 +394,27 @@ export class WeltAnsicht {
   private sichtKachel(g: WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never, ziel: THREE.Vector3, dist: number, zoomWechsel: boolean, ein: THREE.Object3D[], aus: THREE.Object3D[], neu: boolean): void {
     const s = this.zoom, det = Math.min(1, this.detail), Z = WeltAnsicht.ZR, d = Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z);
     // offen: ein früherer Wechsel konnte nicht ausgeführt werden (Teile waren gerade in einer Überblendung) – wird wie ein Zoomwechsel nachgeholt
-    const wechsel = zoomWechsel || !!g.offen, imBild = !neu && this.kachelImBild(g), ueber = wechsel && imBild; let blockiert = false;
+    // Wechsel im Bild blenden immer weich über; außerhalb des Bildes direkt
+    const imBild = !neu && this.kachelImBild(g), ueber = imBild; let blockiert = false;
     const setze = (o: THREE.Object3D, v: boolean): void => { if (o.visible === v && !this.inUeb.has(o)) return; if (this.inUeb.has(o)) { blockiert = true; return; } if (ueber) (v ? ein : aus).push(o); else o.visible = v; };
     if (g.lodNah.length) {
-      const z0 = neu ? -1 : g.lodZ ?? -1, rb = Z.fels[s] * det - (s ? 99 : 0), rf = Z.fern[s] * det, p1 = z0 === 0 ? 10 : 0, p2 = z0 === 2 ? -10 : 10;
-      let z = d < rb + CH * 0.5 + p1 ? 0 : d < rf + CH * 0.5 + p2 ? 1 : 2;
-      if (z !== z0 && z0 >= 0 && imBild && !wechsel && !(z < z0 && d < Z.fern[0] * det)) z = z0;
+      // feine Fassung, solange ein Gegenstand von 2 m mindestens etwa 36 Bildpunkte hoch erscheint (15 % Puffer)
+      const z0 = neu ? -1 : g.lodZ ?? -1, grenze = (36 / det) * (z0 === 0 ? 0.85 : 1);
+      const z = this.pxFaktor ? (this.pixel(g, 2) >= grenze ? 0 : 1) : (d < Z.fels[s] * det + CH * 0.5 ? 0 : 1);
       if (z !== z0) { for (const o of g.lodNah) setze(o, z === 0); for (const o of g.lodFern) setze(o, z >= 1); for (const o of g.lodWeit) o.visible = false; if (!blockiert) g.lodZ = z; }
     }
     // kleine Pflanzen (Ufergras, Farne, Blumen) bleiben sichtbar, solange die Kachel sie hat – kein Ein- und Ausblenden beim Zoomen
     g.offen = blockiert;
   }
   // ---------- Überblendung: alte und neue Fassung kurz zugleich, gegenläufiges Pixelmuster (keine Lücken, kein Durchscheinen) ----------
-  private jobs: { kanal: number; t: number; dauer: number; ein: THREE.Mesh[]; aus: THREE.Mesh[]; orig: Map<THREE.Mesh, THREE.Material | THREE.Material[]>; ende?: () => void }[] = [];
+  private jobs: { kanal: number; t: number; dauer: number; ein: THREE.Mesh[]; aus: THREE.Mesh[]; orig: Map<THREE.Mesh, THREE.Material | THREE.Material[]>; ende?: () => void; schritt?: (u: number) => void }[] = [];
   private inUeb = new Set<THREE.Object3D>();
   private netze(l: THREE.Object3D[], nurSichtbare = false): THREE.Mesh[] { const r: THREE.Mesh[] = []; for (const o of l) (nurSichtbare ? o.traverseVisible.bind(o) : o.traverse.bind(o))((m: THREE.Object3D) => { if ((m as THREE.Mesh).isMesh && !this.inUeb.has(m)) r.push(m as THREE.Mesh); }); return r; }
   /** ein: wird sichtbar (blendet ein), aus: verschwindet (blendet aus, danach unsichtbar); ende: nach der Überblendung */
-  ueberblenden(einL: THREE.Object3D[], ausL: THREE.Object3D[], ende?: () => void, dauer = 0.8, gruppen = false): void {
+  ueberblenden(einL: THREE.Object3D[], ausL: THREE.Object3D[], ende?: () => void, dauer = 0.8, gruppen = false, schritt?: (u: number) => void): void {
     let frei = [0, 1, 2, 3].find((k) => !this.jobs.some((j) => j.kanal === k));
     if (frei === undefined) { const j = this.jobs.shift()!; this.jobEnde(j); frei = j.kanal; }
-    const job = { kanal: frei, t: 0, dauer, ein: this.netze(einL, gruppen), aus: this.netze(ausL, gruppen), orig: new Map<THREE.Mesh, THREE.Material | THREE.Material[]>(), ende };
+    const job = { kanal: frei, t: 0, dauer, ein: this.netze(einL, gruppen), aus: this.netze(ausL, gruppen), orig: new Map<THREE.Mesh, THREE.Material | THREE.Material[]>(), ende, schritt };
     for (const [liste, ausblenden] of [[job.ein, false], [job.aus, true]] as [THREE.Mesh[], boolean][]) for (const m of liste) {
       if (Array.isArray(m.material)) { if (!ausblenden) m.visible = true; continue; }
       const f = uebFassung(m.material, frei, ausblenden); job.orig.set(m, m.material); if (f) m.material = f; this.inUeb.add(m); if (!ausblenden) m.visible = true;
@@ -391,12 +423,12 @@ export class WeltAnsicht {
   }
   private jobEnde(j: WeltAnsicht['jobs'][number]): void {
     for (const [m, mat] of j.orig) { m.material = mat; this.inUeb.delete(m); }
-    for (const m of j.aus) m.visible = false; UEB_KANAELE[j.kanal].value = 1; j.ende?.();
+    for (const m of j.aus) m.visible = false; UEB_KANAELE[j.kanal].value = 1; j.schritt?.(1); j.ende?.();
   }
   /** jedes Bild aufrufen */
   ueberblendSchritt(dt: number): void {
     if (!this.jobs.length) return;
-    for (const j of this.jobs) { j.t += dt; const u = Math.min(1, j.t / j.dauer); UEB_KANAELE[j.kanal].value = u * u * (3 - 2 * u); }
+    for (const j of this.jobs) { j.t += dt; const u = Math.min(1, j.t / j.dauer), w = u * u * (3 - 2 * u); UEB_KANAELE[j.kanal].value = w; j.schritt?.(w); }
     const fertig = this.jobs.filter((j) => j.t >= j.dauer); if (!fertig.length) return;
     this.jobs = this.jobs.filter((j) => j.t < j.dauer); for (const j of fertig) this.jobEnde(j);
   }
@@ -409,7 +441,7 @@ export class WeltAnsicht {
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
   /** Radien je Zoomstufe (nah, mittel, weit, sehr weit): feine Kacheln, Kacheln mit Fernbild-Bäumen, Ladegrenze, feine Baumfassung */
-  private static ZR = { nah: [70, 70, 70, 70], mittel: [185, 185, 185, 185], laden: [210, 210, 210, 210], baum: [44, 30, 0, 0], fern: [85, 65, 45, 0], weit: [150, 165, 180, 160], fels: [40, 0, 0, 0] };
+  private static ZR = { nah: [70, 70, 70, 70], mittel: [185, 185, 230, 250], laden: [210, 210, 255, 275], fels: [40, 0, 0, 0] }; // weiter herausgezoomt etwas mehr Kacheln mit 3D-Bäumen (Wechsel zum Fernbild erst bei kleiner Bildgröße)
   private zoom = 0;
   /** Zoomstufe mit 10 % Puffer an jeder Grenze, damit nichts beim leichten Zoomen hin- und herspringt */
   private zoomStufe(dist: number): number { const G = [85, 180, 420]; let s = this.zoom; while (s < 3 && dist > G[s] * 1.1) s++; while (s > 0 && dist < G[s - 1] * 0.9) s--; this.zoom = s; return s; }
