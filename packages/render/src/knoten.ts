@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Discard, float, vec2, vec3, vec4, uniform, texture, attribute, varying, positionWorld, positionLocal, diffuseColor,
-  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld
+  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld, dFdx, dFdy, log2
 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
 import type { WindWerte } from './grafik.ts';
-import { FABRIK, LICHT_U, UEB_KANAELE, BODEN_FOTO, BODEN_MITTEL, FOTO_W, FOTO_MASSSTAB, WEG_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
+import { FABRIK, LICHT_U, UEB_KANAELE, LAUB_DECK, BODEN_FOTO, BODEN_MITTEL, FOTO_W, FOTO_MASSSTAB, WEG_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
 
 /**
  * WebGPU-Fassung aller eigenen Materialien und der Nachbearbeitung, geschrieben in Three.js-Knoten (TSL).
@@ -110,7 +110,12 @@ const jahreszeit = (c0: N, n: N): N => {
 const uSonne = uniform(LICHT_U.uSonne.value).onFrameUpdate(() => LICHT_U.uSonne.value), uSonneC = uniform(LICHT_U.uSonneC.value).onFrameUpdate(() => LICHT_U.uSonneC.value);
 function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, _fade = false, boden = false, ueb = 0): THREE.Material {
   const m = new THREE.MeshStandardNodeMaterial(p as any);
-  m.userData.fabrik = { p, a: [staerke, maske, schwelle, durch, wind, _fade, boden] };
+  m.userData = { ...m.userData }; m.userData.fabrik = { p, a: [staerke, maske, schwelle, durch, wind, _fade, boden] };
+  if (m.userData.laubDeck && p.map) { // wie in grafik.ts: Laub-Deckkraft mit der Texturstufe anheben
+    const img = (p.map as THREE.Texture).image as { width?: number; height?: number } | undefined, lt: N = uv().mul(vec2(img?.width ?? 1024, img?.height ?? 1024));
+    const ax: N = dFdx(lt), ay: N = dFdy(lt), lm: N = (dot(ax, ax) as N).max(dot(ay, ay));
+    m.opacityNode = float(1).add((log2(lm).mul(0.5) as N).max(0).mul(LAUB_DECK));
+  }
   if (boden && p.map) { // Bodenshader wie BODEN_GLSL in grafik.ts: Detailmuster nach Bodenart (aus der Vertexfarbe), drei Maßstäbe
     const vc: N = attribute('color', 'vec3'), sm = vc.x.add(vc.y).add(vc.z).add(1e-5), q = vc.y.sub(vc.x.add(vc.z).mul(0.5)).div(sm), wg = smoothstep(0.015, 0.17, q);
     const mx = max(vc.x, max(vc.y, vc.z)), mn = vc.x.min(vc.y).min(vc.z), sat = mx.sub(mn).div(mx.add(1e-5)), ws = wg.oneMinus().mul(smoothstep(0.30, 0.12, sat)), we = max(float(0), wg.oneMinus().sub(ws)), w3 = vec3(wg, we, ws);

@@ -53,7 +53,7 @@ function laubNetz(m: Modell, anteil: number, skala: number): THREE.BufferGeometr
 function stoff(s: Stoff, laub: boolean): THREE.Material {
   const key = (laub ? 'l' : 'h') + s.tex + s.farbe.join(',') + s.grenze; let m = MATS.get(key); if (m) return m;
   const farbe = new THREE.Color(s.farbe[0], s.farbe[1], s.farbe[2]);
-  m = laub ? FABRIK.licht({ map: TEX.get(s.tex)!, vertexColors: true, color: farbe, alphaTest: s.grenze, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }, 1.2, undefined, 0.5, 1.1, [0.028, 0.04, 2])
+  m = laub ? FABRIK.licht({ map: TEX.get(s.tex)!, vertexColors: true, color: farbe, alphaTest: s.grenze, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, userData: { laubDeck: true } }, 1.2, undefined, 0.5, 1.1, [0.028, 0.04, 2])
     : FABRIK.licht({ map: TEX.get(s.tex)!, vertexColors: true, color: farbe, roughness: 0.95, metalness: 0 }, 1.2, undefined, 0.5, 0, [0.02, 0.03, 0]);
   MATS.set(key, m); return m;
 }

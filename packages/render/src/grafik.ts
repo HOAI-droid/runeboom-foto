@@ -177,6 +177,8 @@ BAU_MASKE_TEX.magFilter = THREE.LinearFilter; BAU_MASKE_TEX.minFilter = THREE.Li
 const BAU_MASKE = { value: BAU_MASKE_TEX };
 /** fade = Büschel nach Abstand zum Blickpunkt ausdünnen (Instanzen); nur WebGL-Fassung, bei WebGPU bleibt es bei der Kachelgrenze (weltansicht.ts) */
 /** Überblendung (weicher Wechsel der Detailstufen): vier Kanäle, je Kanal ein Wert 0..1; Material-Fassungen „ein“ zeigen Pixel mit Muster < Wert, „aus“ die übrigen (gegenläufig, keine Lücken) */
+/** Anhebung der Laub-Deckkraft je Texturstufe (Mip-Stufe) */
+export const LAUB_DECK = 0.3;
 export const UEB_KANAELE = [{ value: 1 }, { value: 1 }, { value: 1 }, { value: 1 }];
 /** ueb: 0 = keine, 1–4 = Kanal 0–3 einblenden, 5–8 = Kanal 0–3 ausblenden */
 /** Wald-Maske (schwelle < 0, ganzer Wald unter den Kacheln): bis 0,255 sichtbar, 0,26–0,5 blendet ein (Pixelmuster wie UEB_GLSL, ein),
@@ -198,9 +200,14 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
       sh.fragmentShader = 'uniform sampler2D uMaske;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', (schwelle < 0 ? `{ float mw = ${mw}; float ubd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   if (mw > 0.755) discard; if (mw > 0.505) { if (ubd < (mw - 0.51) / 0.24) discard; } else if (mw > 0.255) { if (ubd >= (mw - 0.26) / 0.24) discard; } }` : `if (${mw} > ${schwelle.toFixed(2)}) discard;`) + '\n#include <clipping_planes_fragment>');
     }
+    if (mat.userData.laubDeck) // Laubkarten: in kleineren Texturstufen dünnt der Alpha-Schnitt aus – Deckkraft mit der Stufe anheben, damit Kronen in jeder Entfernung gleich dicht bleiben
+      sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `#ifdef USE_MAP
+{ vec2 lt = vMapUv * vec2(textureSize(map, 0)); float lm = max(dot(dFdx(lt), dFdx(lt)), dot(dFdy(lt), dFdy(lt))); diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(lm)) * ${LAUB_DECK.toFixed(2)}; }
+#endif
+#include <alphatest_fragment>`);
     if (ueb) { const aus = ueb > 4; sh.uniforms.uUeb = UEB_KANAELE[(ueb - 1) % 4]; sh.fragmentShader = 'uniform float uUeb;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', UEB_GLSL(aus)); }
   };
-  mat.customProgramCacheKey = () => `lichtkarte-${boden && BODEN_FOTO.tex ? (BODEN_FOTO.einfach ? 'foto1-' : 'foto-') : ''}${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}`;
+  mat.customProgramCacheKey = () => `lichtkarte-${boden && BODEN_FOTO.tex ? (BODEN_FOTO.einfach ? 'foto1-' : 'foto-') : ''}${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}${mat.userData.laubDeck ? '-deck' : ''}`;
   return mat;
 }
 
@@ -210,7 +217,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
  */
 export const FABRIK = {
   gpu: false,
-  licht: (p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false, boden = false, ueb = 0): THREE.Material => { const m = mitLichtkarte(new THREE.MeshStandardMaterial(p), staerke, maske, schwelle, durch, wind, fade, boden, ueb); m.userData.fabrik = { p, a: [staerke, maske, schwelle, durch, wind, fade, boden] }; return m; },
+  licht: (p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: THREE.Texture, schwelle = 0.5, durch = 0, wind: WindWerte | 0 = 0, fade = false, boden = false, ueb = 0): THREE.Material => { const m = mitLichtkarte(new THREE.MeshStandardMaterial(p), staerke, maske, schwelle, durch, wind, fade, boden, ueb); m.userData = { ...m.userData }; m.userData.fabrik = { p, a: [staerke, maske, schwelle, durch, wind, fade, boden] }; return m; },
   wasser: (): THREE.Material => wasserGL(),
   lava: (): THREE.Material => lavaGL(),
   dampf: (lage: number): THREE.Material => dampfGL(lage),
