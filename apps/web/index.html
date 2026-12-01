@@ -663,6 +663,7 @@
   body.kompakt.gross .panel { width: var(--fb); font-size: 13px; padding: 9px 12px; gap: 5px; }
   body.kompakt.gross .panel h2 { font-size: 15px; } body.kompakt.gross .panel h3 { font-size: 13px; }
   body.kompakt.gross .panel .zeile, body.kompakt.gross .panel p { font-size: 13px; }
+  body.kompakt.gross .panel .wahl button { font-size: 12px; padding: 3px 8px; } body.kompakt.gross .panel .regler { font-size: 12.5px; }
   body.kompakt.gross .panel .akt b { font-size: 12.5px; } body.kompakt.gross .panel .akt small { font-size: 10.5px; } body.kompakt.gross .panel .aktion { font-size: 12.5px; padding: 4px 9px; }
   body.kompakt.gross .einfuehrung { top: calc(var(--rand) + var(--lh) + 8px); width: var(--rechts-breite, 280px); font-size: 13px; padding: 8px 12px; gap: 5px; }
   body.kompakt.gross .bericht { top: calc(var(--rand) + var(--lh) + 8px); width: min(360px, 46vw); padding: 9px 13px; }
@@ -670,8 +671,8 @@
   body.kompakt.gross .tipp { font-size: 13px; padding: 6px 12px; bottom: calc(var(--rand) + var(--lh) + 8px); }
   body.kompakt.gross .koop { font-size: 12px; }
   /* Hauptmenü auf größeren Bildschirmen: schmale Spalte, Seite daneben so hoch wie ihr Inhalt, beide mittig, gleiche Kanten */
-  body.kompakt.gross .menue { gap: 18px; padding: 24px 24px 24px max(28px, env(safe-area-inset-left)); align-items: center; }
-  body.kompakt.gross .menue-spalte { width: 250px !important; gap: 14px; align-self: center; }
+  body.kompakt.gross .menue { gap: 18px; padding: 14vh 24px 24px max(28px, env(safe-area-inset-left)); align-items: flex-start; }
+  body.kompakt.gross .menue-spalte { width: 250px !important; gap: 14px; align-self: flex-start; justify-content: flex-start; }
   body.kompakt.gross .menue-spalte .titel { font-size: 40px; }
   body.kompakt.gross .untertitel { font-size: 10.5px; }
   body.kompakt.gross .menue-liste { gap: 6px; }
@@ -679,9 +680,10 @@
   body.kompakt.gross .menue-knopf span { font-size: 15px; }
   body.kompakt.gross .menue-knopf.haupt small { font-size: 11px; }
   body.kompakt.gross .menue-fuss { font-size: 10.5px; }
-  body.kompakt.gross .menue-seite { align-self: center; align-content: start; width: min(540px, calc(100vw - 330px)); max-width: none; max-height: calc(100vh - 48px) !important; padding: 14px 18px; gap: 9px; }
+  body.kompakt.gross .menue-seite { flex: 0 1 auto; align-self: flex-start; align-content: start; width: min(560px, calc(100vw - 330px)); max-width: none; max-height: calc(86vh - 24px) !important; padding: 14px 18px; gap: 9px; }
   body.kompakt.gross .menue-seite h2 { font-size: 19px; } body.kompakt.gross .menue-seite h3 { font-size: 14.5px; }
   body.kompakt.gross .menue-seite p { font-size: 13px; }
+  body.kompakt.gross .menue-seite .regler { font-size: 13px; } body.kompakt.gross .menue-seite .wahl button { font-size: 12.5px; padding: 4px 10px; }
   body.kompakt.gross .menue-seite .platz { padding: 8px 12px; }
   body.kompakt.gross .menue-seite .knopf, body.kompakt.gross .menue-seite .feld button { padding: 6px 12px; font-size: 13px; }
   /* Fenster rechts genau unter der Tempo-Leiste, gleich breit, bündig – wie ein Stück */

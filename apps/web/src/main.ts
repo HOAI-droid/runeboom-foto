@@ -351,7 +351,7 @@ function einstellungenHtml(): string {
     <label class="regler">${t('Klänge')} <input type="range" id="e-effekte" min="0" max="1" step="0.05" value="${einst.effekte}"></label>
     ${grafikHtml()}
     <div class="zeile"><span>${t('Oberfläche')}</span><span class="wahl">${(['auto', 'kompakt', 'normal'] as const).map((o) => `<button type="button" data-oberflaeche="${o}" aria-pressed="${einst.oberflaeche === o}">${o === 'auto' ? t('Automatisch') : o === 'kompakt' ? t('Kompakt') : t('Normal')}</button>`).join('')}</span></div>
-    <p>${t('Kompakt: schmale Leisten für Handys im Querformat. Automatisch wählt sie bei wenig Bildschirmhöhe.')}</p>
+    <p>${t('Automatisch: schlanke Leisten, auf großen Bildschirmen etwas größer. Kompakt: immer die kleinste Fassung. Normal: große Tafeln.')}</p>
     <label class="regler"><span><input type="checkbox" id="e-prolog" ${einst.prolog ? 'checked' : ''}> ${t('Prolog vor neuen Partien')}</span></label>
     <div class="zeile"><span>${t('Sprache')}</span><span class="wahl">${(['auto', 'de', 'en', 'fr', 'es'] as const).map((l) => `<button type="button" data-sprache="${l}" aria-pressed="${einst.sprache === l}">${l === 'auto' ? t('Automatisch') : SPRACHEN[l]}</button>`).join('')}</span></div>
 `;

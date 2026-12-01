@@ -774,7 +774,7 @@ export const FR: Record<string, string> = {
  "Norden": "nord",
  "Oberfläche": "Interface",
  "Kompakt": "Compacte",
- "Kompakt: schmale Leisten für Handys im Querformat. Automatisch wählt sie bei wenig Bildschirmhöhe.": "Compacte : barres fines pour les téléphones à l’horizontale. Automatique la choisit quand l’écran est peu haut.",
+ "Automatisch: schlanke Leisten, auf großen Bildschirmen etwas größer. Kompakt: immer die kleinste Fassung. Normal: große Tafeln.": "Automatique : barres fines, un peu plus grandes sur les grands écrans. Compacte : toujours la version la plus petite. Normale : grands panneaux.",
  "Einklappen": "Replier",
  "Erste Ecke in die Mitte schieben, dann ✓.": "Place le premier coin au centre, puis ✓.",
  "Ecke setzen": "Placer le coin",
