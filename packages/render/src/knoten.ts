@@ -152,7 +152,8 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     const of: N = texture(tF, p00).mul(w00).add(texture(tF, p10).mul(w10)).add(texture(tF, p01).mul(w01)).add(texture(tF, p11).mul(w11));
     const on: N = texture(okt.nrm, p00).mul(w00).add(texture(okt.nrm, p10).mul(w10)).add(texture(okt.nrm, p01).mul(w01)).add(texture(okt.nrm, p11).mul(w11));
     const onm: N = normalize(on.xyz.div(max(on.a, 1e-3)).mul(2).sub(1).add(1e-4)), nW: N = vec3(vR.x.mul(onm.x).add(vR.y.mul(onm.z)), onm.y, vR.y.negate().mul(onm.x).add(vR.x.mul(onm.z)));
-    m.map = null; m.colorNode = vec4(of.rgb.div(max(of.a, 1e-3)), of.a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
+    const olt: N = uv().mul(Z).mul(vec2((tF.image as { width?: number })?.width ?? 2048, (tF.image as { height?: number })?.height ?? 2048)), oax: N = dFdx(olt), oay: N = dFdy(olt), olm: N = (dot(oax, oax) as N).max(dot(oay, oay));
+    m.map = null; m.colorNode = vec4(of.rgb.div(max(of.a, 1e-3)), of.a.mul(float(1).add((log2(olm).mul(0.5) as N).max(0).mul(LAUB_DECK)))); m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
   }
   const uiArt = m.userData.uebInst as number | undefined, uiV: N | null = uiArt ? (() => { const au: N = attribute('aUeb', 'vec2'), uf = clamp(uniform(0).onFrameUpdate(() => UHR.value).sub(au.x).div(UEB_DAUER), 0, 1); return select(au.y.greaterThan(0), uf, uf.oneMinus()); })() : null;
   // nach dem Zusammensetzen der Grundfarbe (Material, Ecken- und Instanzfarbe) die Jahreszeit anwenden

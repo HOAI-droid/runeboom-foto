@@ -37,14 +37,14 @@ function normalFarben(g: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 /** Atlas backen (einmal nach baeumeLaden); renderer = WebGL- oder WebGPU-Renderer. zelle = Bildpunkte je Ansicht */
-export function oktBacken(renderer: THREE.WebGLRenderer, zelle = 96): void {
+export async function oktBacken(renderer: THREE.WebGLRenderer, zelle = 96): Promise<void> {
   const liste = baumModelle(); if (!liste.length) return;
   const { NA, NE } = OKT, C = zelle, bw = NA * C, bh = NE * C, spalten = 2, zeilen = Math.ceil(liste.length / spalten), W = spalten * bw, H = zeilen * bh;
   OKT.C = C; OKT.W = W; OKT.H = H;
   const gpu = !!(renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer, RT = (gpu ? THREE.RenderTarget : THREE.WebGLRenderTarget) as typeof THREE.RenderTarget;
   const ziel = (srgb: boolean, f = 1): THREE.RenderTarget => { const rt = new RT(W * f, H * f, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); rt.texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return rt; };
-  const rtF = ziel(true), rtN = ziel(false, 0.5); // Normalen in halber Auflösung (Licht ändert sich weich; spart Speicher)
-  const fak = (rt: THREE.RenderTarget): number => (rt === rtN ? 0.5 : 1);
+  const rtF = ziel(true), rtN = ziel(false);
+  const fak = (_rt: THREE.RenderTarget): number => 1;
   const szene = new THREE.Scene(), kam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
   const r = renderer as unknown as { setRenderTarget(t: THREE.RenderTarget | null): void; render(s: THREE.Scene, c: THREE.Camera): void; setClearColor(c: number, a: number): void; getClearColor(t: THREE.Color): THREE.Color; getClearAlpha(): number; clear(): void; autoClear: boolean };
   const oben = gpu;
@@ -79,13 +79,28 @@ export function oktBacken(renderer: THREE.WebGLRenderer, zelle = 96): void {
   });
   for (const rt of [rtF, rtN]) { rt.scissorTest = false; rt.viewport.set(0, 0, W * fak(rt), H * fak(rt)); }
   r.setRenderTarget(null); r.autoClear = altAuto; r.setClearColor(altFarbe.getHex(), altAlpha);
-  OKT_FARBE = rtF.texture; OKT_NORMAL = rtN.texture; RTS = [rtF, rtN];
+  // einmal auslesen und als gewöhnliche Texturen mit eigenen Mipmaps anlegen: gleich in WebGL und WebGPU (Render-Ziele bekommen dort nicht überall Mipmaps)
+  const lies = async (rt: THREE.RenderTarget, srgb: boolean): Promise<THREE.DataTexture> => {
+    const w = rt.width, h = rt.height, rr = renderer as unknown as { readRenderTargetPixelsAsync?: (t: THREE.RenderTarget, x: number, y: number, w: number, h: number) => Promise<Uint8Array>; readRenderTargetPixels: (t: THREE.RenderTarget, x: number, y: number, w: number, h: number, b: Uint8Array) => void };
+    let px: Uint8Array;
+    if (gpu && rr.readRenderTargetPixelsAsync) { // WebGPU liefert die oberste Zeile zuerst: umdrehen, damit v = 0 unten liegt wie bei WebGL
+      const roh = await rr.readRenderTargetPixelsAsync(rt, 0, 0, w, h); px = new Uint8Array(w * h * 4); const zb = w * 4, rohZb = roh.length / h;
+      for (let y = 0; y < h; y++) px.set(roh.subarray(y * rohZb, y * rohZb + zb), (h - 1 - y) * zb);
+    } else { px = new Uint8Array(w * h * 4); rr.readRenderTargetPixels(rt, 0, 0, w, h, px); }
+    const t = new THREE.DataTexture(px, w, h, THREE.RGBAFormat, THREE.UnsignedByteType); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.flipY = false; t.anisotropy = 4; t.needsUpdate = true; return t;
+  };
+  try { OKT_FARBE = await lies(rtF, true); OKT_NORMAL = await lies(rtN, false); rtF.dispose(); rtN.dispose(); RTS = []; }
+  catch (err) { console.warn('Fernbild-Atlas nicht ausgelesen, nutze Render-Ziele', err); OKT_FARBE = rtF.texture; OKT_NORMAL = rtN.texture; RTS = [rtF, rtN]; }
 }
 
 let RTS: THREE.RenderTarget[] = [];
 /** Prüfen: Atlas (0 Farbe, 1 Normalen) als Bild-URL (nur für Tests) */
 export async function oktBild(renderer: unknown, welcher = 0): Promise<string> {
-  const rt = RTS[welcher]; if (!rt) return '';
+  const rt = RTS[welcher];
+  if (!rt) { const t = (welcher ? OKT_NORMAL : OKT_FARBE) as THREE.DataTexture | null; if (!t?.image) return ''; const { data, width: W, height: H } = t.image as { data: Uint8Array; width: number; height: number };
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d')!, d = x.createImageData(W, H);
+    for (let y = 0; y < H; y++) d.data.set(data.subarray(y * W * 4, (y + 1) * W * 4), (H - 1 - y) * W * 4); x.putImageData(d, 0, 0); return c.toDataURL('image/png'); }
   const r = renderer as { readRenderTargetPixelsAsync?: (t: THREE.RenderTarget, x: number, y: number, w: number, h: number) => Promise<Uint8Array>; readRenderTargetPixels?: (t: THREE.RenderTarget, x: number, y: number, w: number, h: number, b: Uint8Array) => void };
   const W = rt.width, H = rt.height; let px: Uint8Array;
   if ((renderer as { isWebGPURenderer?: boolean }).isWebGPURenderer && r.readRenderTargetPixelsAsync) px = await r.readRenderTargetPixelsAsync(rt, 0, 0, W, H); else { px = new Uint8Array(W * H * 4); r.readRenderTargetPixels!(rt, 0, 0, W, H, px); }

@@ -233,7 +233,8 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
   vec4 on = texture2D(uOktN, p00) * w00 + texture2D(uOktN, p10) * w10 + texture2D(uOktN, p01) * w01 + texture2D(uOktN, p11) * w11;
   vec3 onm = normalize(on.xyz / max(on.a, 1e-3) * 2.0 - 1.0 + 1e-4);
   oktNW = vec3(vOktR.x * onm.x + vOktR.y * onm.z, onm.y, -vOktR.y * onm.x + vOktR.x * onm.z);
-  diffuseColor *= vec4(of.rgb / max(of.a, 1e-3), of.a); }`)
+  vec2 olt = vMapUv * uOktZ * vec2(textureSize(map, 0)); float olm = max(dot(dFdx(olt), dFdx(olt)), dot(dFdy(olt), dFdy(olt)));
+  diffuseColor *= vec4(of.rgb / max(of.a, 1e-3), of.a * (1.0 + max(0.0, 0.5 * log2(olm)) * ${LAUB_DECK.toFixed(2)})); }`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(oktNW, 0.0)).xyz); nonPerturbedNormal = normal;')
         .replace('jahreszeit(diffuseColor.rgb, vWN)', 'jahreszeit(diffuseColor.rgb, oktNW)');
     }
