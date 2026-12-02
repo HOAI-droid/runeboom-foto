@@ -144,7 +144,7 @@ export class WeltAnsicht {
     if (m.gen !== this.gen) return;
     if (m.art === 'chunk') this.chunkFertig(m.cx, m.cz, m.r, m.stufe ?? 3);
     if (m.art === 'uebersicht') this.uebersichtFertig(m.u);
-    if (m.art === 'natur') this.naturFertig(m.cx, m.cz, m.natur);
+    if (m.art === 'natur') for (const e of m.teil) this.naturFertig(e.cx, e.cz, e.natur);
     this.naturPumpe();
   }
   private chunkFertig(cx: number, cz: number, r: ChunkDaten, stufe = 3): void {
@@ -251,11 +251,18 @@ export class WeltAnsicht {
   }
   /** freie Rechner mit Bewuchs-Aufträgen füllen (auch direkt, sobald ein Rechner fertig ist – nicht erst im nächsten Bild) */
   private naturPumpe(): void {
-    while (this.naturOffen?.length) {
-      const k = this.naturOffen[0], cx = Math.round(k / 1000), cz = k - cx * 1000;
-      if (this.naturInArbeit.has(k)) { this.naturNeu.add(k); this.naturOffen.shift(); continue; }
-      if (!this.auftrag({ art: 'natur', cx, cz })) break; this.naturOffen.shift(); this.naturInArbeit.add(k);
+    while (this.naturOffen?.length && this.frei.length) {
+      // bis zu 16 Kacheln je Auftrag (weniger Rundreisen zum Hauptfaden)
+      const teil: { cx: number; cz: number; aend: unknown; hoehen: unknown; pfade: unknown; bauten: unknown; strassen: unknown }[] = [];
+      while (this.naturOffen.length && teil.length < 16) {
+        const k = this.naturOffen.shift()!, cx = Math.round(k / 1000), cz = k - cx * 1000;
+        if (this.naturInArbeit.has(k)) { this.naturNeu.add(k); continue; }
+        this.naturInArbeit.add(k); teil.push({ cx, cz, aend: this.aenderungen(cx, cz), hoehen: this.hoehen(cx, cz), pfade: this.pfade(cx, cz), bauten: this.bautenFuer(cx, cz), strassen: this.strassenFuer(cx, cz) });
+      }
+      if (!teil.length) break;
+      const w = this.frei.pop()!; w.postMessage({ art: 'natur', gen: this.gen, teil });
     }
+    if (!this.rechner.length && this.naturOffen?.length) { const k = this.naturOffen.shift()!, cx = Math.round(k / 1000), cz = k - cx * 1000; this.naturFertig(cx, cz, bauChunk(cx, cz, this.aenderungen(cx, cz), 3, this.pfade(cx, cz), this.bautenFuer(cx, cz), this.strassenFuer(cx, cz), 'natur').natur); }
   }
   private naturFertig(cx: number, cz: number, natur: Float32Array): void {
     const k = cx * 1000 + cz; this.naturInArbeit.delete(k); this.bewuchs.setzeKachel(cx, cz, natur);
