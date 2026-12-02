@@ -13,11 +13,13 @@ export interface ChunkDaten { grob: (MeshDaten | null)[]; fein: (MeshDaten | nul
  * Detailstufen: 3 = alles in halben Voxeln (nah); 2 = Bäume, Felsen, Kristalle in ganzen Voxeln, ohne Gras und Blumen (mittel);
  * 1 = nur Boden, Kristallfelder und Risse, dort stehen die groben Bäume (fern)
  */
-export function bauChunk(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3, pfade: number[] = [], bauten: number[] = [], strassen: number[] = []): ChunkDaten {
+export function bauChunk(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3, pfade: number[] = [], bauten: number[] = [], strassen: number[] = [], teile: 'alles' | 'boden' | 'natur' = 'alles'): ChunkDaten {
   setzeTrampel(pfade); setzeBauten(bauten); setzeStrassen(strassen);
-  try { return bauChunkIntern(cx, cz, aenderungen, stufe); } finally { setzeTrampel([]); setzeBauten([]); setzeStrassen([]); }
+  try { return bauChunkIntern(cx, cz, aenderungen, stufe, teile); } finally { setzeTrampel([]); setzeBauten([]); setzeStrassen([]); }
 }
-function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3): ChunkDaten {
+/** teile: 'boden' = Boden, Becken, Kristallfelder/Risse ohne Bewuchs (Kacheln); 'natur' = nur die Instanzliste (Welt-Bewuchs, bewuchs.ts) */
+function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, string][] = [], stufe = 3, teile: 'alles' | 'boden' | 'natur' = 'alles'): ChunkDaten {
+  const nat = teile !== 'boden', bod = teile !== 'natur';
   const aend = new Map<number, string>(); for (const [x, z, a] of aenderungen) aend.set(x * 4096 + z, a);
   const ox = cx * CH, oz = cz * CH;
   const g = new Grid(), F = new Grid(); g.o = [-ox, 0, -oz, 0]; F.o = [-2 * ox, 0, -2 * oz, 0];
@@ -39,10 +41,10 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     if (innen && s.a === 'l') lava.push(x, s.h + 1.62, z);
   }
   let boden: BodenNetz | null = null;
-  if (GLATT.an) { boden = bodenNetz(cx, cz, stufe >= 3, S, okkluder(cx, cz, S, deko as never, h3)); const b = beckenZellen(cx, cz, S); wasser.push(...b.wasser); lava.push(...b.lava); }
+  if (GLATT.an && bod) { boden = bodenNetz(cx, cz, stufe >= 3, S, okkluder(cx, cz, S, deko as never, h3)); const b = beckenZellen(cx, cz, S); wasser.push(...b.wasser); lava.push(...b.lava); }
   const fein = (x: number, z: number): [number, number, number] => { const s = S(x, z); return [2 * x + 1, 2 * ((s ? s.h : 6) + 1), 2 * z + 1]; };
   const r = rng((cx * 7919 + cz * 104729 + seed()) >>> 0);
-  if (stufe >= 2) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) {
+  if (nat && stufe >= 2) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) {
     const s = S(x, z); if (!s) continue;
     const dk = deko(x, z, s); if (!dk) continue;
     if (GLATT.an && strassenRand(x + 0.5, z + 0.5) < 0.5) continue; // auf der Straße wächst nichts (nur Darstellung)
@@ -98,7 +100,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
   const grasBlock = (x: number, z: number): number => {
     return mische(gD, x - ox + 0.5, z - oz + 0.5);
   };
-  if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // reiner Unterwuchs: Farne, Blütenbüsche, dichteres Gras (nur Darstellung, ohne Einfluss auf die Rechnung)
+  if (nat && GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // reiner Unterwuchs: Farne, Blütenbüsche, dichteres Gras (nur Darstellung, ohne Einfluss auf die Rechnung)
     const s = S(x, z); if (!s || s.a !== 'gras') continue;
     if (strassenRand(x + 0.5, z + 0.5) < 0.2) continue;
     if (!frei(x, z, s)) {
@@ -125,7 +127,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     // Wasserkante: Steine im Gras
     if (wd < 2.2 && wd > 0.9 && h3(x, 95, z) < 0.16) natur.push(6, lx, y - 0.04, lz, h3(x, 36, z) * 6.283, 0.2 + h3(x, 96, z) * 0.4, Math.floor(h3(x, 97, z) * 6), 0);
   }
-  if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Berge: Felsbrocken in Gruppen, damit Fels- und Gebirgsflächen (Bergwerke) gut zu erkennen sind
+  if (nat && GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Berge: Felsbrocken in Gruppen, damit Fels- und Gebirgsflächen (Bergwerke) gut zu erkennen sind
     if (strassenRand(x + 0.5, z + 0.5) < 0.6) continue; // Straße bleibt frei
     const s = S(x, z); if (!s || (s.a !== 'fels' && s.a !== 'schnee')) continue;
     const hoch = Math.min(1, Math.max(0, (s.h - 10) / 10)), grosse = s.a === 'fels' ? 0.22 : 0.07;
@@ -135,7 +137,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
       for (let q = 0; q < 3; q++) if (h3(x, 210 + q, z) < 0.65) { const fx = lx + (h3(x, 214 + q, z) - 0.5) * 3.2 * g, fz = lz + (h3(x, 218 + q, z) - 0.5) * 3.2 * g; if (fx > 0 && fx < CH && fz > 0 && fz < CH) natur.push(6, fx, bodenHoehe(ox + fx, oz + fz) - 0.1, fz, h3(x, 222 + q, z) * 6.283, 0.4 + h3(x, 226 + q, z) * 0.7, Math.floor(h3(x, 230 + q, z) * 6), 2); }
     }
   }
-  if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Ufer: Schilf und Kiesel an Land und im flachen Wasser, nur Darstellung
+  if (nat && GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Ufer: Schilf und Kiesel an Land und im flachen Wasser, nur Darstellung
     if (strassenRand(x + 0.5, z + 0.5) < 0.6) continue; // Straße bleibt frei
     const s = S(x, z); if (!s || (s.a !== 'gras' && s.a !== 'w')) continue;
     let nah = false, breit = false; for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { const q = S(x + dx, z + dz); if (q && (s.a === 'w' ? q.a !== 'w' : q.a === 'w')) { breit = true; if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) nah = true; } }
@@ -145,7 +147,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     for (let q = 0; q < 4; q++) if (h3(x, 45 + q, z) < 0.12 + 0.5 * (1 - rv)) { const kx = lx + (h3(x, 100 + q, z) - 0.5) * 1.2, kz = lz + (h3(x, 104 + q, z) - 0.5) * 1.2; natur.push(6, kx, bodenHoehe(ox + kx, oz + kz) - 0.04, kz, h3(x, 108 + q, z) * 6.283, 0.08 + h3(x, 112 + q, z) * 0.3, Math.floor(h3(x, 116 + q, z) * 6), 0); } // Kies und Steine, mal viel, mal wenig
     if (h3(x, 120, z) < 0.04) natur.push(6, lx, y - 0.1, lz, jz * 6.283, 0.7 + h3(x, 121, z) * 0.7, Math.floor(h3(x, 122, z) * 6), 0); // gelegentlich ein Findling
   }
-  if (GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Lavarand: Basaltbrocken und Aschesteine
+  if (nat && GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Lavarand: Basaltbrocken und Aschesteine
     if (strassenRand(x + 0.5, z + 0.5) < 0.6) continue; // Straße bleibt frei
     const s = S(x, z); if (!s || s.a === 'l' || s.a === 'w') continue;
     let nah = false; for (let dx = -2; dx <= 2 && !nah; dx++) for (let dz = -2; dz <= 2; dz++) { const q = S(x + dx, z + dz); if (q && q.a === 'l') { nah = true; break; } }
@@ -157,13 +159,14 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     if (Math.floor(o.x / CH) !== cx || Math.floor(o.z / CH) !== cz) continue;
     const [X, Y, Z] = fein(o.x, o.z);
     if (o.typ === 'kristall') {
-      if (GLATT.an) { // feine Kristalle: Hauptgruppe und kleinere Gruppen ringsum, facettierte Prismen statt Voxel (natur.ts)
+      if (GLATT.an) { if (!nat) continue; // feine Kristalle: Hauptgruppe und kleinere Gruppen ringsum, facettierte Prismen statt Voxel (natur.ts)
         const hx = o.x + 0.5 - ox, hz = o.z + 0.5 - oz; natur.push(12, hx, bodenHoehe(o.x + 0.5, o.z + 0.5) - 0.15, hz, r() * 6.283, 1.0 + r() * 0.3, Math.floor(r() * 6), 0);
         for (let k = 0; k < 5; k++) { const a = r() * 6.283, d = 2.5 + r() * 4.5, kx = hx + Math.cos(a) * d, kz = hz + Math.sin(a) * d; if (kx > 0 && kx < CH && kz > 0 && kz < CH) natur.push(12, kx, bodenHoehe(ox + kx, oz + kz) - 0.1, kz, r() * 6.283, 0.35 + r() * 0.35, Math.floor(r() * 6), 0); }
       } else kristalle(F, X, Y, Z, r, 9);
     }
     if (o.typ === 'riss') riss(F, X, Y, Z);
   }
+  if (!bod) return { grob: [], fein: [], wasser: new Float32Array(0), lava: new Float32Array(0), natur: new Float32Array(natur), boden: null };
   const innen: Voxel[] = [];
   for (const v of g.m.values()) if (v.x >= 0 && v.x < CH && v.z >= 0 && v.z < CH) innen.push(v);
   // Boden und Pflanzen je Material in ein Netz: halb so viele Zeichenaufrufe

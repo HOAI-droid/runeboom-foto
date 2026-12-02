@@ -335,10 +335,10 @@ function felsbrocken(sx: number, sy: number, sz: number, x: number, y: number, z
 }
 /** Fels: eine Fassung für alle Entfernungen (kein Umschalten): Hauptbrocken mittlerer Feinheit, zwei kleine Begleiter; die Kanten kommen aus
  *  den Schnittebenen und der Gesteinstextur, nicht aus vielen Dreiecken (~340 statt ~780) */
-function fels(v: number): THREE.BufferGeometry {
+function fels(v: number, grob = false): THREE.BufferGeometry {
   const R = (i: number) => rz(i, v, 6, 84), s = v * 4.1 + 3, a = 0.75 + 0.6 * R(1), h = 0.65 + 0.7 * R(2), b = 0.75 + 0.6 * R(3);
-  const t = [felsbrocken(1.25 * a, 0.85 * h, 1.05 * b, 0, 0.4 * h, 0, s, 2)];
-  for (let k = 0; k < 2; k++) { const w = 0.4 + 0.5 * R(5 + k), an = k * 2.4 + R(9) * 6, r = 1.1 + 0.7 * R(10 + k); t.push(felsbrocken(w, w * (0.55 + 0.3 * R(14 + k)), w * 0.9, Math.cos(an) * r, 0.05 + 0.1 * w, Math.sin(an) * r, s + 5 + k * 4, 1)); }
+  const t = [felsbrocken(1.25 * a, 0.85 * h, 1.05 * b, 0, 0.4 * h, 0, s, grob ? 1 : 2)]; // grob: gleiche Schnittebenen und Form, weniger Dreiecke (ferne Felsen)
+  for (let k = 0; k < 2; k++) { const w = 0.4 + 0.5 * R(5 + k), an = k * 2.4 + R(9) * 6, r = 1.1 + 0.7 * R(10 + k); t.push(felsbrocken(w, w * (0.55 + 0.3 * R(14 + k)), w * 0.9, Math.cos(an) * r, 0.05 + 0.1 * w, Math.sin(an) * r, s + 5 + k * 4, grob ? 0 : 1)); }
   return vereint(t, false);
 }
 const GRAS_FARBEN: [string, string][] = [['#456e26', '#9fbe55'], ['#587f2e', '#c4c964'], ['#3f6a2c', '#82b052'], ['#76863a', '#d2bf6e'], ['#3b6628', '#6fa04c'], ['#62862e', '#b2c65c']];
@@ -549,4 +549,28 @@ export function baueNatur(liste: Float32Array, schatten: boolean, baeume?: BaumI
   if (fern.length) { const m = imposterNetz(liste, fern); if (m) aus.push(m); }
   if (weit.length) { const m = imposterNetz(liste, weit); if (m) { m.userData.lod = 'weit'; m.visible = false; m.castShadow = false; aus.push(m); } }
   return aus;
+}
+
+// ---------- Zugriff für die Welt-Bewuchs-Darstellung (bewuchs.ts) ----------
+/** Varianten-Schlüssel einer Instanz (Art/Variante), wie baueNatur ihn bildet */
+export function naturSchluessel(art: number, v: number): string { return `${art}/${v % (baumZahl(art) || (NV[art] ?? 2))}`; }
+/** fertiges Baummodell (baeume.ts) für diese Art vorhanden? Dann gilt die Instanz als Baum mit 3D-Fassung und Fernbild */
+export function istModellBaum(art: number): boolean { return art <= NAT.leucht || art === NAT.busch ? !!baumNetz(art, 0, true) : false; }
+/** Netz und Material einer übrigen Art (Felsen, Kleinpflanzen, Kristalle, Stümpfe, tote Bäume); grob = ferne Felsfassung */
+export function naturNetz(art: number, v: number, grob = false): { geo: THREE.BufferGeometry; mat: THREE.Material } | undefined {
+  const M = material(), key = naturSchluessel(art, v), geo = art === NAT.fels && grob ? (GROB.get(key) ?? GROB.set(key, fels(+key.split('/')[1], true)).get(key)!) : netzFuer(true, key); if (!geo) return undefined;
+  const klein = art === NAT.gras || art === NAT.blume || art === NAT.farn || art === NAT.schilf || art === NAT.kristall, vv = +key.split('/')[1];
+  const mat = art === NAT.kristall ? GLOW : art === NAT.farn ? M.nadel : art === NAT.gras ? M.halm : klein ? M.gras : art === NAT.fels && M.fels.length ? M.fels[vv % M.fels.length] : art === NAT.fels || art === NAT.stumpf ? M.fest : art === NAT.tanne ? M.nadel : M.laub;
+  return { geo, mat };
+}
+const GROB = new Map<string, THREE.BufferGeometry>();
+const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler(), _q2 = new THREE.Quaternion();
+/** Matrix und Farbe einer Instanz (wie in baueNatur); ox/oz = Kachelursprung in der Welt */
+export function naturInstanz(liste: Float32Array, i: number, ox: number, oz: number, mat4: THREE.Matrix4, farbe: THREE.Color): void {
+  const art = liste[i], X = liste[i + 1], Z = liste[i + 3], baum = art <= NAT.tot || art === NAT.leucht || art === NAT.busch;
+  _p.set(X + ox, liste[i + 2], Z + oz); _q.setFromAxisAngle(_up, liste[i + 4]);
+  if (baum) _q.multiply(_q2.setFromEuler(_e.set((rz(X, Z, 1, 4) - 0.5) * 0.09, 0, (rz(X, Z, 2, 4) - 0.5) * 0.09)));
+  const g = liste[i + 5], br = 0.82 + 0.4 * rz(X, Z, 5, 4), ho = 0.88 + 0.28 * rz(X, Z, 6, 4); _s.set(g * br, g * ho, g * br * (0.9 + 0.2 * rz(X, Z, 7, 4))); mat4.compose(_p, _q, _s);
+  const hell = 0.86 + 0.28 * rz(X, Z, 0, 3); farbe.setRGB(hell * (0.93 + 0.14 * rz(X, Z, 8, 4)), hell * (0.95 + 0.1 * rz(X, Z, 9, 4)), hell * (0.9 + 0.16 * rz(X, Z, 10, 4)));
+  if (liste[i + 7] === 1) farbe.multiplyScalar(0.55); else if (liste[i + 7] === 2) farbe.multiply(GEBIRGE);
 }

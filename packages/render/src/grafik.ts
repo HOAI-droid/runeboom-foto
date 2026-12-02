@@ -177,6 +177,12 @@ BAU_MASKE_TEX.magFilter = THREE.LinearFilter; BAU_MASKE_TEX.minFilter = THREE.Li
 const BAU_MASKE = { value: BAU_MASKE_TEX };
 /** fade = Büschel nach Abstand zum Blickpunkt ausdünnen (Instanzen); nur WebGL-Fassung, bei WebGPU bleibt es bei der Kachelgrenze (weltansicht.ts) */
 /** Überblendung (weicher Wechsel der Detailstufen): vier Kanäle, je Kanal ein Wert 0..1; Material-Fassungen „ein“ zeigen Pixel mit Muster < Wert, „aus“ die übrigen (gegenläufig, keine Lücken) */
+/** Uhr für Überblendungen je Instanz (Sekunden, läuft immer, auch in der Pause) */
+export const UHR = { value: 0 };
+/** Dauer einer Überblendung je Instanz (Sekunden) */
+export const UEB_DAUER = 0.6;
+/** Schrumpfen kleiner Dinge in der Ferne: Grenzabstand = Größe × SCHRUMPF_K (Bildhöhe / (2·tan(fov/2)) / kleinste Bildpunkte) */
+export const SCHRUMPF_K = { value: 400 };
 /** Anhebung der Laub-Deckkraft je Texturstufe (Mip-Stufe) */
 export const LAUB_DECK = 0.3;
 export const UEB_KANAELE = [{ value: 1 }, { value: 1 }, { value: 1 }, { value: 1 }];
@@ -191,7 +197,11 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
     Object.assign(sh.uniforms, JAHR_U); sh.uniforms.uZeit = ZEIT;
     if (fade) { sh.uniforms.uGrasFokus = GRAS_FOKUS; sh.uniforms.uBauMaske = BAU_MASKE; }
     const foto = boden && !!BODEN_FOTO.tex; if (foto) sh.uniforms.uFoto = { value: BODEN_FOTO.tex };
-    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (foto ? 'attribute vec4 aB1; attribute vec4 aB2; attribute vec4 aB3; attribute vec4 aB4; attribute vec4 aWeg; varying vec4 vB1; varying vec4 vB2; varying vec4 vB3; varying vec4 vB4; varying vec4 vWeg;\n' : '') + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + (foto ? '\nvB1 = aB1; vB2 = aB2; vB3 = aB3; vB4 = aB4; vWeg = aWeg;' : '') + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
+    const ui = mat.userData.uebInst as number | undefined, sch = !!mat.userData.schrumpf;
+    if (ui || sch) { sh.uniforms.uUhr = UHR; sh.uniforms.uSchrumpfK = SCHRUMPF_K; }
+    const instV = (ui ? 'attribute vec2 aUeb; varying float vUebV; uniform float uUhr;\n' : '') + (sch ? 'attribute vec4 aInst; uniform float uSchrumpfK;\n' : '');
+    const instC = (sch ? `\n{ float dk = distance(aInst.xyz, cameraPosition), dc = aInst.w * uSchrumpfK; transformed *= clamp((dc - dk) / (0.35 * dc), 0.0, 1.0); }` : '') + (ui ? `\n{ float uf = clamp((uUhr - aUeb.x) / ${UEB_DAUER.toFixed(2)}, 0.0, 1.0); vUebV = aUeb.y > 0.0 ? uf : 1.0 - uf; }` : '');
+    sh.vertexShader = instV + 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (foto ? 'attribute vec4 aB1; attribute vec4 aB2; attribute vec4 aB3; attribute vec4 aB4; attribute vec4 aWeg; varying vec4 vB1; varying vec4 vB2; varying vec4 vB3; varying vec4 vB4; varying vec4 vWeg;\n' : '') + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + instC + (foto ? '\nvB1 = aB1; vB2 = aB2; vB3 = aB3; vB4 = aB4; vWeg = aWeg;' : '') + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
     sh.fragmentShader = 'uniform sampler2D uLicht; uniform vec2 uBlick; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + (boden ? sh.fragmentShader.replace('void main() {', HEX_GLSL + (foto ? FOTO_DEKL() : '') + '\nvoid main() {').replace('#include <map_fragment>', BODEN_GLSL) : sh.fragmentShader).replace('#include <color_fragment>', '#include <color_fragment>\n' + (foto ? FOTO_GLSL() : '') + '\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);\n' + (foto ? 'diffuseColor.rgb = mix(diffuseColor.rgb, fotoSchnee, fotoSchneeW);\n' : '') + DUNST_GLSL).replace('#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${foto ? '\ntotalEmissiveRadiance += fotoGlutC * (0.35 + 0.9 * uNacht);' : ''}${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
     if (maske) { // unter fertigen Kacheln ausblenden
@@ -200,6 +210,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
       sh.fragmentShader = 'uniform sampler2D uMaske;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', (schwelle < 0 ? `{ float mw = ${mw}; float ubd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   if (mw > 0.755) discard; if (mw > 0.505) { if (ubd < (mw - 0.51) / 0.24) discard; } else if (mw > 0.255) { if (ubd >= (mw - 0.26) / 0.24) discard; } }` : `if (${mw} > ${schwelle.toFixed(2)}) discard;`) + '\n#include <clipping_planes_fragment>');
     }
+    if (ui) sh.fragmentShader = 'varying float vUebV;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `{ float ubd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ubd ${ui === 1 ? '>=' : '<'} vUebV) discard; }\n#include <clipping_planes_fragment>`);
     if (mat.userData.laubDeck) // Laubkarten: in kleineren Texturstufen dünnt der Alpha-Schnitt aus – Deckkraft mit der Stufe anheben, damit Kronen in jeder Entfernung gleich dicht bleiben
       sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `#ifdef USE_MAP
 { vec2 lt = vMapUv * vec2(textureSize(map, 0)); float lm = max(dot(dFdx(lt), dFdx(lt)), dot(dFdy(lt), dFdy(lt))); diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(lm)) * ${LAUB_DECK.toFixed(2)}; }
@@ -207,7 +218,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
 #include <alphatest_fragment>`);
     if (ueb) { const aus = ueb > 4; sh.uniforms.uUeb = UEB_KANAELE[(ueb - 1) % 4]; sh.fragmentShader = 'uniform float uUeb;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', UEB_GLSL(aus)); }
   };
-  mat.customProgramCacheKey = () => `lichtkarte-${boden && BODEN_FOTO.tex ? (BODEN_FOTO.einfach ? 'foto1-' : 'foto-') : ''}${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}${mat.userData.laubDeck ? '-deck' : ''}`;
+  mat.customProgramCacheKey = () => `lichtkarte-${boden && BODEN_FOTO.tex ? (BODEN_FOTO.einfach ? 'foto1-' : 'foto-') : ''}${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}${mat.userData.laubDeck ? '-deck' : ''}${mat.userData.uebInst ? '-ui' + mat.userData.uebInst : ''}${mat.userData.schrumpf ? '-schr' : ''}`;
   return mat;
 }
 
@@ -582,6 +593,15 @@ export async function neuerRenderer(canvas: HTMLCanvasElement, wunsch: Darstellu
   return { renderer: webglRenderer(canvas), weg: 'WebGL' };
 }
 
+/** Fassung eines Fabrik-Materials für den Welt-Bewuchs (bewuchs.ts): uebInst 1 = nahe Fassung, 2 = ferne Fassung (Überblendung je Instanz über aUeb),
+ *  schrumpf = kleine Dinge schrumpfen in der Ferne (aInst); null bei fremden Materialien */
+const INST_CACHE = new Map<string, THREE.Material>();
+export function instFassung(mat: THREE.Material, uebInst: 0 | 1 | 2, schrumpf: boolean): THREE.Material | null {
+  const f = mat.userData.fabrik as { p: THREE.MeshStandardMaterialParameters; a: [number, THREE.Texture | undefined, number, number, WindWerte | 0, boolean, boolean] } | undefined; if (!f) return null;
+  const k = mat.uuid + '/' + uebInst + (schrumpf ? 's' : ''); let m = INST_CACHE.get(k);
+  if (!m) { const p = { ...f.p, userData: { ...(f.p.userData ?? {}), uebInst, schrumpf } }; m = FABRIK.licht(p, ...f.a); INST_CACHE.set(k, m); }
+  return m;
+}
 /** Fassung eines Fabrik-Materials für die Überblendung (Kanal 0–3, ein- oder ausblenden); null bei fremden Materialien */
 const UEB_CACHE = new Map<string, THREE.Material>();
 export function uebFassung(mat: THREE.Material, kanal: number, aus: boolean): THREE.Material | null {

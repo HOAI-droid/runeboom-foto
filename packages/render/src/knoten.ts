@@ -6,7 +6,7 @@ import {
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
 import type { WindWerte } from './grafik.ts';
-import { FABRIK, LICHT_U, UEB_KANAELE, LAUB_DECK, BODEN_FOTO, BODEN_MITTEL, FOTO_W, FOTO_MASSSTAB, WEG_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
+import { FABRIK, LICHT_U, UEB_KANAELE, LAUB_DECK, UHR, UEB_DAUER, SCHRUMPF_K, BODEN_FOTO, BODEN_MITTEL, FOTO_W, FOTO_MASSSTAB, WEG_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
 
 /**
  * WebGPU-Fassung aller eigenen Materialien und der Nachbearbeitung, geschrieben in Three.js-Knoten (TSL).
@@ -131,12 +131,18 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     const sx = sin(wt).mul(0.75).add(sin(wt.mul(2.1).add(1.3)).mul(0.25)), sz = cos(wt.mul(0.8).add(0.6)).mul(0.75).add(sin(wt.mul(1.7)).mul(0.25)), a = wh.mul(wk).mul(wind[0]);
     m.positionNode = positionLocal.add(vec3(sx.mul(a), 0, sz.mul(a)));
   }
+  if (m.userData.schrumpf) { // wie in grafik.ts: kleine Dinge schrumpfen in der Ferne (aInst = Mitte und Größe je Instanz)
+    const ai: N = attribute('aInst', 'vec4'), dk = length(ai.xyz.sub(cameraPosition)), dc = ai.w.mul(uniform(SCHRUMPF_K.value).onFrameUpdate(() => SCHRUMPF_K.value));
+    m.positionNode = ((m.positionNode as N | null) ?? positionLocal).mul(clamp(dc.sub(dk).div(dc.mul(0.35)), 0, 1));
+  }
+  const uiArt = m.userData.uebInst as number | undefined, uiV: N | null = uiArt ? (() => { const au: N = attribute('aUeb', 'vec2'), uf = clamp(uniform(0).onFrameUpdate(() => UHR.value).sub(au.x).div(UEB_DAUER), 0, 1); return select(au.y.greaterThan(0), uf, uf.oneMinus()); })() : null;
   // nach dem Zusammensetzen der Grundfarbe (Material, Ecken- und Instanzfarbe) die Jahreszeit anwenden
   const grund = (m as any).setupDiffuseColor.bind(m), foto = boden && BODEN_FOTO.tex ? fotoBoden(BODEN_FOTO.tex) : null;
   // Überblendung wie UEB_GLSL in grafik.ts: gegenläufiges Pixelmuster, Wert je Kanal
   const uebU = ueb ? uniform(1).onFrameUpdate(() => UEB_KANAELE[(ueb - 1) % 4].value) : null, uebAus = ueb > 4;
   (m as any).setupDiffuseColor = (b: unknown) => {
     if (uebU) { const d = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189)); If(uebAus ? d.lessThan(uebU) : d.greaterThanEqual(uebU), () => { Discard(); }); }
+    if (uiV) { const d = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189)); If(uiArt === 1 ? d.greaterThanEqual(uiV) : d.lessThan(uiV), () => { Discard(); }); }
     grund(b); if (foto) diffuseColor.assign(vec4(mix(diffuseColor.rgb, foto.c, foto.w), diffuseColor.a));
     const jz = jahreszeit(diffuseColor.rgb, normalWorld), dz = smoothstep(90, 360, length(positionWorld.xz.sub(uBlick))); // Tiefenwirkung wie DUNST_GLSL (ab dem Blickpunkt)
     const jz2: N = foto ? mix(jz, foto.schnee, foto.schneeW) : jz, dunst: N = mix(jz2, mix(vec3(0.42, 0.5, 0.6), vec3(0.05, 0.06, 0.1), uNacht), dz.mul(0.34)); diffuseColor.assign(vec4(dunst, diffuseColor.a));

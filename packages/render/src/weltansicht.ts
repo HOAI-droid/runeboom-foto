@@ -5,6 +5,7 @@ import { baueNatur, type BaumInstanzen } from './natur.ts';
 import { ATLAS, imposterBereit, imposterZelle, imposterKreuz } from './imposter.ts';
 import { baumModellId, baumNetz } from './baeume.ts';
 import { bauChunk, uebersicht, type ChunkDaten, type UebersichtDaten } from './chunk.ts';
+import { Bewuchs } from './bewuchs.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bodenTex, bodenDetailTex } from './texturen.ts';
 import { WEG_FOTO } from './boden.ts';
@@ -16,6 +17,9 @@ import WeltRechner from './welt.worker.ts?worker&inline';
  */
 export class WeltAnsicht {
   readonly gruppe = new THREE.Group();
+  /** Bewuchs der ganzen Welt (einmal erzeugt; bewuchs.ts) */
+  readonly bewuchs = new Bewuchs();
+  private naturOffen: number[] | null = null; private naturInArbeit = new Set<number>(); private naturNeu = new Set<number>();
   uebersicht: UebersichtDaten | null = null;
   private NCH = (2 * WR) / CH;
   /** geladene Kacheln; stufe 1 = Boden ohne Pflanzen (fern), 2 = Bäume in ganzen Voxeln (mittel), 3 = alles (nah) */
@@ -63,7 +67,7 @@ export class WeltAnsicht {
     const alt = this.strassen; this.strassen = l; this.strassenSig = sig; this.strassenWald(); this.strassenFern();
     if (!neuBauen) return;
     const ks = new Set<number>(); for (const p of [...alt, ...l]) for (let i = 0; i < p.length; i += 2) for (const dx of [-4, 4]) for (const dz of [-4, 4]) ks.add(Math.floor((p[i] + dx) / CH) * 1000 + Math.floor((p[i + 1] + dz) / CH));
-    for (const k of ks) { const g = this.geladen.get(k); if (g) this.kachelNeu(g.cx, g.cz); }
+    for (const k of ks) { const cx = Math.round(k / 1000); this.kachelNeu(cx, k - cx * 1000); }
   }
   /** Straßen in der Fernsicht: Band über der Übersicht (unter geladenen Kacheln ausgeblendet, dort zeichnet der Boden sie selbst) */
   private strassenNetz: THREE.Mesh | null = null;
@@ -123,15 +127,16 @@ export class WeltAnsicht {
     const zahl = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
     try { for (let i = 0; i < zahl; i++) { const w = new WeltRechner(); w.onmessage = (e) => this.antwort(w, e.data); w.postMessage({ art: 'seed', seed }); this.rechner.push(w); this.frei.push(w); } }
     catch (e) { console.warn('Kein Hintergrund-Rechner, baue auf der Seite', e); }
-    scene.add(this.gruppe);
+    scene.add(this.gruppe); this.gruppe.add(this.bewuchs.gruppe);
+    this.bewuchs.nebel = (cx, cz) => this.imNebel({ cx, cz });
     this.auftrag({ art: 'uebersicht' });
   }
-  ende(): void { for (const w of this.rechner) w.terminate(); this.gen++; weg(this.gruppe); for (const n of this.nebelSchichten) weg(n); }
+  ende(): void { this.bewuchs.ende(); for (const w of this.rechner) w.terminate(); this.gen++; weg(this.gruppe); for (const n of this.nebelSchichten) weg(n); }
 
   private auftrag(msg: { art: string; cx?: number; cz?: number; stufe?: number }): boolean {
-    const m: any = { ...msg, gen: this.gen }; if (m.art === 'chunk') { m.aend = this.aenderungen(m.cx, m.cz); m.hoehen = this.hoehen(m.cx, m.cz); m.pfade = this.pfade(m.cx, m.cz); m.bauten = this.bautenFuer(m.cx, m.cz); m.strassen = this.strassenFuer(m.cx, m.cz); }
+    const m: any = { ...msg, gen: this.gen }; if (m.art === 'chunk') m.teile = 'boden'; if (m.art === 'chunk' || m.art === 'natur') { m.aend = this.aenderungen(m.cx, m.cz); m.hoehen = this.hoehen(m.cx, m.cz); m.pfade = this.pfade(m.cx, m.cz); m.bauten = this.bautenFuer(m.cx, m.cz); m.strassen = this.strassenFuer(m.cx, m.cz); }
     const w = this.frei.pop(); if (w) { w.postMessage(m); return true; }
-    if (!this.rechner.length) { setTimeout(() => { if (m.art === 'chunk') this.chunkFertig(m.cx!, m.cz!, bauChunk(m.cx!, m.cz!, m.aend, m.stufe ?? 3, m.pfade, m.bauten, m.strassen), m.stufe ?? 3); else this.uebersichtFertig(uebersicht()); }, 0); return true; }
+    if (!this.rechner.length) { setTimeout(() => { if (m.art === 'natur') { this.naturFertig(m.cx!, m.cz!, bauChunk(m.cx!, m.cz!, m.aend, 3, m.pfade, m.bauten, m.strassen, 'natur').natur); return; } if (m.art === 'chunk') this.chunkFertig(m.cx!, m.cz!, bauChunk(m.cx!, m.cz!, m.aend, m.stufe ?? 3, m.pfade, m.bauten, m.strassen, 'boden'), m.stufe ?? 3); else this.uebersichtFertig(uebersicht()); }, 0); return true; }
     return false;
   }
   private antwort(w: Worker, m: any): void {
@@ -139,6 +144,7 @@ export class WeltAnsicht {
     if (m.gen !== this.gen) return;
     if (m.art === 'chunk') this.chunkFertig(m.cx, m.cz, m.r, m.stufe ?? 3);
     if (m.art === 'uebersicht') this.uebersichtFertig(m.u);
+    if (m.art === 'natur') this.naturFertig(m.cx, m.cz, m.natur);
   }
   private chunkFertig(cx: number, cz: number, r: ChunkDaten, stufe = 3): void {
     const k = cx * 1000 + cz; this.inArbeit.delete(k);
@@ -239,12 +245,17 @@ export class WeltAnsicht {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(u.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(u.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(u.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(u.uv, 2)); if (u.b1) { geo.setAttribute('aB1', new THREE.BufferAttribute(u.b1, 4)); geo.setAttribute('aB2', new THREE.BufferAttribute(u.b2!, 4)); geo.setAttribute('aWeg', new THREE.BufferAttribute(u.weg!, 4)); geo.setAttribute('aB3', new THREE.BufferAttribute(u.b3!, 4)); geo.setAttribute('aB4', new THREE.BufferAttribute(u.b4!, 4)); } geo.setIndex(new THREE.BufferAttribute(u.i, 1));
     this.uebersichtMesh = new THREE.Mesh(geo, this.UEBER); this.uebersichtMesh.receiveShadow = true; this.gruppe.add(this.uebersichtMesh);
-    this.baueWald(u.dekoListe);
+    void this.baueWald; // ersetzt durch den Welt-Bewuchs (bewuchs.ts)
     this.baueNebel(); this.onUebersicht();
   }
-  /** Kachel neu bauen (z. B. nach dem Fällen eines Baums); die alte bleibt stehen, bis die neue fertig ist */
+  private naturFertig(cx: number, cz: number, natur: Float32Array): void {
+    const k = cx * 1000 + cz; this.naturInArbeit.delete(k); this.bewuchs.setzeKachel(cx, cz, natur);
+    if (this.naturNeu.has(k)) { this.naturNeu.delete(k); this.naturOffen?.unshift(k); }
+  }
+  /** Kachel neu bauen (z. B. nach dem Fällen eines Baums); die alte bleibt stehen, bis die neue fertig ist. Der Bewuchs der Kachel wird immer erneuert. */
   kachelNeu(cx: number, cz: number): void {
     const k = cx * 1000 + cz;
+    if (this.naturInArbeit.has(k)) this.naturNeu.add(k); else if (this.naturOffen && !this.naturOffen.includes(k)) this.naturOffen.unshift(k);
     if (this.inArbeit.has(k)) { this.neuBauen.add(k); return; }
     if (!this.geladen.has(k)) return;
     if (this.auftrag({ art: 'chunk', cx, cz, stufe: this.geladen.get(k)!.stufe })) this.inArbeit.add(k); else this.neuBauen.add(k);
@@ -339,15 +350,9 @@ export class WeltAnsicht {
     const s = this.zoomStufe(dist), Z = WeltAnsicht.ZR, det = Math.min(1, this.detail);
     { const nahR = Z.nah[0] * det, r0 = 12 + 0.1 * dist, r1 = Math.min(nahR * 0.7, 30 + 0.4 * dist); GRAS_FOKUS.value.set(ziel.x, ziel.z, r0, Math.max(r0 + 20, r1));
       this.lz = ziel.clone(); const zoomWechsel = s !== this.letzterZoom;
-      // Baumdarstellung je Kachel (3D oder Fernbild); Wechsel im Bild blenden weich über (alte und neue Fassung im gegenläufigen Pixelmuster)
-      let neu = this.poolNeu; const umblenden: (WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never)[] = [];
-      for (const g of this.geladen.values()) if (!g.baumUeb) {
-        const alt = g.baumLod ?? -2, z = this.baumZiel(g, alt); if (z === alt) continue;
-        if (alt >= -1 && kamera && this.kachelImBild(g)) umblenden.push(g);
-        else { g.baumLod = z; this.maskeSetzen(g); neu = true; }
-      }
-      if (umblenden.length) { this.baumUmblenden(umblenden); neu = true; }
-      if (neu) { this.poolNeu = false; this.poolBauen(); }
+      // Bewuchs: Fassung je Baum/Fels nach Bildgröße (bewuchs.ts); Kacheln tragen nur noch Boden
+      void this.baumUmblenden; void this.poolBauen;
+      if (kamera) this.bewuchs.planen(kamera);
       // Felsen, Pflanzen und Gras je Kachel; beim Zoomwechsel blendet alles Sichtbare weich über (gegenläufiges Pixelmuster)
       this.letzterZoom = s; this.ld = dist;
       const ein: THREE.Object3D[] = [], aus: THREE.Object3D[] = [];
@@ -365,7 +370,7 @@ export class WeltAnsicht {
       if (cx < -NCH / 2 || cz < -NCH / 2 || cx >= NCH / 2 || cz >= NCH / 2) continue;
       const d = Math.hypot((cx + 0.5) * CH - ziel.x, (cz + 0.5) * CH - ziel.z); if (d > R) continue;
       const k = cx * 1000 + cz; if (this.inArbeit.has(k)) continue;
-      const soll = d <= NAH ? 3 : 1, da = this.geladen.get(k); void MITTEL;
+      const soll = 3, da = this.geladen.get(k); void MITTEL; void NAH;
       if (da && (da.stufe === soll || (da.stufe > soll && d <= (da.stufe === 3 ? BLEIB3 : BLEIB2)))) continue;
       kugel.center.set((cx + 0.5) * CH, 8, (cz + 0.5) * CH);
       // fehlende Kacheln zuerst, Detailwechsel danach
@@ -373,6 +378,13 @@ export class WeltAnsicht {
     }
     wunsch.sort((a, b) => a.d - b.d);
     for (const w of wunsch) { if (!this.auftrag({ art: 'chunk', cx: w.cx, cz: w.cz, stufe: w.stufe })) break; this.inArbeit.add(w.k); }
+    // Welt-Bewuchs: beim ersten Aufruf alle Kacheln der Welt einreihen (nächste zuerst), dann freie Rechner damit füllen
+    if (!this.naturOffen) { const l: { k: number; d: number }[] = []; for (let cx = -NCH / 2; cx < NCH / 2; cx++) for (let cz = -NCH / 2; cz < NCH / 2; cz++) l.push({ k: cx * 1000 + cz, d: Math.hypot((cx + 0.5) * CH - ziel.x, (cz + 0.5) * CH - ziel.z) }); this.naturOffen = l.sort((a, b) => a.d - b.d).map((e) => e.k); }
+    while (this.naturOffen.length) {
+      const k = this.naturOffen[0], cx = Math.round(k / 1000), cz = k - cx * 1000;
+      if (this.naturInArbeit.has(k)) { this.naturNeu.add(k); this.naturOffen.shift(); continue; }
+      if (!this.auftrag({ art: 'natur', cx, cz })) break; this.naturOffen.shift(); this.naturInArbeit.add(k);
+    }
     if (this.geladen.size > 280) {
       const alle = [...this.geladen.values()].map((g) => ({ g, d: Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) })).sort((a, b) => b.d - a.d);
       for (const { g, d } of alle.slice(0, this.geladen.size - 280)) {
@@ -422,6 +434,7 @@ export class WeltAnsicht {
   }
   /** jedes Bild aufrufen */
   ueberblendSchritt(dt: number): void {
+    this.bewuchs.schritt();
     if (!this.jobs.length) return;
     for (const j of this.jobs) { j.t += dt; const u = Math.min(1, j.t / j.dauer), w = u * u * (3 - 2 * u); UEB_KANAELE[j.kanal].value = w; j.schritt?.(w); }
     const fertig = this.jobs.filter((j) => j.t >= j.dauer); if (!fertig.length) return;
@@ -432,6 +445,7 @@ export class WeltAnsicht {
   messSichtbar(nebel: boolean, wald: boolean, kacheln: boolean): void {
     for (const n of this.nebelSchichten) n.visible = nebel;
     if (this.wald) for (const t of this.wald.teile) t.mesh.visible = wald && t.mesh.count > 0;
+    this.bewuchs.gruppe.visible = wald;
     for (const g of this.geladen.values()) { g.grp.visible = kacheln; for (const e of g.extra) e.visible = kacheln; }
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
@@ -447,7 +461,7 @@ export class WeltAnsicht {
   detail = 1;
   /** Ist alles Sichtbare fertig gebaut? (Übersicht da, keine fehlende Kachel im Blickfeld) */
   bereit(ziel: THREE.Vector3, dist: number, kamera: THREE.Camera): boolean {
-    if (!this.uebersicht) return false;
+    if (!this.uebersicht || !this.bewuchs.fertig()) return false; // erst wenn der Bewuchs der ganzen Welt steht
     this.pm.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pm);
     const kugel = new THREE.Sphere(new THREE.Vector3(), CH * 0.75), NCH = this.NCH;
     const R = WeltAnsicht.ZR.laden[this.zoomStufe(dist)] * Math.max(0.8, Math.min(1, this.detail));
@@ -492,7 +506,7 @@ export class WeltAnsicht {
   }
   nebelAktualisieren(): void {
     for (let i = 0; i < NN; i++) for (let j = 0; j < NN; j++) this.nebelMaske[j * NN + i] = this.erkundet[i * NN + j] ? 255 : 0;
-    this.nebelTex.needsUpdate = true;
+    this.nebelTex.needsUpdate = true; this.bewuchs.nebelNeu();
   }
   /** Farbe des Bodennebels und Dunst über Erkundetem (0 = keiner; in niedriger Grafik immer aus) */
   /** Dunstschwaden über Erkundetem: beim Rauszoomen schwächer (von hoch oben blickt man durch viel mehr Schwaden, das Bild würde weißlich) */

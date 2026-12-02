@@ -78,3 +78,8 @@ export function baumRoh(id: string): { holz: THREE.BufferGeometry; laub: THREE.B
   const m = MODELLE.find((x) => x.id === id); if (!m) return undefined;
   return { holz: holzNetz(m, 0), laub: laubNetz(m, 1, 1), texH: TEX.get(m.rinde.tex)!, texL: TEX.get(m.laub.tex)!, farbeL: m.laub.farbe, farbeH: m.rinde.farbe };
 }
+/** Daten zum Backen der Fernbilder (oktimposter.ts): nahe Fassung (Holz + Laub wie baumNetz(…, true)), Texturen, Farben, Alpha-Grenze, Maße */
+export function baumBackDaten(id: string): { holz: THREE.BufferGeometry; laub: THREE.BufferGeometry; texH: THREE.Texture; texL: THREE.Texture; farbeH: [number, number, number]; farbeL: [number, number, number]; grenze: number; hoehe: number; breite: number } | undefined {
+  const m = MODELLE.find((x) => x.id === id); if (!m) return undefined;
+  return { holz: holzNetz(m, 0), laub: laubNetz(m, 0.6, 1.2), texH: TEX.get(m.rinde.tex)!, texL: TEX.get(m.laub.tex)!, farbeH: m.rinde.farbe, farbeL: m.laub.farbe, grenze: m.laub.grenze, hoehe: m.hoehe, breite: m.breite };
+}
