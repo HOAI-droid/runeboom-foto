@@ -180,15 +180,11 @@ export class WeltAnsicht {
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) if (this.erkundet[(i0 + a) * NN + j0 + b]) return false;
     return true;
   }
-  /** Bäume einer Kachel: 0 = 3D (eine einzige, feine Fassung), -1 = Fernbild des Ganzwelt-Walds. Nur ein fester Umkreis um den Blickpunkt
-   *  entscheidet (unabhängig vom Zoom), damit im Bild nichts umspringt; die Grenze liegt am Rand und blendet dort weich über. Im Nebel immer Fernbild. */
-  private baumZiel(g: { cx: number; cz: number; stufe?: number }, alt: number): number {
-    if (this.imNebel(g) || (g.stufe ?? 3) < 2 || !this.lz) return -1;
-    const d = Math.hypot((g.cx + 0.5) * CH - this.lz.x, (g.cz + 0.5) * CH - this.lz.z);
-    return d < WeltAnsicht.BAUM_R * Math.max(0.7, Math.min(1, this.detail)) + (alt === 0 ? 12 : 0) ? 0 : -1;
+  /** Bäume einer Kachel: 0 = 3D (eine einzige, feine Fassung), -1 = Fernbild des Ganzwelt-Walds. 3D genau dann, wenn die Kachel vollständig gebaut ist
+   *  (Stufe 3, fester Umkreis unabhängig vom Zoom); der Wechsel am Rand blendet weich über. Im Nebel immer Fernbild. */
+  private baumZiel(g: { cx: number; cz: number; stufe?: number }, _alt: number): number {
+    return this.imNebel(g) || (g.stufe ?? 3) < 3 ? -1 : 0; // Bäume gehören zur vollständigen Kachel: gleiche Grenze, kein eigener Umkreis
   }
-  /** Umkreis (Kachelmitte zum Blickpunkt) mit 3D-Bäumen */
-  private static BAUM_R = 150;
   /** Bäume dieser Kacheln wechseln weich die Fassung: alte Instanzen (oder das Fernbild über die Wald-Maske) blenden aus, neue ein; danach zurück in die Sammlung */
   private baumUmblenden(liste: (WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never)[]): void {
     const ziele = liste.map((g) => this.baumZiel(g, g.baumLod ?? -1)), ein: THREE.InstancedMesh[] = [], aus: THREE.InstancedMesh[] = [];
@@ -291,6 +287,12 @@ export class WeltAnsicht {
         mi.setColorAt(j, c.setRGB(0.9 + h3(x, 4, z) * 0.2, 0.9 + h3(x, 7, z) * 0.2, 0.9 + h3(x, 8, z) * 0.2)); index.set(key, { ms: [-b * 16 - a - 1], j }); continue;
       }
       const t = eier[b], j = t.stamm.count++; t.krone.count++;
+      if (a >= 10) { // ferner Fels einer Berggruppe: flache, unregelmäßige Kuppe in Felsfarbe, halb im Boden
+        const g = (a - 10) * 10, br = g * (1.5 + h3(x, 6, z) * 0.4), ho = g * (0.95 + h3(x, 7, z) * 0.3);
+        m.makeScale(0, 0.001, 0).setPosition(x, y, z); t.stamm.setMatrixAt(j, m); t.stamm.setColorAt(j, c.set('#000000'));
+        m.makeRotationY(h3(x, 8, z) * 6.283).scale(new THREE.Vector3(br, ho, br * (0.8 + h3(x, 9, z) * 0.3))).setPosition(x, y - ho * 0.35, z); t.krone.setMatrixAt(j, m); t.krone.setColorAt(j, c.set('#8f817a').multiplyScalar(0.85 + h3(x, 4, z) * 0.25));
+        index.set(key, { ms: [-1000000 - b], j }); continue;
+      }
       const [sh, kb, kh, sc, kc] = ART[a] || ART[0];
       m.makeScale(a === 9 ? 0 : 0.55, sh * v || 0.001, a === 9 ? 0 : 0.55).setPosition(x, y, z); t.stamm.setMatrixAt(j, m); t.stamm.setColorAt(j, c.set(sc));
       m.makeScale(kb * v || 0.001, kh * v || 0.001, kb * v || 0.001).setPosition(x, y + (a === 9 ? 0 : sh * v - (a === 1 ? 0 : 2.4)), z); t.krone.setMatrixAt(j, m); t.krone.setColorAt(j, c.set(kc).multiplyScalar(0.9 + h3(x, 4, z) * 0.2));
@@ -339,7 +341,7 @@ export class WeltAnsicht {
       this.lz = ziel.clone(); const zoomWechsel = s !== this.letzterZoom;
       // Baumdarstellung je Kachel (3D oder Fernbild); Wechsel im Bild blenden weich über (alte und neue Fassung im gegenläufigen Pixelmuster)
       let neu = this.poolNeu; const umblenden: (WeltAnsicht['geladen'] extends Map<number, infer E> ? E : never)[] = [];
-      for (const g of this.geladen.values()) if (g.baeume.length && !g.baumUeb) {
+      for (const g of this.geladen.values()) if (!g.baumUeb) {
         const alt = g.baumLod ?? -2, z = this.baumZiel(g, alt); if (z === alt) continue;
         if (alt >= -1 && kamera && this.kachelImBild(g)) umblenden.push(g);
         else { g.baumLod = z; this.maskeSetzen(g); neu = true; }
@@ -355,15 +357,15 @@ export class WeltAnsicht {
     const kugel = new THREE.Sphere(new THREE.Vector3(), CH * 0.75);
     const R = Z.laden[s] * Math.max(0.8, det), NCH = this.NCH;
     const wunsch: { cx: number; cz: number; d: number; k: number; stufe: number }[] = [];
-    const NAH = Z.nah[s] * det, MITTEL = Z.mittel[s] * Math.max(0.8, det);
+    const NAH = Z.nah[s] * Math.max(0.6, det), MITTEL = Z.mittel[s] * Math.max(0.8, det);
     // Herabstufen nur weit draußen (feste Grenzen, unabhängig vom Zoom): einmal fein gebaute Kacheln bleiben, bis man wegfährt
-    const BLEIB3 = Z.nah[0] * det + 45, BLEIB2 = Z.mittel[2] + 30;
+    const BLEIB3 = NAH + 40, BLEIB2 = NAH + 40; // einmal vollständig gebaute Kacheln bleiben es, bis man deutlich wegfährt
     const c0x = Math.floor(ziel.x / CH), c0z = Math.floor(ziel.z / CH), n = Math.ceil(R / CH) + 1;
     for (let cx = c0x - n; cx <= c0x + n; cx++) for (let cz = c0z - n; cz <= c0z + n; cz++) {
       if (cx < -NCH / 2 || cz < -NCH / 2 || cx >= NCH / 2 || cz >= NCH / 2) continue;
       const d = Math.hypot((cx + 0.5) * CH - ziel.x, (cz + 0.5) * CH - ziel.z); if (d > R) continue;
       const k = cx * 1000 + cz; if (this.inArbeit.has(k)) continue;
-      const soll = d <= NAH ? 3 : d <= MITTEL ? 2 : 1, da = this.geladen.get(k);
+      const soll = d <= NAH ? 3 : 1, da = this.geladen.get(k); void MITTEL;
       if (da && (da.stufe === soll || (da.stufe > soll && d <= (da.stufe === 3 ? BLEIB3 : BLEIB2)))) continue;
       kugel.center.set((cx + 0.5) * CH, 8, (cz + 0.5) * CH);
       // fehlende Kacheln zuerst, Detailwechsel danach
@@ -434,13 +436,13 @@ export class WeltAnsicht {
   }
   /** bis zu dieser Entfernung vom Blickpunkt Kacheln mit Bäumen und Pflanzen */
   /** Radien je Zoomstufe (nah, mittel, weit, sehr weit): feine Kacheln, Kacheln mit Fernbild-Bäumen, Ladegrenze, feine Baumfassung */
-  private static ZR = { nah: [70, 70, 70, 70], mittel: [185, 185, 185, 185], laden: [210, 210, 210, 210], fels: [40, 0, 0, 0] };
+  private static ZR = { nah: [150, 150, 150, 150], mittel: [150, 150, 150, 150], laden: [210, 210, 210, 210], fels: [40, 0, 0, 0] }; // ein Umkreis mit vollständigen Kacheln (alles da: Bäume, Felsen, Ufer), dahinter nur Boden und Fernbild-Wald
   private zoom = 0;
   /** Zoomstufe mit 10 % Puffer an jeder Grenze, damit nichts beim leichten Zoomen hin- und herspringt */
   private zoomStufe(dist: number): number { const G = [85, 180, 420]; let s = this.zoom; while (s < 3 && dist > G[s] * 1.1) s++; while (s > 0 && dist < G[s - 1] * 0.9) s--; this.zoom = s; return s; }
-  nahRadius(dist: number): number { return WeltAnsicht.ZR.nah[this.zoomStufe(dist)] * this.detail; }
+  nahRadius(dist: number): number { return WeltAnsicht.ZR.nah[this.zoomStufe(dist)] * Math.max(0.6, Math.min(1, this.detail)); }
   /** bis hierhin Bäume in ganzen Voxeln, danach der grobe Wald */
-  mittelRadius(dist: number): number { return WeltAnsicht.ZR.mittel[this.zoomStufe(dist)] * Math.max(0.8, this.detail); }
+  mittelRadius(dist: number): number { return this.nahRadius(dist); }
   /** Detailfaktor (hoch 1, mittel 0,8, niedrig 0,6) */
   detail = 1;
   /** Ist alles Sichtbare fertig gebaut? (Übersicht da, keine fehlende Kachel im Blickfeld) */

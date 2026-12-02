@@ -222,6 +222,14 @@ export function uebersicht(): UebersichtDaten {
     const d = deko(x, z, s); if (!d || d.art === 'gras') continue;
     dl.push(x, GLATT.an ? bodenHoehe(x + 0.5, z + 0.5) : s.h + 1, z, d.art === 'fels' ? 9 : ART[d.typ]);
   }
+  // Felsgruppen der Berge (wie in bauChunk, Stufe 3) als ferne Felsen für die ganze Welt: Art 10 + Größe/10, nur der Hauptbrocken
+  if (GLATT.an) for (let x = -WR; x < WR; x++) for (let z = -WR; z < WR; z++) {
+    if (h3(x, 201, z) >= 0.22) continue;
+    const s = spalte(x, z); if (!s || (s.a !== 'fels' && s.a !== 'schnee')) continue;
+    if (h3(x, 201, z) >= (s.a === 'fels' ? 0.22 : 0.07)) continue;
+    const hoch = Math.min(1, Math.max(0, (s.h - 10) / 10)), wx = x + 0.15 + h3(x, 202, z) * 0.7, wz = z + 0.15 + h3(x, 203, z) * 0.7, g = 1.1 + h3(x, 204, z) * 1.7 + hoch * 0.9;
+    dl.push(wx - 0.5, bodenHoehe(wx, wz) - 0.2, wz - 0.5, 10 + g / 10);
+  }
   const netz = uebersichtNetz(N, Z, farbe, hoch, art);
   return { p: netz.p, n: netz.n, c: netz.c, i: netz.i, uv: netz.uv, b1: netz.b1, b2: netz.b2, b3: netz.b3, b4: netz.b4, weg: netz.weg, hoch, boden, farbe, N, dekoListe: new Float32Array(dl) };
 }
