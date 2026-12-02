@@ -145,6 +145,7 @@ export class WeltAnsicht {
     if (m.art === 'chunk') this.chunkFertig(m.cx, m.cz, m.r, m.stufe ?? 3);
     if (m.art === 'uebersicht') this.uebersichtFertig(m.u);
     if (m.art === 'natur') this.naturFertig(m.cx, m.cz, m.natur);
+    this.naturPumpe();
   }
   private chunkFertig(cx: number, cz: number, r: ChunkDaten, stufe = 3): void {
     const k = cx * 1000 + cz; this.inArbeit.delete(k);
@@ -247,6 +248,14 @@ export class WeltAnsicht {
     this.uebersichtMesh = new THREE.Mesh(geo, this.UEBER); this.uebersichtMesh.receiveShadow = true; this.gruppe.add(this.uebersichtMesh);
     void this.baueWald; // ersetzt durch den Welt-Bewuchs (bewuchs.ts)
     this.baueNebel(); this.onUebersicht();
+  }
+  /** freie Rechner mit Bewuchs-Aufträgen füllen (auch direkt, sobald ein Rechner fertig ist – nicht erst im nächsten Bild) */
+  private naturPumpe(): void {
+    while (this.naturOffen?.length) {
+      const k = this.naturOffen[0], cx = Math.round(k / 1000), cz = k - cx * 1000;
+      if (this.naturInArbeit.has(k)) { this.naturNeu.add(k); this.naturOffen.shift(); continue; }
+      if (!this.auftrag({ art: 'natur', cx, cz })) break; this.naturOffen.shift(); this.naturInArbeit.add(k);
+    }
   }
   private naturFertig(cx: number, cz: number, natur: Float32Array): void {
     const k = cx * 1000 + cz; this.naturInArbeit.delete(k); this.bewuchs.setzeKachel(cx, cz, natur);
@@ -380,11 +389,7 @@ export class WeltAnsicht {
     for (const w of wunsch) { if (!this.auftrag({ art: 'chunk', cx: w.cx, cz: w.cz, stufe: w.stufe })) break; this.inArbeit.add(w.k); }
     // Welt-Bewuchs: beim ersten Aufruf alle Kacheln der Welt einreihen (nächste zuerst), dann freie Rechner damit füllen
     if (!this.naturOffen) { const l: { k: number; d: number }[] = []; for (let cx = -NCH / 2; cx < NCH / 2; cx++) for (let cz = -NCH / 2; cz < NCH / 2; cz++) l.push({ k: cx * 1000 + cz, d: Math.hypot((cx + 0.5) * CH - ziel.x, (cz + 0.5) * CH - ziel.z) }); this.naturOffen = l.sort((a, b) => a.d - b.d).map((e) => e.k); }
-    while (this.naturOffen.length) {
-      const k = this.naturOffen[0], cx = Math.round(k / 1000), cz = k - cx * 1000;
-      if (this.naturInArbeit.has(k)) { this.naturNeu.add(k); this.naturOffen.shift(); continue; }
-      if (!this.auftrag({ art: 'natur', cx, cz })) break; this.naturOffen.shift(); this.naturInArbeit.add(k);
-    }
+    this.naturPumpe();
     if (this.geladen.size > 280) {
       const alle = [...this.geladen.values()].map((g) => ({ g, d: Math.hypot((g.cx + 0.5) * CH - ziel.x, (g.cz + 0.5) * CH - ziel.z) })).sort((a, b) => b.d - a.d);
       for (const { g, d } of alle.slice(0, this.geladen.size - 280)) {
