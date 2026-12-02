@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Discard, float, vec2, vec3, vec4, uniform, texture, attribute, varying, positionWorld, positionLocal, diffuseColor,
-  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld, dFdx, dFdy, log2
+  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld, dFdx, dFdy, log2, cross, asin, atan, mod, cameraViewMatrix
 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
 import type { WindWerte } from './grafik.ts';
-import { FABRIK, LICHT_U, UEB_KANAELE, LAUB_DECK, UHR, UEB_DAUER, SCHRUMPF_K, BODEN_FOTO, BODEN_MITTEL, FOTO_W, FOTO_MASSSTAB, WEG_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
+import { FABRIK, LICHT_U, UEB_KANAELE, LAUB_DECK, UHR, UEB_DAUER, SCHRUMPF_K, SCHRUMPF_MAX, BODEN_FOTO, BODEN_MITTEL, FOTO_W, FOTO_MASSSTAB, WEG_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
 
 /**
  * WebGPU-Fassung aller eigenen Materialien und der Nachbearbeitung, geschrieben in Three.js-Knoten (TSL).
@@ -132,8 +132,25 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     m.positionNode = positionLocal.add(vec3(sx.mul(a), 0, sz.mul(a)));
   }
   if (m.userData.schrumpf) { // wie in grafik.ts: kleine Dinge schrumpfen in der Ferne (aInst = Mitte und Größe je Instanz)
-    const ai: N = attribute('aInst', 'vec4'), dk = length(ai.xyz.sub(cameraPosition)), dc = ai.w.mul(uniform(SCHRUMPF_K.value).onFrameUpdate(() => SCHRUMPF_K.value));
+    const ai: N = attribute('aInst', 'vec4'), dk = length(ai.xyz.sub(cameraPosition)), dc = ai.w.mul(uniform(SCHRUMPF_K.value).onFrameUpdate(() => SCHRUMPF_K.value)).min(uniform(SCHRUMPF_MAX.value).onFrameUpdate(() => SCHRUMPF_MAX.value));
     m.positionNode = ((m.positionNode as N | null) ?? positionLocal).mul(clamp(dc.sub(dk).div(dc.mul(0.35)), 0, 1));
+  }
+  const okt = m.userData.okt as { nrm: THREE.Texture; g: [number, number, number, number]; z: [number, number] } | undefined;
+  if (okt && p.map) { // Fernbild wie in grafik.ts: Fläche zur Kamera, vier nächste Ansichten mischen, gebackene Normalen
+    const ap: N = attribute('aPos', 'vec4'), ao: N = attribute('aOkt', 'vec4'), G = okt.g, oc: N = ap.xyz, ov: N = normalize(cameraPosition.sub(oc)), orr: N = normalize(cross(vec3(0, 1, 0), ov)), ouu: N = cross(ov, orr);
+    m.positionNode = oc.add(orr.mul(positionLocal.x).add(ouu.mul(positionLocal.y)).mul(ao.z.mul(ap.w)));
+    const ocs: N = cos(ao.w), osn: N = sin(ao.w), ovm: N = vec3(ocs.mul(ov.x).sub(osn.mul(ov.z)), ov.y, osn.mul(ov.x).add(ocs.mul(ov.z)));
+    const oaz0: N = atan(ovm.x, ovm.z), oaz: N = select(oaz0.lessThan(0), oaz0.add(6.2831853), oaz0), ofa: N = oaz.div(6.2831853).mul(G[0]);
+    const ofe: N = clamp(asin(clamp(ovm.y, -1, 1)).sub(G[2]).div(G[3] - G[2]).mul(G[1] - 1), 0, G[1] - 1), oa0: N = floor(ofa), oe0: N = floor(ofe);
+    const vA: N = varying(vec4(mod(oa0, G[0]), mod(oa0.add(1), G[0]), oe0, oe0.add(1).min(G[1] - 1))), vW: N = varying(vec2(ofa.sub(oa0), ofe.sub(oe0))), vB: N = varying(ao.xy), vR: N = varying(vec2(ocs, osn));
+    const ot: N = clamp(uv(), 0.01, 0.99), Z = vec2(okt.z[0], okt.z[1]), tF = p.map as THREE.Texture;
+    const pz = (a: N, e: N): N => vB.add(vec2(a, e).add(ot).mul(Z));
+    const p00 = pz(vA.x, vA.z), p10 = pz(vA.y, vA.z), p01 = pz(vA.x, vA.w), p11 = pz(vA.y, vA.w);
+    const w00: N = vW.x.oneMinus().mul(vW.y.oneMinus()), w10: N = vW.x.mul(vW.y.oneMinus()), w01: N = vW.x.oneMinus().mul(vW.y), w11: N = vW.x.mul(vW.y);
+    const of: N = texture(tF, p00).mul(w00).add(texture(tF, p10).mul(w10)).add(texture(tF, p01).mul(w01)).add(texture(tF, p11).mul(w11));
+    const on: N = texture(okt.nrm, p00).mul(w00).add(texture(okt.nrm, p10).mul(w10)).add(texture(okt.nrm, p01).mul(w01)).add(texture(okt.nrm, p11).mul(w11));
+    const onm: N = normalize(on.xyz.div(max(on.a, 1e-3)).mul(2).sub(1).add(1e-4)), nW: N = vec3(vR.x.mul(onm.x).add(vR.y.mul(onm.z)), onm.y, vR.y.negate().mul(onm.x).add(vR.x.mul(onm.z)));
+    m.map = null; m.colorNode = vec4(of.rgb.div(max(of.a, 1e-3)), of.a); m.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
   }
   const uiArt = m.userData.uebInst as number | undefined, uiV: N | null = uiArt ? (() => { const au: N = attribute('aUeb', 'vec2'), uf = clamp(uniform(0).onFrameUpdate(() => UHR.value).sub(au.x).div(UEB_DAUER), 0, 1); return select(au.y.greaterThan(0), uf, uf.oneMinus()); })() : null;
   // nach dem Zusammensetzen der Grundfarbe (Material, Ecken- und Instanzfarbe) die Jahreszeit anwenden

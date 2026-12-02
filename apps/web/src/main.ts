@@ -4,7 +4,7 @@ import {
   Spiel, t, setzeSprache, sprache, systemSprache, registriereSprache, SPRACHEN, type Sprache, DT, B, WR, CH, EBNEN_STEIN, BAUGRUPPEN, VOELKER, LEITSAETZE, OMEN, AKTE, ENDE_NACHT, RISSE, HAUPT_STUFEN, RES_NAMEN, STUFE_NAME, SCHWIERIGKEIT, runenkraft, WISSEN_NAME, TAG_DAUER as TAGD, FAEHIGKEIT_NAME, VERSCHMELZUNGEN, ZEITALTER_NAME, hoeheGeaendert, GEBAEUDE, BAULEISTE, ERFINDUNGEN, BAUSTEIN_NAME, GEGNER, TAG_DAUER, hoehe, neuerWeltcode,
   type GebTyp, type GegTyp, type Geb, type Ruine, type Res, type Schwierigkeit, type Wissen, type Volk, type Baustein, type ErfId, type Spielstand, type Befehl, SEITEN_NAME, GROSSBAU_FAEHIGKEIT
 } from '@runeboom/core';
-import { baeumeLaden, leuteLaden, tiereLaden, bodenLaden, BODEN_FOTO, imposterBauen, trampelNetz, bautenListe, neuerRenderer, jahreszeitSetzen, FABRIK, Beleuchtung, WeltAnsicht, Objekte, lichtkarteSetzen, ZEIT, Grid, grossbau } from '@runeboom/render';
+import { baeumeLaden, leuteLaden, tiereLaden, bodenLaden, BODEN_FOTO, imposterBauen, oktBacken, trampelNetz, bautenListe, neuerRenderer, jahreszeitSetzen, FABRIK, Beleuchtung, WeltAnsicht, Objekte, lichtkarteSetzen, ZEIT, Grid, grossbau } from '@runeboom/render';
 import { Klang } from './klang.ts';
 import { Koop, neuerRaumcode } from './mehrspieler.ts';
 import { PROLOG, type ProlSprache, type ProlZeiten } from './prolog.ts';
@@ -33,6 +33,8 @@ const canvas = $<HTMLCanvasElement>('leinwand');
 const { renderer, weg: aktiverWeg } = await neuerRenderer(canvas, einst.darstellung, () => speichern());
 await Promise.all([baeumeLaden(), leuteLaden(), tiereLaden(), bodenLaden(undefined, einst.grafik === 'niedrig' ? 512 : 1024, renderer)]); // fertige Baummodelle (Holz + Laub); bei Fehlern bleiben die selbst gebauten Bäume
 try { imposterBauen(); } catch (err) { console.warn('Fernbilder nicht erstellt', err); }
+// Fernbilder aus vielen Blickrichtungen (mit Normalen) für den Welt-Bewuchs
+try { oktBacken(renderer as never, einst.grafik === 'niedrig' ? 64 : einst.grafik === 'mittel' ? 80 : 96); } catch (err) { console.warn('Fernbilder (Ansichten) nicht erstellt', err); }
 const aktiveDarstellung = einst.darstellung;
 const gpuWeg = () => aktiverWeg;
 const scene = new THREE.Scene();

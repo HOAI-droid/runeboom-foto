@@ -183,6 +183,8 @@ export const UHR = { value: 0 };
 export const UEB_DAUER = 0.6;
 /** Schrumpfen kleiner Dinge in der Ferne: Grenzabstand = Größe × SCHRUMPF_K (Bildhöhe / (2·tan(fov/2)) / kleinste Bildpunkte) */
 export const SCHRUMPF_K = { value: 400 };
+/** größter Abstand (m), bis zu dem Kleines sichtbar bleibt (danach ganz geschrumpft) */
+export const SCHRUMPF_MAX = { value: 110 };
 /** Anhebung der Laub-Deckkraft je Texturstufe (Mip-Stufe) */
 export const LAUB_DECK = 0.3;
 export const UEB_KANAELE = [{ value: 1 }, { value: 1 }, { value: 1 }, { value: 1 }];
@@ -197,11 +199,23 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
     Object.assign(sh.uniforms, JAHR_U); sh.uniforms.uZeit = ZEIT;
     if (fade) { sh.uniforms.uGrasFokus = GRAS_FOKUS; sh.uniforms.uBauMaske = BAU_MASKE; }
     const foto = boden && !!BODEN_FOTO.tex; if (foto) sh.uniforms.uFoto = { value: BODEN_FOTO.tex };
+    const okt = mat.userData.okt as { nrm: THREE.Texture; g: [number, number, number, number]; z: [number, number] } | undefined;
+    if (okt) { sh.uniforms.uOktN = { value: okt.nrm }; sh.uniforms.uOktG = { value: new THREE.Vector4(...okt.g) }; sh.uniforms.uOktZ = { value: new THREE.Vector2(...okt.z) }; }
     const ui = mat.userData.uebInst as number | undefined, sch = !!mat.userData.schrumpf;
-    if (ui || sch) { sh.uniforms.uUhr = UHR; sh.uniforms.uSchrumpfK = SCHRUMPF_K; }
-    const instV = (ui ? 'attribute vec2 aUeb; varying float vUebV; uniform float uUhr;\n' : '') + (sch ? 'attribute vec4 aInst; uniform float uSchrumpfK;\n' : '');
-    const instC = (sch ? `\n{ float dk = distance(aInst.xyz, cameraPosition), dc = aInst.w * uSchrumpfK; transformed *= clamp((dc - dk) / (0.35 * dc), 0.0, 1.0); }` : '') + (ui ? `\n{ float uf = clamp((uUhr - aUeb.x) / ${UEB_DAUER.toFixed(2)}, 0.0, 1.0); vUebV = aUeb.y > 0.0 ? uf : 1.0 - uf; }` : '');
-    sh.vertexShader = instV + 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (foto ? 'attribute vec4 aB1; attribute vec4 aB2; attribute vec4 aB3; attribute vec4 aB4; attribute vec4 aWeg; varying vec4 vB1; varying vec4 vB2; varying vec4 vB3; varying vec4 vB4; varying vec4 vWeg;\n' : '') + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + instC + (foto ? '\nvB1 = aB1; vB2 = aB2; vB3 = aB3; vB4 = aB4; vWeg = aWeg;' : '') + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
+    if (ui || sch) { sh.uniforms.uUhr = UHR; sh.uniforms.uSchrumpfK = SCHRUMPF_K; sh.uniforms.uSchrumpfMax = SCHRUMPF_MAX; }
+    const oktV = okt ? 'attribute vec4 aPos; attribute vec4 aOkt; uniform vec4 uOktG; varying vec4 vOktA; varying vec2 vOktW; varying vec2 vOktB; varying vec2 vOktR;\n' : '';
+    const oktC = okt ? `
+{ vec3 oc = aPos.xyz; vec3 ov = normalize(cameraPosition - oc); vec3 orr = normalize(cross(vec3(0.0, 1.0, 0.0), ov)); vec3 ouu = cross(ov, orr);
+  transformed = oc + (orr * position.x + ouu * position.y) * aOkt.z * aPos.w;
+  float ocs = cos(aOkt.w), osn = sin(aOkt.w); vec3 ovm = vec3(ocs * ov.x - osn * ov.z, ov.y, osn * ov.x + ocs * ov.z);
+  float oaz = atan(ovm.x, ovm.z); if (oaz < 0.0) oaz += 6.2831853;
+  float ofa = oaz / 6.2831853 * uOktG.x, ofe = clamp((asin(clamp(ovm.y, -1.0, 1.0)) - uOktG.z) / (uOktG.w - uOktG.z) * (uOktG.y - 1.0), 0.0, uOktG.y - 1.0);
+  float oa0 = floor(ofa), oe0 = floor(ofe);
+  vOktA = vec4(mod(oa0, uOktG.x), mod(oa0 + 1.0, uOktG.x), oe0, min(oe0 + 1.0, uOktG.y - 1.0)); vOktW = vec2(ofa - oa0, ofe - oe0);
+  vOktB = aOkt.xy; vOktR = vec2(ocs, osn); objectNormal = ov; }` : '';
+    const instV = (ui ? 'attribute vec2 aUeb; varying float vUebV; uniform float uUhr;\n' : '') + (sch ? 'attribute vec4 aInst; uniform float uSchrumpfK, uSchrumpfMax;\n' : '');
+    const instC = (sch ? `\n{ float dk = distance(aInst.xyz, cameraPosition), dc = min(aInst.w * uSchrumpfK, uSchrumpfMax); transformed *= clamp((dc - dk) / (0.35 * dc), 0.0, 1.0); }` : '') + (ui ? `\n{ float uf = clamp((uUhr - aUeb.x) / ${UEB_DAUER.toFixed(2)}, 0.0, 1.0); vUebV = aUeb.y > 0.0 ? uf : 1.0 - uf; }` : '');
+    sh.vertexShader = oktV + instV + 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (foto ? 'attribute vec4 aB1; attribute vec4 aB2; attribute vec4 aB3; attribute vec4 aB4; attribute vec4 aWeg; varying vec4 vB1; varying vec4 vB2; varying vec4 vB3; varying vec4 vB4; varying vec4 vWeg;\n' : '') + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + oktC + instC + (foto ? '\nvB1 = aB1; vB2 = aB2; vB3 = aB3; vB4 = aB4; vWeg = aWeg;' : '') + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
     sh.fragmentShader = 'uniform sampler2D uLicht; uniform vec2 uBlick; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + (boden ? sh.fragmentShader.replace('void main() {', HEX_GLSL + (foto ? FOTO_DEKL() : '') + '\nvoid main() {').replace('#include <map_fragment>', BODEN_GLSL) : sh.fragmentShader).replace('#include <color_fragment>', '#include <color_fragment>\n' + (foto ? FOTO_GLSL() : '') + '\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);\n' + (foto ? 'diffuseColor.rgb = mix(diffuseColor.rgb, fotoSchnee, fotoSchneeW);\n' : '') + DUNST_GLSL).replace('#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${foto ? '\ntotalEmissiveRadiance += fotoGlutC * (0.35 + 0.9 * uNacht);' : ''}${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
     if (maske) { // unter fertigen Kacheln ausblenden
@@ -209,6 +223,19 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
       const mw = `texture2D(uMaske, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r`;
       sh.fragmentShader = 'uniform sampler2D uMaske;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', (schwelle < 0 ? `{ float mw = ${mw}; float ubd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   if (mw > 0.755) discard; if (mw > 0.505) { if (ubd < (mw - 0.51) / 0.24) discard; } else if (mw > 0.255) { if (ubd >= (mw - 0.26) / 0.24) discard; } }` : `if (${mw} > ${schwelle.toFixed(2)}) discard;`) + '\n#include <clipping_planes_fragment>');
+    }
+    if (okt) { // Fernbild: vier nächste Ansichten mischen (Farbe und Normalen), Normalen aus dem Modellraum in die Welt drehen
+      sh.fragmentShader = 'uniform sampler2D uOktN; uniform vec2 uOktZ; varying vec4 vOktA; varying vec2 vOktW; varying vec2 vOktB; varying vec2 vOktR; vec3 oktNW = vec3(0.0, 1.0, 0.0);\n' + sh.fragmentShader
+        .replace('#include <map_fragment>', `{ vec2 ot = clamp(vMapUv, 0.01, 0.99);
+  vec2 p00 = vOktB + (vec2(vOktA.x, vOktA.z) + ot) * uOktZ, p10 = vOktB + (vec2(vOktA.y, vOktA.z) + ot) * uOktZ, p01 = vOktB + (vec2(vOktA.x, vOktA.w) + ot) * uOktZ, p11 = vOktB + (vec2(vOktA.y, vOktA.w) + ot) * uOktZ;
+  float w00 = (1.0 - vOktW.x) * (1.0 - vOktW.y), w10 = vOktW.x * (1.0 - vOktW.y), w01 = (1.0 - vOktW.x) * vOktW.y, w11 = vOktW.x * vOktW.y;
+  vec4 of = texture2D(map, p00) * w00 + texture2D(map, p10) * w10 + texture2D(map, p01) * w01 + texture2D(map, p11) * w11;
+  vec4 on = texture2D(uOktN, p00) * w00 + texture2D(uOktN, p10) * w10 + texture2D(uOktN, p01) * w01 + texture2D(uOktN, p11) * w11;
+  vec3 onm = normalize(on.xyz / max(on.a, 1e-3) * 2.0 - 1.0 + 1e-4);
+  oktNW = vec3(vOktR.x * onm.x + vOktR.y * onm.z, onm.y, -vOktR.y * onm.x + vOktR.x * onm.z);
+  diffuseColor *= vec4(of.rgb / max(of.a, 1e-3), of.a); }`)
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(oktNW, 0.0)).xyz); nonPerturbedNormal = normal;')
+        .replace('jahreszeit(diffuseColor.rgb, vWN)', 'jahreszeit(diffuseColor.rgb, oktNW)');
     }
     if (ui) sh.fragmentShader = 'varying float vUebV;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `{ float ubd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ubd ${ui === 1 ? '>=' : '<'} vUebV) discard; }\n#include <clipping_planes_fragment>`);
     if (mat.userData.laubDeck) // Laubkarten: in kleineren Texturstufen dünnt der Alpha-Schnitt aus – Deckkraft mit der Stufe anheben, damit Kronen in jeder Entfernung gleich dicht bleiben
@@ -218,7 +245,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
 #include <alphatest_fragment>`);
     if (ueb) { const aus = ueb > 4; sh.uniforms.uUeb = UEB_KANAELE[(ueb - 1) % 4]; sh.fragmentShader = 'uniform float uUeb;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', UEB_GLSL(aus)); }
   };
-  mat.customProgramCacheKey = () => `lichtkarte-${boden && BODEN_FOTO.tex ? (BODEN_FOTO.einfach ? 'foto1-' : 'foto-') : ''}${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}${mat.userData.laubDeck ? '-deck' : ''}${mat.userData.uebInst ? '-ui' + mat.userData.uebInst : ''}${mat.userData.schrumpf ? '-schr' : ''}`;
+  mat.customProgramCacheKey = () => `lichtkarte-${boden && BODEN_FOTO.tex ? (BODEN_FOTO.einfach ? 'foto1-' : 'foto-') : ''}${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}${mat.userData.laubDeck ? '-deck' : ''}${mat.userData.uebInst ? '-ui' + mat.userData.uebInst : ''}${mat.userData.schrumpf ? '-schr' : ''}${mat.userData.okt ? '-okt' : ''}`;
   return mat;
 }
 
