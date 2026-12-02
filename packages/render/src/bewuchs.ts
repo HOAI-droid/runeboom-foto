@@ -107,7 +107,7 @@ export class Bewuchs {
       const mesh = new THREE.InstancedMesh(teilGeo(e.geo, { aUeb: ueb }), mat, n); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
       const fn: FernNetz = { mesh, ueb, dinge: e.ding, schmutzig: false };
       e.ding.forEach((d, s) => { (mesh.instanceMatrix.array as Float32Array).set(d.m, s * 16); (mesh.instanceColor!.array as Float32Array).set(d.c, s * 3); ueb.setXY(s, d.seit, d.nah ? 1 : -1); d.fern = fn; d.slot = s; });
-      mesh.computeBoundingSphere(); mesh.castShadow = false; mesh.receiveShadow = true; mesh.userData.geteilt = true; gruppe.add(mesh); fern.push(fn);
+      mesh.computeBoundingSphere(); mesh.castShadow = false; mesh.receiveShadow = true; mesh.userData.geteilt = true; mesh.userData.teil = 'fern'; gruppe.add(mesh); fern.push(fn);
     }
     // kleine und übrige Dinge: eine Fassung; Kleines schrumpft in der Ferne (aInst = Mitte, Größe)
     const klein: Region['klein'] = [];
@@ -116,7 +116,7 @@ export class Bewuchs {
       const mesh = new THREE.InstancedMesh(teilGeo(e.geo, e.klein ? { aInst: inst } : {}), mat, n); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
       let groesst = 0;
       e.i.forEach((j, s) => { const q = kleinDaten[j]; naturInstanz(q.liste, q.i, q.ox, q.oz, m4, farbe); mesh.setMatrixAt(s, m4); mesh.setColorAt(s, farbe); const gr = basis * q.liste[q.i + 5]; groesst = Math.max(groesst, gr); inst.setXYZW(s, q.liste[q.i + 1] + q.ox, q.liste[q.i + 2] + gr * 0.4, q.liste[q.i + 3] + q.oz, gr); });
-      mesh.computeBoundingSphere(); mesh.castShadow = !e.klein; mesh.receiveShadow = true; mesh.userData.geteilt = true; gruppe.add(mesh);
+      mesh.computeBoundingSphere(); mesh.castShadow = !e.klein; mesh.receiveShadow = true; mesh.userData.geteilt = true; mesh.userData.teil = 'klein:' + art; gruppe.add(mesh);
       klein.push({ mesh, groesst: e.klein ? groesst : Infinity, x0: e.x0, z0: e.z0 });
     }
     const r: Region = { rx, rz, gruppe, fern, klein, dinge, x0: rx * RG, z0: rz * RG };
@@ -150,7 +150,7 @@ export class Bewuchs {
       for (const q of p.quellen) {
         const ueb = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 2), 2), mat = instFassung(q.mat, 1, false) ?? q.mat;
         const m = new THREE.InstancedMesh(teilGeo(q.geo, { aUeb: ueb }), mat, p.kap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 3), 3);
-        m.frustumCulled = false; m.castShadow = p.schatten; m.receiveShadow = true; m.userData.geteilt = true; this.gruppe.add(m); p.meshes.push(m); p.uebs.push(ueb);
+        m.frustumCulled = false; m.castShadow = p.schatten; m.receiveShadow = true; m.userData.geteilt = true; m.userData.teil = 'nah:' + key.split('/')[0]; this.gruppe.add(m); p.meshes.push(m); p.uebs.push(ueb);
       }
     }
     p.meshes.forEach((m, j) => {
@@ -199,6 +199,12 @@ export class Bewuchs {
     // ausgeblendete nahe Fassungen nach der Überblendung entfernen
     for (const [key, p] of this.pools) { const n = p.glieder.length; p.glieder = p.glieder.filter((d) => d.nah || jetzt - d.seit < UEB_DAUER + 0.1); if (p.glieder.length !== n) this.poolNeu.add(key); }
     for (const key of this.poolNeu) this.poolFuellen(key); this.poolNeu.clear();
+  }
+  /** Messung: Dreiecke je Teil (sichtbare Netze, ohne Sichtprüfung) */
+  messen(): Record<string, number> {
+    const r: Record<string, number> = {};
+    this.gruppe.traverseVisible((o) => { const m = o as THREE.InstancedMesh; if (!m.isInstancedMesh) return; const g = m.geometry, t = (g.index ? g.index.count : g.getAttribute('position').count) / 3; const k = (m.userData.teil as string) ?? '?'; r[k] = (r[k] ?? 0) + Math.round(t * m.count); });
+    return r;
   }
   /** Nebel neu prüfen (nach dem Erkunden): Bäume in nun erkundeten Kacheln dürfen nah werden */
   nebelNeu(): void { for (const r of this.regionen.values()) for (const d of r.dinge) if (d.nebel) d.nebel = this.nebel(Math.floor(d.x / CH), Math.floor(d.z / CH)); }
