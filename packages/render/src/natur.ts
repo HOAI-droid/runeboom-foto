@@ -325,8 +325,8 @@ function felsbrocken(sx: number, sy: number, sz: number, x: number, y: number, z
     const m = Math.min(1, Math.max(0, (ny - 0.32) * 2.2)) * (0.45 + 0.7 * n) + Math.max(0, 0.18 - (py - y) / sy) * 0.4; // Moos oben und im Fuß
     if (m > 0.05) c.lerp(fein > 0.55 ? moos2 : moos, Math.min(0.95, m));
     if (FELS_FOTO.length) { // Foto bringt Farbe und Struktur; hier feuchter Fuß, Helligkeit und Moos auf den Oberseiten (färbt das graue Gestein grün)
-      const k = (0.6 + 0.4 * unten) * (0.88 + 0.24 * n) * 1.3, mo = Math.min(0.85, Math.max(0, m - 0.15) * 1.1);
-      return c.setRGB(k * (1 - 0.55 * mo), k * (1 - 0.12 * mo), k * (1 - 0.72 * mo));
+      const k = (0.6 + 0.4 * unten) * (0.88 + 0.24 * n) * 1.08, mo = Math.min(0.6, Math.max(0, m - 0.5) * 1.4) * (fein > 0.35 ? 1 : 0.4); // Moos nur auf flachen Oberseiten, fleckig, dunkles Oliv
+      return c.setRGB(k * (1 - 0.5 * mo), k * (1 - 0.28 * mo), k * (1 - 0.72 * mo));
     }
     return c.multiplyScalar(1.7);
   });
