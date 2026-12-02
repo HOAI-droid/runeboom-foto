@@ -46,12 +46,17 @@ async function ktxLaden(basis: string, renderer: unknown): Promise<boolean> {
   } catch (err) { console.warn('KTX2-Böden nicht geladen, nehme WebP', err); return false; }
 }
 
-/** Gesteinsfotos für die Felsbrocken (natur.ts): je Variante ein Bild, Farbe aus dem Foto, Tönung aus den Vertexfarben */
+/** Gesteinsfotos für die Felsbrocken (natur.ts): Findling (grau) und Kalk (sandgrau) im Wechsel je Variante, Farbe aus dem Foto, Tönung und Moos aus den Vertexfarben */
 export const FELS_FOTO: THREE.Texture[] = [];
+/** Reliefkarten (Normalen, OpenGL) zu FELS_FOTO */
+export const FELS_RELIEF: THREE.Texture[] = [];
 /** Wegband für die Straßen in der Fernsicht (weltansicht.ts), dieselbe Textur wie im Texturstapel */
 export const WEG_FOTO: { tex: THREE.Texture | null } = { tex: null };
 function felsLaden(basis: string): void {
   const lader = new THREE.TextureLoader();
   { const t = lader.load(basis + 'wegerde.webp'); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; WEG_FOTO.tex = t; }
-  for (let i = 1; i <= 4; i++) { const t = lader.load(basis + 'fels' + i + '.webp'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; FELS_FOTO.push(t); }
+  for (let i = 1; i <= 2; i++) {
+    const t = lader.load(basis + 'fels' + i + '.webp'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; FELS_FOTO.push(t);
+    const n = lader.load(basis + 'fels' + i + 'n.webp'); n.wrapS = n.wrapT = THREE.RepeatWrapping; n.anisotropy = 4; FELS_RELIEF.push(n);
+  }
 }

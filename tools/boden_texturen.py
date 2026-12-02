@@ -53,7 +53,7 @@ CC0 = {  # Art: Dateistamm im Ordner sys.argv[3] (…_farbe.jpg, …_hoehe.jpg)
   'sand': 'coast_sand_01', 'sandstein': 'coast_sand_rocks_02', 'schlamm': 'brown_mud_02', 'schnee': 'snow_03', 'schnee2': 'snow_field_aerial',
   'asche': 'dark_rock_02', 'kruste': 'Lava003', 'lava': 'Lava004', 'laub1': 'forest_leaves_04', 'laub2': 'dry_decay_leaves', 'laub3': 'leaves_forest_ground', 'schneedecke': 'snow_04',
 }
-FELS = {'fels1': 'mossy_rock', 'fels2': 'rock_surface', 'fels3': 'rock_pitted_mossy', 'fels4': 'Rock051'}  # Felsbrocken (natur.ts), nur Farbe
+FELS = {'fels1': 'rock_boulder_dry', 'fels2': 'rock_08'}  # Felsbrocken (natur.ts): Farbe und Reliefkarte (…_normal.jpg, OpenGL) als <art>n.webp
 if len(sys.argv) > 3:
     Q = sys.argv[3]
     for art, f in CC0.items():
@@ -66,5 +66,6 @@ if len(sys.argv) > 3:
         mittel[art] = [round(float(v), 4) for v in lin(a).reshape(-1, 3).mean(0)]; print(art, mittel[art])
     for art, f in FELS.items():
         if NUR and art not in NUR: continue
-        Image.open(os.path.join(Q, f + '_farbe.jpg')).convert('RGB').resize((N, N), Image.LANCZOS).save(os.path.join(ZIEL, art + '.webp'), quality=82, method=6); print(art)
+        Image.open(os.path.join(Q, f + '_farbe.jpg')).convert('RGB').resize((N, N), Image.LANCZOS).save(os.path.join(ZIEL, art + '.webp'), quality=82, method=6)
+        Image.open(os.path.join(Q, f + '_normal.jpg')).convert('RGB').resize((N, N), Image.LANCZOS).save(os.path.join(ZIEL, art + 'n.webp'), quality=90, method=6); print(art)
 print(json.dumps(mittel))

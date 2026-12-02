@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FELS_FOTO } from './boden.ts';
+import { FELS_FOTO, FELS_RELIEF } from './boden.ts';
 import { FABRIK, GLOW } from './grafik.ts';
 import { baumNetz, baumArtZuordnen, baumZahl, baumModellId } from './baeume.ts';
 import { ATLAS, imposterBereit, imposterZelle } from './imposter.ts';
@@ -324,7 +324,10 @@ function felsbrocken(sx: number, sy: number, sz: number, x: number, y: number, z
     const unten = Math.min(1, Math.max(0, ((py - y) / sy + 0.45) * 1.8)); c.multiplyScalar(0.62 + 0.38 * unten); // feuchter, dunkler Fuß
     const m = Math.min(1, Math.max(0, (ny - 0.32) * 2.2)) * (0.45 + 0.7 * n) + Math.max(0, 0.18 - (py - y) / sy) * 0.4; // Moos oben und im Fuß
     if (m > 0.05) c.lerp(fein > 0.55 ? moos2 : moos, Math.min(0.95, m));
-    if (FELS_FOTO.length) { const k = (0.6 + 0.4 * unten) * (0.88 + 0.24 * n) * 1.3; return c.setRGB(k, k * 0.99, k * 0.97); } // Foto bringt Farbe, Moos und Flechten; hier nur feuchter Fuß und Helligkeit
+    if (FELS_FOTO.length) { // Foto bringt Farbe und Struktur; hier feuchter Fuß, Helligkeit und Moos auf den Oberseiten (färbt das graue Gestein grün)
+      const k = (0.6 + 0.4 * unten) * (0.88 + 0.24 * n) * 1.3, mo = Math.min(0.85, Math.max(0, m - 0.15) * 1.1);
+      return c.setRGB(k * (1 - 0.55 * mo), k * (1 - 0.12 * mo), k * (1 - 0.72 * mo));
+    }
     return c.multiplyScalar(1.7);
   });
   // UV: Würfelprojektion nach der Hauptachse der Normalen, damit die Gesteinstextur nicht gedehnt wird
@@ -485,7 +488,7 @@ function netzFuer(fein: boolean, key: string): THREE.BufferGeometry | undefined 
 }
 function material(): NonNullable<typeof MAT> {
   return MAT ??= {
-    fels: FELS_FOTO.map((t) => FABRIK.licht({ vertexColors: true, map: t, roughness: 0.88, metalness: 0 }, 1.2)), // Gesteinsfotos je Variante (boden.ts)
+    fels: FELS_FOTO.map((t, i) => FABRIK.licht({ vertexColors: true, map: t, normalMap: FELS_RELIEF[i], normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.88, metalness: 0 }, 1.2)), // Gesteinsfotos mit Reliefkarte je Variante (boden.ts)
     // Halmbüschel: kaum Wind (kleine Büschel), Ausdünnen mit dem Abstand (fade)
     halm: FABRIK.licht({ vertexColors: true, roughness: 0.92, metalness: 0 }, 0.6, undefined, 0.5, 0.1, [0.022, 2.4, 5], true),
     fest: FABRIK.licht({ vertexColors: true, map: felsTex(), roughness: 0.9, metalness: 0 }, 1.2), gras: FABRIK.licht({ vertexColors: true, map: grasTex(), alphaTest: 0.4, alphaToCoverage: true, roughness: 0.85, metalness: 0 }, 1.2, undefined, 0.5, 0.7, [0.05, 2.0, 0.94]),
@@ -519,7 +522,7 @@ function imposterNetz(liste: Float32Array, items: { art: number; v: number; i: n
   IMP_MAT ??= FABRIK.licht({ map: ATLAS!, vertexColors: true, alphaTest: 0.45, alphaToCoverage: true, roughness: 0.95, metalness: 0 }, 1.2, undefined, 0.5, 0.5);
   const m = new THREE.Mesh(geo, IMP_MAT); m.receiveShadow = true; m.userData.geteilt = false; return m;
 }
-const GEBIRGE = new THREE.Color(0.98, 0.7, 0.96);
+const GEBIRGE = new THREE.Color(0.9, 0.9, 0.93); // Gebirge: etwas kühler und dunkler (früher Grün herausgenommen – auf den Gesteinsfotos wurde das rosa)
 const IMP_ARTEN = new Set<number>([NAT.laub, NAT.tanne, NAT.herbst, NAT.leucht]);
 /** Instanzliste einer Kachel in Netze verwandeln; Rückgabe gehört der Kachel (`userData.geteilt`: Netze nicht freigeben) */
 /** Baum einer Kachel für die gemeinsamen Baum-Sammlungen (weltansicht.ts): Art, Variante, Matrizen (je 16) und Farben (je 3) in Kachelkoordinaten */

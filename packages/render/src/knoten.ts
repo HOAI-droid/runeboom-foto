@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Discard, float, vec2, vec3, vec4, uniform, texture, attribute, varying, positionWorld, positionLocal, diffuseColor,
-  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld, dFdx, dFdy, log2, positionGeometry, normalGeometry, cross, asin, atan, mod, cameraViewMatrix
+  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld, dFdx, dFdy, log2, positionGeometry, normalGeometry, cross, asin, atan, mod, cameraViewMatrix, positionView, inverseSqrt
 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
@@ -139,6 +139,12 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     const dl: N = mp.sub(positionGeometry).mul(ad.yzw).mul(mf);
     m.positionNode = ((m.positionNode as N | null) ?? positionLocal).add(rot(dl));
     const nl: N = normalize(mix(normalGeometry, mn, mf).div(ad.yzw)); m.normalNode = normalize(cameraViewMatrix.mul(vec4(rot(nl), 0)).xyz);
+    if (p.normalMap) { // Reliefkarte auf die gemorphte Normale legen (wie perturbNormal2Arb in three: Tangenten aus den Ableitungen von Lage und UV)
+      const nb: N = m.normalNode, q0: N = dFdx(positionView), q1: N = dFdy(positionView), s0: N = dFdx(uv()), s1: N = dFdy(uv());
+      const q1p: N = cross(q1, nb), q0p: N = cross(nb, q0), T: N = q1p.mul(s0.x).add(q0p.mul(s1.x)), B: N = q1p.mul(s0.y).add(q0p.mul(s1.y)), sk: N = inverseSqrt(max(dot(T, T), dot(B, B)).max(1e-12));
+      const ns = p.normalScale ? p.normalScale.x : 1, tn: N = texture(p.normalMap, uv()).xyz.mul(2).sub(1).mul(vec3(ns, ns, 1));
+      m.normalNode = normalize(T.mul(tn.x.mul(sk)).add(B.mul(tn.y.mul(sk))).add(nb.mul(tn.z)));
+    }
   }
   if (m.userData.schrumpf) { // wie in grafik.ts: kleine Dinge schrumpfen in der Ferne (aInst = Mitte und Größe je Instanz)
     const ai: N = attribute('aInst', 'vec4'), dk = length(ai.xyz.sub(cameraPosition)), dc = ai.w.mul(uniform(SCHRUMPF_K.value).onFrameUpdate(() => SCHRUMPF_K.value)).min(uniform(SCHRUMPF_MAX.value).onFrameUpdate(() => SCHRUMPF_MAX.value));

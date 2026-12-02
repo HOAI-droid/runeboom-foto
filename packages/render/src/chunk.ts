@@ -136,6 +136,16 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
       natur.push(6, lx, y - 0.2, lz, h3(x, 206, z) * 6.283, g, v, 2);
       for (let q = 0; q < 3; q++) if (h3(x, 210 + q, z) < 0.65) { const fx = lx + (h3(x, 214 + q, z) - 0.5) * 3.2 * g, fz = lz + (h3(x, 218 + q, z) - 0.5) * 3.2 * g; if (fx > 0 && fx < CH && fz > 0 && fz < CH) natur.push(6, fx, bodenHoehe(ox + fx, oz + fz) - 0.1, fz, h3(x, 222 + q, z) * 6.283, 0.4 + h3(x, 226 + q, z) * 0.7, Math.floor(h3(x, 230 + q, z) * 6), 2); }
     }
+    if (s.a !== 'fels') continue;
+    // Felsflächen beleben (nur Darstellung): Geröll in Flecken, Farne und Büsche in Mulden, vereinzelt Krüppelkiefern; nicht an Gebäuden
+    const fl = fbm(x, z, 0.12, seed() + 240), jx = h3(x, 241, z), jz = h3(x, 242, z), lx = x - ox + 0.1 + jx * 0.8, lz = z - oz + 0.1 + jz * 0.8, y = bodenHoehe(ox + lx, oz + lz);
+    for (let q = 0; q < 3; q++) if (h3(x, 243 + q, z) < 0.05 + 0.3 * fl) { const kx = lx + (h3(x, 246 + q, z) - 0.5) * 1.1, kz = lz + (h3(x, 249 + q, z) - 0.5) * 1.1; if (kx > 0 && kx < CH && kz > 0 && kz < CH) natur.push(6, kx, bodenHoehe(ox + kx, oz + kz) - 0.05, kz, h3(x, 252 + q, z) * 6.283, 0.1 + h3(x, 255 + q, z) * 0.32, Math.floor(h3(x, 258 + q, z) * 6), 2); }
+    if (bauAbstand(x + 0.5, z + 0.5) < 2.5) continue;
+    const gruen = 1 - fl, wahl = h3(x, 261, z);
+    if (wahl < 0.05 * gruen) natur.push(9, lx, y - 0.05, lz, jx * 6.283, 0.7 + jz * 0.6, Math.floor(h3(x, 262, z) * 6), 0); // Farn
+    else if (wahl < 0.075 * gruen) natur.push(NAT_ART.busch, lx, y - 0.1, lz, jz * 6.283, 0.5 + h3(x, 263, z) * 0.35, Math.floor(h3(x, 264, z) * 6), 0); // Busch
+    else if (wahl < 0.085 * gruen && hoch < 0.8) natur.push(NAT_ART.tanne, lx, y - 0.15, lz, jx * 6.283, 0.38 + h3(x, 265, z) * 0.3, Math.floor(h3(x, 266, z) * 6), 0); // Krüppelkiefer
+    else if (wahl < 0.1 * gruen) natur.push(8, lx, y, lz, jz * 6.283, 0.8 + h3(x, 267, z) * 0.3, Math.floor(h3(x, 268, z) * 6), 0); // Blume (Felsnelke)
   }
   if (nat && GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Ufer: Schilf und Kiesel an Land und im flachen Wasser, nur Darstellung
     if (strassenRand(x + 0.5, z + 0.5) < 0.6) continue; // Straße bleibt frei
