@@ -34,7 +34,7 @@ const { renderer, weg: aktiverWeg } = await neuerRenderer(canvas, einst.darstell
 await Promise.all([baeumeLaden(), leuteLaden(), tiereLaden(), bodenLaden(undefined, einst.grafik === 'niedrig' ? 512 : 1024, renderer)]); // fertige Baummodelle (Holz + Laub); bei Fehlern bleiben die selbst gebauten Bäume
 try { imposterBauen(); } catch (err) { console.warn('Fernbilder nicht erstellt', err); }
 // Fernbilder aus vielen Blickrichtungen (mit Normalen) für den Welt-Bewuchs
-try { oktBacken(renderer as never, einst.grafik === 'niedrig' ? 64 : einst.grafik === 'mittel' ? 80 : 96); } catch (err) { console.warn('Fernbilder (Ansichten) nicht erstellt', err); }
+try { oktBacken(renderer as never, einst.grafik === 'niedrig' ? 56 : einst.grafik === 'mittel' ? 72 : 88); } catch (err) { console.warn('Fernbilder (Ansichten) nicht erstellt', err); }
 const aktiveDarstellung = einst.darstellung;
 const gpuWeg = () => aktiverWeg;
 const scene = new THREE.Scene();

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Discard, float, vec2, vec3, vec4, uniform, texture, attribute, varying, positionWorld, positionLocal, diffuseColor,
-  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld, dFdx, dFdy, log2, cross, asin, atan, mod, cameraViewMatrix
+  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld, dFdx, dFdy, log2, positionGeometry, cross, asin, atan, mod, cameraViewMatrix
 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
@@ -127,13 +127,15 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     m.map = null; m.colorNode = vec4(k, 1);
   }
   if (wind) { // Wind wie WIND_GLSL in grafik.ts: Fuß fest, nach oben stärker, eine gemeinsame langsame Welle (bei WebGPU ohne Instanzphase: alle schwanken im Gleichtakt)
-    const wh = pow(clamp(positionLocal.y.mul(wind[1]), 0, 1), 1.6), wk = uv().y.mul(0.4).mul(step(uv().x, wind[2])).add(1), wt = uZeit.mul(0.9);
+    // Höhe am Modell (positionGeometry): positionNode wirkt erst nach dem Platzieren der Instanz
+    const wh = pow(clamp(positionGeometry.y.mul(wind[1]), 0, 1), 1.6), wk = uv().y.mul(0.4).mul(step(uv().x, wind[2])).add(1), wt = uZeit.mul(0.9);
     const sx = sin(wt).mul(0.75).add(sin(wt.mul(2.1).add(1.3)).mul(0.25)), sz = cos(wt.mul(0.8).add(0.6)).mul(0.75).add(sin(wt.mul(1.7)).mul(0.25)), a = wh.mul(wk).mul(wind[0]);
     m.positionNode = positionLocal.add(vec3(sx.mul(a), 0, sz.mul(a)));
   }
   if (m.userData.schrumpf) { // wie in grafik.ts: kleine Dinge schrumpfen in der Ferne (aInst = Mitte und Größe je Instanz)
     const ai: N = attribute('aInst', 'vec4'), dk = length(ai.xyz.sub(cameraPosition)), dc = ai.w.mul(uniform(SCHRUMPF_K.value).onFrameUpdate(() => SCHRUMPF_K.value)).min(uniform(SCHRUMPF_MAX.value).onFrameUpdate(() => SCHRUMPF_MAX.value));
-    m.positionNode = ((m.positionNode as N | null) ?? positionLocal).mul(clamp(dc.sub(dk).div(dc.mul(0.35)), 0, 1));
+    const fuss: N = vec3(ai.x, ai.y.sub(ai.w.mul(0.4)), ai.z); // um den eigenen Fuß schrumpfen (positionNode wirkt nach dem Platzieren der Instanz, also in Weltkoordinaten)
+    m.positionNode = fuss.add(((m.positionNode as N | null) ?? positionLocal).sub(fuss).mul(clamp(dc.sub(dk).div(dc.mul(0.35)), 0, 1)));
   }
   const okt = m.userData.okt as { nrm: THREE.Texture; g: [number, number, number, number]; z: [number, number] } | undefined;
   if (okt && p.map) { // Fernbild wie in grafik.ts: Fläche zur Kamera, vier nächste Ansichten mischen, gebackene Normalen

@@ -10,7 +10,7 @@ import { baumModelle, baumBackDaten } from './baeume.ts';
  */
 export const OKT = {
   /** Himmelsrichtungen und Höhenwinkel (Bogenmaß; die Kamera schaut aus etwa 20°–75° Höhe) */
-  NA: 12, NE: 3, EL0: 0.36, EL1: 1.24,
+  NA: 20, NE: 3, EL0: 0.36, EL1: 1.24,
   /** Zellgröße in Bildpunkten, Atlasgröße */
   C: 96, W: 0, H: 0
 };
@@ -42,14 +42,15 @@ export function oktBacken(renderer: THREE.WebGLRenderer, zelle = 96): void {
   const { NA, NE } = OKT, C = zelle, bw = NA * C, bh = NE * C, spalten = 2, zeilen = Math.ceil(liste.length / spalten), W = spalten * bw, H = zeilen * bh;
   OKT.C = C; OKT.W = W; OKT.H = H;
   const gpu = !!(renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer, RT = (gpu ? THREE.RenderTarget : THREE.WebGLRenderTarget) as typeof THREE.RenderTarget;
-  const ziel = (srgb: boolean): THREE.RenderTarget => { const rt = new RT(W, H, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); rt.texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return rt; };
-  const rtF = ziel(true), rtN = ziel(false);
+  const ziel = (srgb: boolean, f = 1): THREE.RenderTarget => { const rt = new RT(W * f, H * f, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); rt.texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return rt; };
+  const rtF = ziel(true), rtN = ziel(false, 0.5); // Normalen in halber Auflösung (Licht ändert sich weich; spart Speicher)
+  const fak = (rt: THREE.RenderTarget): number => (rt === rtN ? 0.5 : 1);
   const szene = new THREE.Scene(), kam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
   const r = renderer as unknown as { setRenderTarget(t: THREE.RenderTarget | null): void; render(s: THREE.Scene, c: THREE.Camera): void; setClearColor(c: number, a: number): void; getClearColor(t: THREE.Color): THREE.Color; getClearAlpha(): number; clear(): void; autoClear: boolean };
   const oben = gpu;
   const altFarbe = r.getClearColor(new THREE.Color()), altAlpha = r.getClearAlpha(), altAuto = r.autoClear;
   r.setClearColor(0x000000, 0);
-  for (const rt of [rtF, rtN]) { rt.scissorTest = false; rt.viewport.set(0, 0, W, H); r.setRenderTarget(rt); r.clear(); }
+  for (const rt of [rtF, rtN]) { rt.scissorTest = false; rt.viewport.set(0, 0, W * fak(rt), H * fak(rt)); r.setRenderTarget(rt); r.clear(); }
   r.autoClear = false;
   liste.forEach((m, i) => {
     const d = baumBackDaten(m.id); if (!d) return;
@@ -68,7 +69,7 @@ export function oktBacken(renderer: THREE.WebGLRenderer, zelle = 96): void {
       kam.position.set(Math.sin(az) * Math.cos(el) * 100, cy + Math.sin(el) * 100, Math.cos(az) * Math.cos(el) * 100); kam.up.set(0, 1, 0); kam.lookAt(0, cy, 0); kam.updateMatrixWorld();
       for (const [rt, teile] of [[rtF, [holzF, laubF]], [rtN, [holzN, laubN]]] as [THREE.RenderTarget, THREE.Mesh[]][]) {
         const y = oben ? H - (by + e * C) - C : by + e * C; // WebGPU-Renderer zählt Ausschnitte von oben, WebGL von unten
-        rt.viewport.set(bx + a * C, y, C, C); rt.scissor.set(bx + a * C, y, C, C); rt.scissorTest = true;
+        const q = fak(rt); rt.viewport.set((bx + a * C) * q, y * q, C * q, C * q); rt.scissor.set((bx + a * C) * q, y * q, C * q, C * q); rt.scissorTest = true;
         szene.clear(); for (const t of teile) szene.add(t);
         r.setRenderTarget(rt); r.render(szene, kam);
       }
@@ -76,7 +77,7 @@ export function oktBacken(renderer: THREE.WebGLRenderer, zelle = 96): void {
     szene.clear(); for (const t of [holzF, laubF, holzN, laubN]) (t.material as THREE.Material).dispose(); aBild.dispose();
     MODELLE.set(m.id, { u0: bx / W, v0: by / H, s2, cy });
   });
-  for (const rt of [rtF, rtN]) { rt.scissorTest = false; rt.viewport.set(0, 0, W, H); }
+  for (const rt of [rtF, rtN]) { rt.scissorTest = false; rt.viewport.set(0, 0, W * fak(rt), H * fak(rt)); }
   r.setRenderTarget(null); r.autoClear = altAuto; r.setClearColor(altFarbe.getHex(), altAlpha);
   OKT_FARBE = rtF.texture; OKT_NORMAL = rtN.texture; RTS = [rtF, rtN];
 }
@@ -86,7 +87,7 @@ let RTS: THREE.RenderTarget[] = [];
 export async function oktBild(renderer: unknown, welcher = 0): Promise<string> {
   const rt = RTS[welcher]; if (!rt) return '';
   const r = renderer as { readRenderTargetPixelsAsync?: (t: THREE.RenderTarget, x: number, y: number, w: number, h: number) => Promise<Uint8Array>; readRenderTargetPixels?: (t: THREE.RenderTarget, x: number, y: number, w: number, h: number, b: Uint8Array) => void };
-  const W = OKT.W, H = OKT.H; let px: Uint8Array;
+  const W = rt.width, H = rt.height; let px: Uint8Array;
   if ((renderer as { isWebGPURenderer?: boolean }).isWebGPURenderer && r.readRenderTargetPixelsAsync) px = await r.readRenderTargetPixelsAsync(rt, 0, 0, W, H); else { px = new Uint8Array(W * H * 4); r.readRenderTargetPixels!(rt, 0, 0, W, H, px); }
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d')!, d = x.createImageData(W, H);
   for (let y = 0; y < H; y++) for (let i = 0; i < W * 4; i++) d.data[(H - 1 - y) * W * 4 + i] = px[y * W * 4 + i];
