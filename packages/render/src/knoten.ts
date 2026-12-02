@@ -147,7 +147,7 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     }
   }
   if (m.userData.schrumpf) { // wie in grafik.ts: kleine Dinge schrumpfen in der Ferne (aInst = Mitte und Größe je Instanz)
-    const ai: N = attribute('aInst', 'vec4'), dk = length(ai.xyz.sub(cameraPosition)), dc = ai.w.mul(uniform(SCHRUMPF_K.value).onFrameUpdate(() => SCHRUMPF_K.value)).min(uniform(SCHRUMPF_MAX.value).onFrameUpdate(() => SCHRUMPF_MAX.value));
+    const ai: N = attribute('aInst', 'vec4'), dk = length(ai.xyz.sub(cameraPosition)), dc = ai.w.mul(uniform(SCHRUMPF_K.value).onFrameUpdate(() => SCHRUMPF_K.value)).min(uniform(SCHRUMPF_MAX.value).onFrameUpdate(() => SCHRUMPF_MAX.value).mul(+m.userData.schrumpf));
     const fuss: N = vec3(ai.x, ai.y.sub(ai.w.mul(0.4)), ai.z); // um den eigenen Fuß schrumpfen (positionNode wirkt nach dem Platzieren der Instanz, also in Weltkoordinaten)
     m.positionNode = fuss.add(((m.positionNode as N | null) ?? positionLocal).sub(fuss).mul(clamp(dc.sub(dk).div(dc.mul(0.35)), 0, 1)));
   }

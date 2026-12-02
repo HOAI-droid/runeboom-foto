@@ -18,16 +18,19 @@ const RG = 256, KJR = RG / CH, ZJ = 4;
 /** Regionsschlüssel (auch für negative Indizes) */
 const rk = (rx: number, rz: number): number => (rx + 50) * 100 + (rz + 50);
 /** Bildpunkte (Höhe), ab denen die nahe Fassung gilt: Bäume, Felsen */
-const PX_BAUM = 85, PX_FELS = 9;
+const PX_BAUM = 85, PX_FELS = 13;
 /** kleinste Bildpunkte, bis zu denen Kleines sichtbar bleibt (darunter ganz geschrumpft) */
 const PX_KLEIN = 2.5;
 /** typische Größe (m) je Art bei Größe 1, für Schrumpfen und Bildgröße */
 const GROESSE: Record<number, number> = { [NAT.fels]: 1.4, [NAT.blume]: 0.45, [NAT.farn]: 0.9, [NAT.bluete]: 0.8, [NAT.schilf]: 1.3, [NAT.gras]: 0.5, [NAT.kristall]: 3, [NAT.stumpf]: 0.8, [NAT.setzling]: 1.5, [NAT.tot]: 6 };
 const KLEIN = new Set<number>([NAT.blume, NAT.farn, NAT.bluete, NAT.schilf, NAT.gras]);
+/** Anteil von SCHRUMPF_MAX je Art: Schilf und Kiesel weit sichtbar, Blumen, Farne, Gras näher (viele Dreiecke) */
+const WEITE: Record<number, number> = { [NAT.schilf]: 1, [NAT.fels]: 1 };
+const weite = (art: number): number => WEITE[art] ?? 0.45;
 
 interface Ding { id?: string; dreh?: number; sy?: number; y0?: number; x: number; y: number; z: number; h: number; m: Float32Array; c: Float32Array; nah: boolean; seit: number; baum: boolean; nebel: boolean; fern: FernNetz; slot: number; pool: string }
 interface FernNetz { mesh: THREE.InstancedMesh; ueb: THREE.InstancedBufferAttribute; dinge: Ding[]; schmutzig: boolean; x0: number; z0: number; groesst: number }
-interface Region { rx: number; rz: number; gruppe: THREE.Group; fern: FernNetz[]; klein: { mesh: THREE.InstancedMesh; groesst: number; x0: number; z0: number }[]; dinge: Ding[]; x0: number; z0: number }
+interface Region { rx: number; rz: number; gruppe: THREE.Group; fern: FernNetz[]; klein: { mesh: THREE.InstancedMesh; groesst: number; weite: number; x0: number; z0: number }[]; dinge: Ding[]; x0: number; z0: number }
 interface Pool { meshes: THREE.InstancedMesh[]; uebs: THREE.InstancedBufferAttribute[]; kap: number; glieder: Ding[]; schatten: boolean; quellen: { geo: THREE.BufferGeometry; mat: THREE.Material }[] }
 
 /** Geometrie teilen (gleiche Puffer), dazu eigene Instanz-Attribute */
@@ -127,12 +130,12 @@ export class Bewuchs {
     // kleine und übrige Dinge: eine Fassung; Kleines schrumpft in der Ferne (aInst = Mitte, Größe)
     const klein: Region['klein'] = [];
     for (const [zk, e] of kleinGr) {
-      const key = zk.split('|')[1], n = e.i.length, inst = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), art = +key.split('/')[0], basis = GROESSE[art] ?? 1, mat = (e.klein ? instFassung(e.mat, 0, true) : null) ?? e.mat;
+      const key = zk.split('|')[1], n = e.i.length, inst = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), art = +key.split('/')[0], basis = GROESSE[art] ?? 1, mat = (e.klein ? instFassung(e.mat, 0, weite(art)) : null) ?? e.mat;
       const mesh = new THREE.InstancedMesh(teilGeo(e.geo, e.klein ? { aInst: inst } : {}), mat, n); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
       let groesst = 0;
       e.i.forEach((j, s) => { const q = kleinDaten[j]; naturInstanz(q.liste, q.i, q.ox, q.oz, m4, farbe); mesh.setMatrixAt(s, m4); mesh.setColorAt(s, farbe); const gr = basis * q.liste[q.i + 5]; groesst = Math.max(groesst, gr); inst.setXYZW(s, q.liste[q.i + 1] + q.ox, q.liste[q.i + 2] + gr * 0.4, q.liste[q.i + 3] + q.oz, gr); });
       mesh.computeBoundingSphere(); mesh.castShadow = !e.klein; mesh.receiveShadow = true; mesh.userData.geteilt = true; mesh.userData.teil = 'klein:' + art; gruppe.add(mesh);
-      klein.push({ mesh, groesst: e.klein ? groesst : Infinity, x0: e.x0, z0: e.z0 });
+      klein.push({ mesh, groesst: e.klein ? groesst : Infinity, weite: weite(art), x0: e.x0, z0: e.z0 });
     }
     const r: Region = { rx, rz, gruppe, fern, klein, dinge, x0: rx * RG, z0: rz * RG };
     this.gruppe.add(gruppe); this.regionen.set(k, r);
@@ -196,12 +199,12 @@ export class Bewuchs {
       this.schmutzig.delete(k); this.regionBauen(rx, rz); gebaut++;
     }
     const cam = new THREE.Vector3().setFromMatrixPosition(kamera.matrixWorld), fov = (kamera as THREE.PerspectiveCamera).fov ?? 32;
-    const f = (globalThis.innerHeight || 800) / (2 * Math.tan((fov * Math.PI) / 360)); SCHRUMPF_K.value = f / PX_KLEIN; MORPH_K.value.set(f / 22, f / PX_FELS); // Felsen: ab 22 Bildpunkten gleiten die Details stufenlos weg, bei PX_FELS ist die Form genau die grobe
+    const f = (globalThis.innerHeight || 800) / (2 * Math.tan((fov * Math.PI) / 360)); SCHRUMPF_K.value = f / PX_KLEIN; MORPH_K.value.set(f / 28, f / PX_FELS); // Felsen: ab 28 Bildpunkten gleiten die Details stufenlos weg, bei PX_FELS ist die Form genau die grobe
     const jetzt = UHR.value, reichB = 16 * f / (PX_BAUM * 0.85), reichF = 4.5 * f / (PX_FELS * 0.85), hatBild = imposterBereit();
     for (const r of this.regionen.values()) {
       const dx = Math.max(r.x0 - cam.x, 0, cam.x - (r.x0 + RG)), dz = Math.max(r.z0 - cam.z, 0, cam.z - (r.z0 + RG)), dn = Math.hypot(dx, dz, Math.max(0, cam.y - 40));
       const zd = (x0: number, z0: number): number => Math.hypot(Math.max(x0 - cam.x, 0, cam.x - (x0 + ZJ * CH)), Math.max(z0 - cam.z, 0, cam.z - (z0 + ZJ * CH)), Math.max(0, cam.y - 40));
-      for (const k of r.klein) if (k.groesst !== Infinity) k.mesh.visible = zd(k.x0, k.z0) < Math.min(k.groesst * SCHRUMPF_K.value, SCHRUMPF_MAX.value); // ganz geschrumpft: gar nicht zeichnen (je Zelle zu 128 m)
+      for (const k of r.klein) if (k.groesst !== Infinity) k.mesh.visible = zd(k.x0, k.z0) < Math.min(k.groesst * SCHRUMPF_K.value, SCHRUMPF_MAX.value * k.weite); // ganz geschrumpft: gar nicht zeichnen (je Zelle zu 128 m)
       for (const fn of r.fern) if (fn.groesst !== Infinity) fn.mesh.visible = zd(fn.x0, fn.z0) < fn.groesst * f / 1.5; // ferne Felsen erst unter 1,5 Bildpunkten weglassen
       if (dn > Math.max(reichB, reichF) && !r.dinge.some((d) => d.nah && d.slot !== -2)) continue;
       for (const d of r.dinge) {
