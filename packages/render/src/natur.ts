@@ -338,7 +338,7 @@ function felsbrocken(sx: number, sy: number, sz: number, x: number, y: number, z
 function fels(v: number, grob = false): THREE.BufferGeometry {
   const R = (i: number) => rz(i, v, 6, 84), s = v * 4.1 + 3, a = 0.75 + 0.6 * R(1), h = 0.65 + 0.7 * R(2), b = 0.75 + 0.6 * R(3);
   const t = [felsbrocken(1.25 * a, 0.85 * h, 1.05 * b, 0, 0.4 * h, 0, s, grob ? 0 : 2)]; // grob: gleiche Schnittebenen und Form, weniger Dreiecke (ferne Felsen)
-  for (let k = 0; k < 2; k++) { const w = 0.4 + 0.5 * R(5 + k), an = k * 2.4 + R(9) * 6, r = 1.1 + 0.7 * R(10 + k); t.push(felsbrocken(w, w * (0.55 + 0.3 * R(14 + k)), w * 0.9, Math.cos(an) * r, 0.05 + 0.1 * w, Math.sin(an) * r, s + 5 + k * 4, grob ? 0 : 1)); }
+  if (!grob) for (let k = 0; k < 2; k++) { const w = 0.4 + 0.5 * R(5 + k), an = k * 2.4 + R(9) * 6, r = 1.1 + 0.7 * R(10 + k); t.push(felsbrocken(w, w * (0.55 + 0.3 * R(14 + k)), w * 0.9, Math.cos(an) * r, 0.05 + 0.1 * w, Math.sin(an) * r, s + 5 + k * 4, 1)); } // grob: nur der Hauptbrocken (Begleiter sind in der Ferne nicht zu sehen)
   return vereint(t, false);
 }
 const GRAS_FARBEN: [string, string][] = [['#456e26', '#9fbe55'], ['#587f2e', '#c4c964'], ['#3f6a2c', '#82b052'], ['#76863a', '#d2bf6e'], ['#3b6628', '#6fa04c'], ['#62862e', '#b2c65c']];
