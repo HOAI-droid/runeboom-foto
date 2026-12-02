@@ -13,20 +13,20 @@ import { FABRIK, UHR, UEB_DAUER, SCHRUMPF_K, instFassung } from './grafik.ts';
  * - Kleine Dinge (Blumen, Farne, Schilf, Kiesel) haben eine Fassung und schrumpfen in der Ferne stufenlos, bis sie nur noch wenige Bildpunkte groß sind (aInst).
  * Gruppiert in Regionen zu 256 × 256 m (wenige Zeichenaufrufe, Sichtprüfung je Netz); die nahen Fassungen liegen in gemeinsamen Sammlungen.
  */
-const RG = 256, KJR = RG / CH;
+const RG = 256, KJR = RG / CH, ZJ = 4;
 /** Regionsschlüssel (auch für negative Indizes) */
 const rk = (rx: number, rz: number): number => (rx + 50) * 100 + (rz + 50);
 /** Bildpunkte (Höhe), ab denen die nahe Fassung gilt: Bäume, Felsen */
 const PX_BAUM = 80, PX_FELS = 22;
 /** kleinste Bildpunkte, bis zu denen Kleines sichtbar bleibt (darunter ganz geschrumpft) */
-const PX_KLEIN = 1.6;
+const PX_KLEIN = 3;
 /** typische Größe (m) je Art bei Größe 1, für Schrumpfen und Bildgröße */
 const GROESSE: Record<number, number> = { [NAT.fels]: 1.4, [NAT.blume]: 0.45, [NAT.farn]: 0.9, [NAT.bluete]: 0.8, [NAT.schilf]: 1.3, [NAT.gras]: 0.5, [NAT.kristall]: 3, [NAT.stumpf]: 0.8, [NAT.setzling]: 1.5, [NAT.tot]: 6 };
 const KLEIN = new Set<number>([NAT.blume, NAT.farn, NAT.bluete, NAT.schilf, NAT.gras]);
 
 interface Ding { x: number; y: number; z: number; h: number; m: Float32Array; c: Float32Array; nah: boolean; seit: number; baum: boolean; nebel: boolean; fern: FernNetz; slot: number; pool: string }
 interface FernNetz { mesh: THREE.InstancedMesh; ueb: THREE.InstancedBufferAttribute; dinge: Ding[]; schmutzig: boolean }
-interface Region { rx: number; rz: number; gruppe: THREE.Group; fern: FernNetz[]; klein: { mesh: THREE.InstancedMesh; groesst: number }[]; dinge: Ding[]; x0: number; z0: number }
+interface Region { rx: number; rz: number; gruppe: THREE.Group; fern: FernNetz[]; klein: { mesh: THREE.InstancedMesh; groesst: number; x0: number; z0: number }[]; dinge: Ding[]; x0: number; z0: number }
 interface Pool { meshes: THREE.InstancedMesh[]; uebs: THREE.InstancedBufferAttribute[]; kap: number; glieder: Ding[]; schatten: boolean; quellen: { geo: THREE.BufferGeometry; mat: THREE.Material }[] }
 
 /** Geometrie teilen (gleiche Puffer), dazu eigene Instanz-Attribute */
@@ -73,7 +73,7 @@ export class Bewuchs {
     const k = rk(rx, rz), alt = this.regionen.get(k);
     // Zustand der alten Dinge merken (nahe Fassung bleibt nah, ohne neu einzublenden)
     const warNah = new Set<string>(); if (alt) { for (const d of alt.dinge) if (d.nah) warNah.add(d.pool + '@' + Math.round(d.x * 10) + ',' + Math.round(d.z * 10)); this.regionWeg(alt); }
-    const gruppe = new THREE.Group(), fernGr = new Map<string, { ding: Ding[]; geo: THREE.BufferGeometry; mat: THREE.Material }>(), kleinGr = new Map<string, { i: number[]; geo: THREE.BufferGeometry; mat: THREE.Material; klein: boolean }>();
+    const gruppe = new THREE.Group(), fernGr = new Map<string, { ding: Ding[]; geo: THREE.BufferGeometry; mat: THREE.Material }>(), kleinGr = new Map<string, { i: number[]; geo: THREE.BufferGeometry; mat: THREE.Material; klein: boolean; x0: number; z0: number }>();
     const dinge: Ding[] = [], m4 = new THREE.Matrix4(), farbe = new THREE.Color(), kleinDaten: { liste: Float32Array; i: number; ox: number; oz: number }[] = [];
     const fernBaum = imposterBereit() && ATLAS ? (this.impMat ??= FABRIK.licht({ map: ATLAS, vertexColors: true, alphaTest: 0.45, alphaToCoverage: true, roughness: 0.95, metalness: 0 }, 1.2, undefined, 0.5, 0.5)) : null;
     for (let cx = rx * KJR; cx < (rx + 1) * KJR; cx++) for (let cz = rz * KJR; cz < (rz + 1) * KJR; cz++) {
@@ -93,8 +93,9 @@ export class Bewuchs {
           if (warNah.has(d.pool + '@' + Math.round(d.x * 10) + ',' + Math.round(d.z * 10))) { d.nah = true; d.seit = -1e6; }
           dinge.push(d);
         } else {
-          const n = naturNetz(art, v); if (!n) continue; const kl = KLEIN.has(art) || art === NAT.fels;
-          let e = kleinGr.get(key); if (!e) kleinGr.set(key, e = { i: [], geo: n.geo, mat: n.mat, klein: kl });
+          const kl = KLEIN.has(art) || art === NAT.fels, n = naturNetz(art, v, art === NAT.fels); if (!n) continue; // Kiesel: grobe Felsform (bei ihrer Größe kein Unterschied)
+          const zk = (Math.floor(cx / ZJ) & 0xff) * 256 + (Math.floor(cz / ZJ) & 0xff) + '|' + key; // Kleines in Zellen zu 128 m: feinere Ausblendung
+          let e = kleinGr.get(zk); if (!e) kleinGr.set(zk, e = { i: [], geo: n.geo, mat: n.mat, klein: kl, x0: Math.floor(cx / ZJ) * ZJ * CH, z0: Math.floor(cz / ZJ) * ZJ * CH });
           e.i.push(kleinDaten.length); kleinDaten.push({ liste, i, ox, oz });
         }
       }
@@ -110,13 +111,13 @@ export class Bewuchs {
     }
     // kleine und übrige Dinge: eine Fassung; Kleines schrumpft in der Ferne (aInst = Mitte, Größe)
     const klein: Region['klein'] = [];
-    for (const [key, e] of kleinGr) {
-      const n = e.i.length, inst = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), art = +key.split('/')[0], basis = GROESSE[art] ?? 1, mat = (e.klein ? instFassung(e.mat, 0, true) : null) ?? e.mat;
+    for (const [zk, e] of kleinGr) {
+      const key = zk.split('|')[1], n = e.i.length, inst = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), art = +key.split('/')[0], basis = GROESSE[art] ?? 1, mat = (e.klein ? instFassung(e.mat, 0, true) : null) ?? e.mat;
       const mesh = new THREE.InstancedMesh(teilGeo(e.geo, e.klein ? { aInst: inst } : {}), mat, n); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
       let groesst = 0;
       e.i.forEach((j, s) => { const q = kleinDaten[j]; naturInstanz(q.liste, q.i, q.ox, q.oz, m4, farbe); mesh.setMatrixAt(s, m4); mesh.setColorAt(s, farbe); const gr = basis * q.liste[q.i + 5]; groesst = Math.max(groesst, gr); inst.setXYZW(s, q.liste[q.i + 1] + q.ox, q.liste[q.i + 2] + gr * 0.4, q.liste[q.i + 3] + q.oz, gr); });
       mesh.computeBoundingSphere(); mesh.castShadow = !e.klein; mesh.receiveShadow = true; mesh.userData.geteilt = true; gruppe.add(mesh);
-      klein.push({ mesh, groesst: e.klein ? groesst : Infinity });
+      klein.push({ mesh, groesst: e.klein ? groesst : Infinity, x0: e.x0, z0: e.z0 });
     }
     const r: Region = { rx, rz, gruppe, fern, klein, dinge, x0: rx * RG, z0: rz * RG };
     this.gruppe.add(gruppe); this.regionen.set(k, r);
@@ -178,7 +179,11 @@ export class Bewuchs {
     const jetzt = UHR.value, reichB = 16 * f / (PX_BAUM * 0.85), reichF = 4.5 * f / (PX_FELS * 0.85), hatBild = imposterBereit();
     for (const r of this.regionen.values()) {
       const dx = Math.max(r.x0 - cam.x, 0, cam.x - (r.x0 + RG)), dz = Math.max(r.z0 - cam.z, 0, cam.z - (r.z0 + RG)), dn = Math.hypot(dx, dz, Math.max(0, cam.y - 40));
-      for (const k of r.klein) k.mesh.visible = dn < k.groesst * SCHRUMPF_K.value; // ganz geschrumpft: gar nicht zeichnen
+      for (const k of r.klein) { // ganz geschrumpft: gar nicht zeichnen (je Zelle zu 128 m)
+        if (k.groesst === Infinity) continue;
+        const ex = Math.max(k.x0 - cam.x, 0, cam.x - (k.x0 + ZJ * CH)), ez = Math.max(k.z0 - cam.z, 0, cam.z - (k.z0 + ZJ * CH));
+        k.mesh.visible = Math.hypot(ex, ez, Math.max(0, cam.y - 40)) < k.groesst * SCHRUMPF_K.value;
+      }
       if (dn > Math.max(reichB, reichF) && !r.dinge.some((d) => d.nah && d.slot !== -2)) continue;
       for (const d of r.dinge) {
         if (d.slot === -2) continue;
