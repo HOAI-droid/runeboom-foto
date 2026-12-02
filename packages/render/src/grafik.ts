@@ -184,7 +184,7 @@ export const UEB_DAUER = 0.6;
 /** Schrumpfen kleiner Dinge in der Ferne: Grenzabstand = Größe × SCHRUMPF_K (Bildhöhe / (2·tan(fov/2)) / kleinste Bildpunkte) */
 export const SCHRUMPF_K = { value: 400 };
 /** größter Abstand (m), bis zu dem Kleines sichtbar bleibt (danach ganz geschrumpft) */
-export const SCHRUMPF_MAX = { value: 110 };
+export const SCHRUMPF_MAX = { value: 260 };
 /** Geomorphing der Felsen: Beginn und Ende (Abstand = Größe × K), dazwischen gleitet die feine Fassung stufenlos in die grobe */
 export const MORPH_K = { value: new THREE.Vector2(30, 60) };
 /** Anhebung der Laub-Deckkraft je Texturstufe (Mip-Stufe) */

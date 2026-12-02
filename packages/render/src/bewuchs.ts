@@ -18,7 +18,7 @@ const RG = 256, KJR = RG / CH, ZJ = 4;
 /** Regionsschlüssel (auch für negative Indizes) */
 const rk = (rx: number, rz: number): number => (rx + 50) * 100 + (rz + 50);
 /** Bildpunkte (Höhe), ab denen die nahe Fassung gilt: Bäume, Felsen */
-const PX_BAUM = 85, PX_FELS = 22;
+const PX_BAUM = 85, PX_FELS = 9;
 /** kleinste Bildpunkte, bis zu denen Kleines sichtbar bleibt (darunter ganz geschrumpft) */
 const PX_KLEIN = 2.5;
 /** typische Größe (m) je Art bei Größe 1, für Schrumpfen und Bildgröße */
@@ -83,7 +83,7 @@ export class Bewuchs {
       const ox = cx * CH, oz = cz * CH, nebel = this.nebel(cx, cz);
       for (let i = 0; i < liste.length; i += NAT_SCHRITT) {
         const art = liste[i], v = liste[i + 6], g = liste[i + 5], key = naturSchluessel(art, v);
-        const baum = istModellBaum(art), fels = art === NAT.fels && g >= 0.5;
+        const baum = istModellBaum(art), fels = art === NAT.fels && g >= 0.25; // auch Ufersteine bekommen die feine Fassung (nur Kiesel bleiben grob)
         if (baum || fels) {
           naturInstanz(liste, i, ox, oz, m4, farbe);
           const sy = Math.hypot(m4.elements[4], m4.elements[5], m4.elements[6]), h = baum ? this.modellHoehe(art, +key.split('/')[1]) * sy : (GROESSE[art] ?? 1) * g;
@@ -196,7 +196,7 @@ export class Bewuchs {
       this.schmutzig.delete(k); this.regionBauen(rx, rz); gebaut++;
     }
     const cam = new THREE.Vector3().setFromMatrixPosition(kamera.matrixWorld), fov = (kamera as THREE.PerspectiveCamera).fov ?? 32;
-    const f = (globalThis.innerHeight || 800) / (2 * Math.tan((fov * Math.PI) / 360)); SCHRUMPF_K.value = f / PX_KLEIN; MORPH_K.value.set(f / 48, f / PX_FELS); // Felsen: ab 48 Bildpunkten gleiten die Details stufenlos weg, bei PX_FELS ist die Form genau die grobe
+    const f = (globalThis.innerHeight || 800) / (2 * Math.tan((fov * Math.PI) / 360)); SCHRUMPF_K.value = f / PX_KLEIN; MORPH_K.value.set(f / 22, f / PX_FELS); // Felsen: ab 22 Bildpunkten gleiten die Details stufenlos weg, bei PX_FELS ist die Form genau die grobe
     const jetzt = UHR.value, reichB = 16 * f / (PX_BAUM * 0.85), reichF = 4.5 * f / (PX_FELS * 0.85), hatBild = imposterBereit();
     for (const r of this.regionen.values()) {
       const dx = Math.max(r.x0 - cam.x, 0, cam.x - (r.x0 + RG)), dz = Math.max(r.z0 - cam.z, 0, cam.z - (r.z0 + RG)), dn = Math.hypot(dx, dz, Math.max(0, cam.y - 40));
