@@ -45,6 +45,7 @@ export function oktBacken(renderer: THREE.WebGLRenderer, zelle = 96): void {
   const rtF = ziel(true), rtN = ziel(false);
   const szene = new THREE.Scene(), kam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
   const r = renderer as unknown as { setRenderTarget(t: THREE.RenderTarget | null): void; render(s: THREE.Scene, c: THREE.Camera): void; setClearColor(c: number, a: number): void; getClearColor(t: THREE.Color): THREE.Color; getClearAlpha(): number; clear(): void; autoClear: boolean };
+  const oben = !!(renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer;
   const altFarbe = r.getClearColor(new THREE.Color()), altAlpha = r.getClearAlpha(), altAuto = r.autoClear;
   r.setClearColor(0x000000, 0);
   for (const rt of [rtF, rtN]) { rt.scissorTest = false; rt.viewport.set(0, 0, W, H); r.setRenderTarget(rt); r.clear(); }
@@ -62,7 +63,8 @@ export function oktBacken(renderer: THREE.WebGLRenderer, zelle = 96): void {
       kam.left = -s2; kam.right = s2; kam.top = s2; kam.bottom = -s2; kam.updateProjectionMatrix();
       kam.position.set(Math.sin(az) * Math.cos(el) * 100, cy + Math.sin(el) * 100, Math.cos(az) * Math.cos(el) * 100); kam.up.set(0, 1, 0); kam.lookAt(0, cy, 0); kam.updateMatrixWorld();
       for (const [rt, teile] of [[rtF, [holzF, laubF]], [rtN, [holzN, laubN]]] as [THREE.RenderTarget, THREE.Mesh[]][]) {
-        rt.viewport.set(bx + a * C, by + e * C, C, C); rt.scissor.set(bx + a * C, by + e * C, C, C); rt.scissorTest = true;
+        const y = oben ? H - (by + e * C) - C : by + e * C; // WebGPU-Renderer zählt Ausschnitte von oben, WebGL von unten
+        rt.viewport.set(bx + a * C, y, C, C); rt.scissor.set(bx + a * C, y, C, C); rt.scissorTest = true;
         szene.clear(); for (const t of teile) szene.add(t);
         r.setRenderTarget(rt); r.render(szene, kam);
       }
