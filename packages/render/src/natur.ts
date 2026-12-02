@@ -308,7 +308,7 @@ function toterBaum(v: number): THREE.BufferGeometry {
 /** Felsbrocken: Kugel, die an zufälligen Ebenen abgeschnitten wird (kantige Flächen mit leicht gerundeten Kanten), Schichtung, Moos auf den Oberseiten */
 function felsbrocken(sx: number, sy: number, sz: number, x: number, y: number, z: number, s: number, detail: number): THREE.BufferGeometry {
   let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4);
-  const p = g.getAttribute('position'), ebenen: [number, number, number, number][] = [];
+  const p = g.getAttribute('position'), ebenen: [number, number, number, number][] = [], richt = (p.array as Float32Array).slice(); // Richtungen vor dem Verformen (für das Geomorphing)
   for (let k = 0; k < 9; k++) { const a = rz(k, 1, s, 21) * 6.283, b = (rz(k, 2, s, 21) - 0.35) * 2.2, l = Math.hypot(Math.cos(a), b, Math.sin(a)); ebenen.push([Math.cos(a) / l, b / l, Math.sin(a) / l, 0.6 + 0.28 * rz(k, 3, s, 21)]); }
   for (let i = 0; i < p.count; i++) {
     let dx = p.getX(i), dy = p.getY(i), dz = p.getZ(i); const f = 1 + 0.1 * wr(dx * 2, dy * 2, dz * 2, s);
@@ -331,14 +331,40 @@ function felsbrocken(sx: number, sy: number, sz: number, x: number, y: number, z
   { const P = geo.getAttribute('position'), Nn = geo.getAttribute('normal'), uv = new Float32Array(P.count * 2);
     for (let i = 0; i < P.count; i++) { const ax = Math.abs(Nn.getX(i)), ay = Math.abs(Nn.getY(i)), az = Math.abs(Nn.getZ(i)); const [u, w] = ay >= ax && ay >= az ? [P.getX(i), P.getZ(i)] : ax >= az ? [P.getZ(i), P.getY(i)] : [P.getX(i), P.getY(i)]; uv[2 * i] = u * 0.45 + s; uv[2 * i + 1] = w * 0.45; }
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
+  geo.userData.richt = richt; geo.userData.mitte = [x, y, z];
   return geo;
+}
+/** Geomorphing: für jeden Eckpunkt der feinen Fassung die Stelle auf der groben Fassung (gleiche Verformung, weniger Dreiecke).
+ *  Beide sind verformte Ikosaeder: die Richtung eines feinen Eckpunkts trifft eine Fläche des groben, dort werden Lage und Normale
+ *  der groben Ecken gemischt. Der Shader schiebt mit dem Abstand stufenlos dorthin – am Ende ist die feine Fassung deckungsgleich mit der groben. */
+function morphZiel(fein: THREE.BufferGeometry, grob: THREE.BufferGeometry): void {
+  const rf = fein.userData.richt as Float32Array, rg = grob.userData.richt as Float32Array, gi = grob.index!, gp = grob.getAttribute('position'), gn = grob.getAttribute('normal');
+  const n = rf.length / 3, mp = new Float32Array(n * 3), mn = new Float32Array(n * 3), d = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), q = new THREE.Vector3(), t = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    d.set(rf[3 * i], rf[3 * i + 1], rf[3 * i + 2]).normalize(); let best = -1, bu = 0, bv = 0, bw = -1e9;
+    for (let f = 0; f < gi.count; f += 3) { // Strahl aus der Mitte durch die Fläche (Möller–Trumbore auf den unverformten Ecken)
+      const a = gi.getX(f), b = gi.getX(f + 1), c = gi.getX(f + 2); A.fromArray(rg, 3 * a); B.fromArray(rg, 3 * b); C.fromArray(rg, 3 * c);
+      e1.subVectors(B, A); e2.subVectors(C, A); q.crossVectors(d, e2); const det = e1.dot(q); if (Math.abs(det) < 1e-9) continue;
+      t.copy(A).negate(); const u = t.dot(q) / det; q.crossVectors(t, e1); const v = d.dot(q) / det, tt = e2.dot(q) / det; if (tt <= 0) continue;
+      const w = Math.min(u, v, 1 - u - v); if (w > bw) { bw = w; best = f; bu = u; bv = v; }
+    }
+    const a = gi.getX(best), b = gi.getX(best + 1), c = gi.getX(best + 2), wa = 1 - bu - bv;
+    for (let k = 0; k < 3; k++) { mp[3 * i + k] = gp.getComponent(a, k) * wa + gp.getComponent(b, k) * bu + gp.getComponent(c, k) * bv; mn[3 * i + k] = gn.getComponent(a, k) * wa + gn.getComponent(b, k) * bu + gn.getComponent(c, k) * bv; }
+  }
+  fein.setAttribute('aMorphP', new THREE.BufferAttribute(mp, 3)); fein.setAttribute('aMorphN', new THREE.BufferAttribute(mn, 3));
+}
+/** Begleitstein: schrumpft beim Geomorphing auf seine Mitte (in der groben Fassung gibt es ihn nicht) */
+function morphWeg(g: THREE.BufferGeometry): void {
+  const n = g.getAttribute('position').count, m = g.userData.mitte as number[], mp = new Float32Array(n * 3); for (let i = 0; i < n; i++) mp.set(m, 3 * i);
+  g.setAttribute('aMorphP', new THREE.BufferAttribute(mp, 3)); g.setAttribute('aMorphN', g.getAttribute('normal').clone());
 }
 /** Fels: eine Fassung für alle Entfernungen (kein Umschalten): Hauptbrocken mittlerer Feinheit, zwei kleine Begleiter; die Kanten kommen aus
  *  den Schnittebenen und der Gesteinstextur, nicht aus vielen Dreiecken (~340 statt ~780) */
 function fels(v: number, grob = false): THREE.BufferGeometry {
   const R = (i: number) => rz(i, v, 6, 84), s = v * 4.1 + 3, a = 0.75 + 0.6 * R(1), h = 0.65 + 0.7 * R(2), b = 0.75 + 0.6 * R(3);
   const t = [felsbrocken(1.25 * a, 0.85 * h, 1.05 * b, 0, 0.4 * h, 0, s, grob ? 0 : 2)]; // grob: gleiche Schnittebenen und Form, weniger Dreiecke (ferne Felsen)
-  if (!grob) for (let k = 0; k < 2; k++) { const w = 0.4 + 0.5 * R(5 + k), an = k * 2.4 + R(9) * 6, r = 1.1 + 0.7 * R(10 + k); t.push(felsbrocken(w, w * (0.55 + 0.3 * R(14 + k)), w * 0.9, Math.cos(an) * r, 0.05 + 0.1 * w, Math.sin(an) * r, s + 5 + k * 4, 1)); } // grob: nur der Hauptbrocken (Begleiter sind in der Ferne nicht zu sehen)
+  if (!grob) morphZiel(t[0], felsbrocken(1.25 * a, 0.85 * h, 1.05 * b, 0, 0.4 * h, 0, s, 0)); // feine Fassung kennt ihre Lage auf der groben
+  if (!grob) for (let k = 0; k < 2; k++) { const w = 0.4 + 0.5 * R(5 + k), an = k * 2.4 + R(9) * 6, r = 1.1 + 0.7 * R(10 + k); { const bg = felsbrocken(w, w * (0.55 + 0.3 * R(14 + k)), w * 0.9, Math.cos(an) * r, 0.05 + 0.1 * w, Math.sin(an) * r, s + 5 + k * 4, 1); morphWeg(bg); t.push(bg); } } // grob: nur der Hauptbrocken (Begleiter sind in der Ferne nicht zu sehen)
   return vereint(t, false);
 }
 const GRAS_FARBEN: [string, string][] = [['#456e26', '#9fbe55'], ['#587f2e', '#c4c964'], ['#3f6a2c', '#82b052'], ['#76863a', '#d2bf6e'], ['#3b6628', '#6fa04c'], ['#62862e', '#b2c65c']];

@@ -3,7 +3,7 @@ import { CH, WR } from '@runeboom/core';
 import { NAT, NAT_SCHRITT, naturInstanz, naturNetz, naturSchluessel, istModellBaum } from './natur.ts';
 import { baumNetz, baumModellId, baumModelle } from './baeume.ts';
 import { ATLAS, imposterBereit, imposterZelle, imposterKreuz } from './imposter.ts';
-import { FABRIK, UHR, UEB_DAUER, SCHRUMPF_K, SCHRUMPF_MAX, instFassung } from './grafik.ts';
+import { FABRIK, UHR, UEB_DAUER, SCHRUMPF_K, SCHRUMPF_MAX, MORPH_K, instFassung } from './grafik.ts';
 import { OKT, OKT_FARBE, OKT_NORMAL, oktBereit, oktModell, oktFlaeche } from './oktimposter.ts';
 
 /**
@@ -163,14 +163,20 @@ export class Bewuchs {
       for (const m of p.meshes) { this.gruppe.remove(m); m.dispose(); }
       p.kap = Math.ceil(n * 1.5) + 16; p.meshes = []; p.uebs = [];
       for (const q of p.quellen) {
-        const ueb = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 2), 2), mat = instFassung(q.mat, 1, false) ?? q.mat;
-        const m = new THREE.InstancedMesh(teilGeo(q.geo, { aUeb: ueb }), mat, p.kap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 3), 3);
+        const morph = !!q.geo.getAttribute('aMorphP'), ueb = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 2), 2), mat = instFassung(q.mat, 1, false, morph) ?? q.mat;
+        const extra: Record<string, THREE.BufferAttribute> = { aUeb: ueb }; if (morph) { extra.aMorph = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 4), 4); extra.aDreh = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 4), 4); } // Geomorphing: Mitte/Größe, Drehung/Maßstab
+        const m = new THREE.InstancedMesh(teilGeo(q.geo, extra), mat, p.kap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 3), 3);
         m.frustumCulled = false; m.castShadow = p.schatten; m.receiveShadow = true; m.userData.geteilt = true; m.userData.teil = 'nah:' + key.split('/')[0]; this.gruppe.add(m); p.meshes.push(m); p.uebs.push(ueb);
       }
     }
     p.meshes.forEach((m, j) => {
       const ma = m.instanceMatrix.array as Float32Array, ca = m.instanceColor!.array as Float32Array, ua = p.uebs[j].array as Float32Array;
-      p.glieder.forEach((d, s) => { ma.set(d.m, s * 16); ca.set(d.c, s * 3); ua[s * 2] = d.seit; ua[s * 2 + 1] = d.nah ? 1 : -1; });
+      const am = m.geometry.getAttribute('aMorph') as THREE.InstancedBufferAttribute | undefined, ad = m.geometry.getAttribute('aDreh') as THREE.InstancedBufferAttribute | undefined;
+      p.glieder.forEach((d, s) => {
+        ma.set(d.m, s * 16); ca.set(d.c, s * 3); ua[s * 2] = d.seit; ua[s * 2 + 1] = d.nah ? 1 : -1;
+        if (am && ad) { const e = d.m; am.setXYZW(s, d.x, d.y, d.z, d.h); ad.setXYZW(s, d.dreh ?? 0, Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10])); }
+      });
+      if (am && ad) { am.needsUpdate = true; ad.needsUpdate = true; }
       m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; p.uebs[j].needsUpdate = true;
     });
   }
@@ -190,7 +196,7 @@ export class Bewuchs {
       this.schmutzig.delete(k); this.regionBauen(rx, rz); gebaut++;
     }
     const cam = new THREE.Vector3().setFromMatrixPosition(kamera.matrixWorld), fov = (kamera as THREE.PerspectiveCamera).fov ?? 32;
-    const f = (globalThis.innerHeight || 800) / (2 * Math.tan((fov * Math.PI) / 360)); SCHRUMPF_K.value = f / PX_KLEIN;
+    const f = (globalThis.innerHeight || 800) / (2 * Math.tan((fov * Math.PI) / 360)); SCHRUMPF_K.value = f / PX_KLEIN; MORPH_K.value.set(f / 48, f / PX_FELS); // Felsen: ab 48 Bildpunkten gleiten die Details stufenlos weg, bei PX_FELS ist die Form genau die grobe
     const jetzt = UHR.value, reichB = 16 * f / (PX_BAUM * 0.85), reichF = 4.5 * f / (PX_FELS * 0.85), hatBild = imposterBereit();
     for (const r of this.regionen.values()) {
       const dx = Math.max(r.x0 - cam.x, 0, cam.x - (r.x0 + RG)), dz = Math.max(r.z0 - cam.z, 0, cam.z - (r.z0 + RG)), dn = Math.hypot(dx, dz, Math.max(0, cam.y - 40));

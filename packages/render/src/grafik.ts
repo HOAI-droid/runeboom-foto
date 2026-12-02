@@ -185,6 +185,8 @@ export const UEB_DAUER = 0.6;
 export const SCHRUMPF_K = { value: 400 };
 /** größter Abstand (m), bis zu dem Kleines sichtbar bleibt (danach ganz geschrumpft) */
 export const SCHRUMPF_MAX = { value: 110 };
+/** Geomorphing der Felsen: Beginn und Ende (Abstand = Größe × K), dazwischen gleitet die feine Fassung stufenlos in die grobe */
+export const MORPH_K = { value: new THREE.Vector2(30, 60) };
 /** Anhebung der Laub-Deckkraft je Texturstufe (Mip-Stufe) */
 export const LAUB_DECK = 0.3;
 export const UEB_KANAELE = [{ value: 1 }, { value: 1 }, { value: 1 }, { value: 1 }];
@@ -201,7 +203,8 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
     const foto = boden && !!BODEN_FOTO.tex; if (foto) sh.uniforms.uFoto = { value: BODEN_FOTO.tex };
     const okt = mat.userData.okt as { nrm: THREE.Texture; g: [number, number, number, number]; z: [number, number] } | undefined;
     if (okt) { sh.uniforms.uOktN = { value: okt.nrm }; sh.uniforms.uOktG = { value: new THREE.Vector4(...okt.g) }; sh.uniforms.uOktZ = { value: new THREE.Vector2(...okt.z) }; }
-    const ui = mat.userData.uebInst as number | undefined, sch = !!mat.userData.schrumpf;
+    const ui = mat.userData.uebInst as number | undefined, sch = !!mat.userData.schrumpf, mor = !!mat.userData.morph;
+    if (mor) sh.uniforms.uMorphK = MORPH_K;
     if (ui || sch) { sh.uniforms.uUhr = UHR; sh.uniforms.uSchrumpfK = SCHRUMPF_K; sh.uniforms.uSchrumpfMax = SCHRUMPF_MAX; }
     const oktV = okt ? 'attribute vec4 aPos; attribute vec4 aOkt; uniform vec4 uOktG; varying vec4 vOktA; varying vec2 vOktW; varying vec2 vOktB; varying vec2 vOktR;\n' : '';
     const oktC = okt ? `
@@ -215,7 +218,8 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
   vOktB = aOkt.xy; vOktR = vec2(ocs, osn); objectNormal = ov; }` : '';
     const instV = (ui ? 'attribute vec2 aUeb; varying float vUebV; uniform float uUhr;\n' : '') + (sch ? 'attribute vec4 aInst; uniform float uSchrumpfK, uSchrumpfMax;\n' : '');
     const instC = (sch ? `\n{ float dk = distance(aInst.xyz, cameraPosition), dc = min(aInst.w * uSchrumpfK, uSchrumpfMax); transformed *= clamp((dc - dk) / (0.35 * dc), 0.0, 1.0); }` : '') + (ui ? `\n{ float uf = clamp((uUhr - aUeb.x) / ${UEB_DAUER.toFixed(2)}, 0.0, 1.0); vUebV = aUeb.y > 0.0 ? uf : 1.0 - uf; }` : '');
-    sh.vertexShader = oktV + instV + 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (foto ? 'attribute vec4 aB1; attribute vec4 aB2; attribute vec4 aB3; attribute vec4 aB4; attribute vec4 aWeg; varying vec4 vB1; varying vec4 vB2; varying vec4 vB3; varying vec4 vB4; varying vec4 vWeg;\n' : '') + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + oktC + instC + (foto ? '\nvB1 = aB1; vB2 = aB2; vB3 = aB3; vB4 = aB4; vWeg = aWeg;' : '') + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
+    const morV = mor ? 'attribute vec3 aMorphP; attribute vec3 aMorphN; attribute vec4 aMorph; uniform vec2 uMorphK; float oMorph = 0.0;\n' : '';
+    sh.vertexShader = morV + oktV + instV + 'varying vec3 vWP; varying vec3 vWN; uniform float uZeit;\n' + (foto ? 'attribute vec4 aB1; attribute vec4 aB2; attribute vec4 aB3; attribute vec4 aB4; attribute vec4 aWeg; varying vec4 vB1; varying vec4 vB2; varying vec4 vB3; varying vec4 vB4; varying vec4 vWeg;\n' : '') + (fade ? 'uniform vec4 uGrasFokus; uniform sampler2D uBauMaske;\n' : '') + (mor ? sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ float md = distance(aMorph.xyz, cameraPosition); oMorph = clamp((md - aMorph.w * uMorphK.x) / max(1e-3, aMorph.w * (uMorphK.y - uMorphK.x)), 0.0, 1.0); objectNormal = normalize(mix(objectNormal, aMorphN, oMorph)); }') : sh.vertexShader).replace('#include <begin_vertex>', '#include <begin_vertex>' + (mor ? '\ntransformed = mix(transformed, aMorphP, oMorph);' : '') + oktC + instC + (foto ? '\nvB1 = aB1; vB2 = aB2; vB3 = aB3; vB4 = aB4; vWeg = aWeg;' : '') + (wind ? WIND_GLSL(wind) : '') + (fade ? GRAS_FADE_GLSL : '') + '\n{ vec4 w4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw4 = instanceMatrix * w4;\n#endif\nvWP = (modelMatrix * w4).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }');
     sh.fragmentShader = 'uniform sampler2D uLicht; uniform vec2 uBlick; uniform float uNacht, uFruehling, uHerbst, uWinter; uniform vec3 uLichtFarbe, uSonne, uSonneC; varying vec3 vWP; varying vec3 vWN;\n' + JAHR_GLSL + '\n' + (boden ? sh.fragmentShader.replace('void main() {', HEX_GLSL + (foto ? FOTO_DEKL() : '') + '\nvoid main() {').replace('#include <map_fragment>', BODEN_GLSL) : sh.fragmentShader).replace('#include <color_fragment>', '#include <color_fragment>\n' + (foto ? FOTO_GLSL() : '') + '\ndiffuseColor.rgb = jahreszeit(diffuseColor.rgb, vWN);\n' + (foto ? 'diffuseColor.rgb = mix(diffuseColor.rgb, fotoSchnee, fotoSchneeW);\n' : '') + DUNST_GLSL).replace('#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>\nfloat lmw = texture2D(uLicht, (vWP.xz + ${WR.toFixed(1)}) / ${(2 * WR).toFixed(1)}).r;\ntotalEmissiveRadiance += diffuseColor.rgb * uLichtFarbe * lmw * lmw * uNacht * ${staerke.toFixed(2)};${foto ? '\ntotalEmissiveRadiance += fotoGlutC * (0.35 + 0.9 * uNacht);' : ''}${durch > 0 ? `\nfloat rueck = pow(clamp(dot(-normalize(cameraPosition - vWP), uSonne), 0.0, 1.0), 2.2); totalEmissiveRadiance += diffuseColor.rgb * uSonneC * rueck * ${durch.toFixed(2)};` : ''}`);
     if (maske) { // unter fertigen Kacheln ausblenden
@@ -246,7 +250,7 @@ export function mitLichtkarte<T extends THREE.Material>(mat: T, staerke = 1.7, m
 #include <alphatest_fragment>`);
     if (ueb) { const aus = ueb > 4; sh.uniforms.uUeb = UEB_KANAELE[(ueb - 1) % 4]; sh.fragmentShader = 'uniform float uUeb;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', UEB_GLSL(aus)); }
   };
-  mat.customProgramCacheKey = () => `lichtkarte-${boden && BODEN_FOTO.tex ? (BODEN_FOTO.einfach ? 'foto1-' : 'foto-') : ''}${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}${mat.userData.laubDeck ? '-deck' : ''}${mat.userData.uebInst ? '-ui' + mat.userData.uebInst : ''}${mat.userData.schrumpf ? '-schr' : ''}${mat.userData.okt ? '-okt' : ''}`;
+  mat.customProgramCacheKey = () => `lichtkarte-${boden && BODEN_FOTO.tex ? (BODEN_FOTO.einfach ? 'foto1-' : 'foto-') : ''}${maske ? 'maske' : 'frei'}-${staerke}-${schwelle}-${durch}-${wind ? wind.join('_') : 'still'}${fade ? '-fade' : ''}${boden ? '-boden' : ''}${ueb ? (ueb > 4 ? '-uebaus' : '-uebein') : ''}${mat.userData.laubDeck ? '-deck' : ''}${mat.userData.uebInst ? '-ui' + mat.userData.uebInst : ''}${mat.userData.schrumpf ? '-schr' : ''}${mat.userData.okt ? '-okt' : ''}${mat.userData.morph ? '-morph' : ''}`;
   return mat;
 }
 
@@ -624,10 +628,10 @@ export async function neuerRenderer(canvas: HTMLCanvasElement, wunsch: Darstellu
 /** Fassung eines Fabrik-Materials für den Welt-Bewuchs (bewuchs.ts): uebInst 1 = nahe Fassung, 2 = ferne Fassung (Überblendung je Instanz über aUeb),
  *  schrumpf = kleine Dinge schrumpfen in der Ferne (aInst); null bei fremden Materialien */
 const INST_CACHE = new Map<string, THREE.Material>();
-export function instFassung(mat: THREE.Material, uebInst: 0 | 1 | 2, schrumpf: boolean): THREE.Material | null {
+export function instFassung(mat: THREE.Material, uebInst: 0 | 1 | 2, schrumpf: boolean, morph = false): THREE.Material | null {
   const f = mat.userData.fabrik as { p: THREE.MeshStandardMaterialParameters; a: [number, THREE.Texture | undefined, number, number, WindWerte | 0, boolean, boolean] } | undefined; if (!f) return null;
-  const k = mat.uuid + '/' + uebInst + (schrumpf ? 's' : ''); let m = INST_CACHE.get(k);
-  if (!m) { const p = { ...f.p, userData: { ...(f.p.userData ?? {}), uebInst, schrumpf } }; m = FABRIK.licht(p, ...f.a); INST_CACHE.set(k, m); }
+  const k = mat.uuid + '/' + uebInst + (schrumpf ? 's' : '') + (morph ? 'm' : ''); let m = INST_CACHE.get(k);
+  if (!m) { const p = { ...f.p, userData: { ...(f.p.userData ?? {}), uebInst, schrumpf, morph } }; m = FABRIK.licht(p, ...f.a); INST_CACHE.set(k, m); }
   return m;
 }
 /** Fassung eines Fabrik-Materials für die Überblendung (Kanal 0–3, ein- oder ausblenden); null bei fremden Materialien */

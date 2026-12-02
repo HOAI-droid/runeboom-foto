@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Discard, float, vec2, vec3, vec4, uniform, texture, attribute, varying, positionWorld, positionLocal, diffuseColor,
-  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld, dFdx, dFdy, log2, positionGeometry, cross, asin, atan, mod, cameraViewMatrix
+  floor, fract, sin, cos, dot, int, reflect, cameraPosition, screenCoordinate, instanceIndex, mix, smoothstep, step, abs, clamp, max, pow, length, exp, normalize, select, uv, pass, convertToTexture, screenSize, normalWorld, dFdx, dFdy, log2, positionGeometry, normalGeometry, cross, asin, atan, mod, cameraViewMatrix
 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { WR } from '@runeboom/core';
 import type { WindWerte } from './grafik.ts';
-import { FABRIK, LICHT_U, UEB_KANAELE, LAUB_DECK, UHR, UEB_DAUER, SCHRUMPF_K, SCHRUMPF_MAX, BODEN_FOTO, BODEN_MITTEL, FOTO_W, FOTO_MASSSTAB, WEG_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
+import { FABRIK, LICHT_U, UEB_KANAELE, LAUB_DECK, UHR, UEB_DAUER, SCHRUMPF_K, SCHRUMPF_MAX, MORPH_K, BODEN_FOTO, BODEN_MITTEL, FOTO_W, FOTO_MASSSTAB, WEG_W, JAHR_U, WASSER_U, ZEIT, lichtTex, materialienNeu, type NebelU, type Post, type Beleuchtung } from './grafik.ts';
 
 /**
  * WebGPU-Fassung aller eigenen Materialien und der Nachbearbeitung, geschrieben in Three.js-Knoten (TSL).
@@ -131,6 +131,14 @@ function licht(p: THREE.MeshStandardMaterialParameters, staerke = 1.7, maske?: T
     const wh = pow(clamp(positionGeometry.y.mul(wind[1]), 0, 1), 1.6), wk = uv().y.mul(0.4).mul(step(uv().x, wind[2])).add(1), wt = uZeit.mul(0.9);
     const sx = sin(wt).mul(0.75).add(sin(wt.mul(2.1).add(1.3)).mul(0.25)), sz = cos(wt.mul(0.8).add(0.6)).mul(0.75).add(sin(wt.mul(1.7)).mul(0.25)), a = wh.mul(wk).mul(wind[0]);
     m.positionNode = positionLocal.add(vec3(sx.mul(a), 0, sz.mul(a)));
+  }
+  if (m.userData.morph) { // Geomorphing wie in grafik.ts; positionNode wirkt nach dem Platzieren der Instanz: Versatz mit Drehung (aDreh.x) und Größe (aDreh.yzw) in die Welt bringen
+    const am: N = attribute('aMorph', 'vec4'), ad: N = attribute('aDreh', 'vec4'), mp: N = attribute('aMorphP', 'vec3'), mn: N = attribute('aMorphN', 'vec3');
+    const k: N = uniform(MORPH_K.value).onFrameUpdate(() => MORPH_K.value), md = length(am.xyz.sub(cameraPosition)), mf: N = clamp(md.sub(am.w.mul(k.x)).div(am.w.mul(k.y.sub(k.x)).max(1e-3)), 0, 1);
+    const cs: N = cos(ad.x), sn: N = sin(ad.x), rot = (v: N): N => vec3(cs.mul(v.x).add(sn.mul(v.z)), v.y, sn.negate().mul(v.x).add(cs.mul(v.z)));
+    const dl: N = mp.sub(positionGeometry).mul(ad.yzw).mul(mf);
+    m.positionNode = ((m.positionNode as N | null) ?? positionLocal).add(rot(dl));
+    const nl: N = normalize(mix(normalGeometry, mn, mf).div(ad.yzw)); m.normalNode = normalize(cameraViewMatrix.mul(vec4(rot(nl), 0)).xyz);
   }
   if (m.userData.schrumpf) { // wie in grafik.ts: kleine Dinge schrumpfen in der Ferne (aInst = Mitte und Größe je Instanz)
     const ai: N = attribute('aInst', 'vec4'), dk = length(ai.xyz.sub(cameraPosition)), dc = ai.w.mul(uniform(SCHRUMPF_K.value).onFrameUpdate(() => SCHRUMPF_K.value)).min(uniform(SCHRUMPF_MAX.value).onFrameUpdate(() => SCHRUMPF_MAX.value));
