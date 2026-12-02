@@ -201,7 +201,7 @@ export class Bewuchs {
       for (const d of r.dinge) {
         if (d.slot === -2) continue;
         const dist = Math.hypot(d.x - cam.x, d.y - cam.y, d.z - cam.z), px = (d.h * f) / Math.max(1, dist), grenze = (d.baum ? PX_BAUM : PX_FELS) * (d.nah ? 0.85 : 1);
-        const soll = (px >= grenze && !(d.baum && d.nebel)) || (d.baum && !hatBild);
+        const soll = px >= grenze || (d.baum && !hatBild); // auch im Nebel nach Bildgröße (sonst sähe man aus dem Nebel heraus große Fernbilder)
         if (soll === d.nah) continue;
         d.nah = soll; d.seit = jetzt; d.fern.ueb.setXY(d.slot, jetzt, soll ? 1 : -1); d.fern.schmutzig = true;
         if (soll) { if (!this.pools.get(d.pool)?.glieder.includes(d)) this.poolNimm(d); else this.poolNeu.add(d.pool); }
