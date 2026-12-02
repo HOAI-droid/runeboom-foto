@@ -7,6 +7,6 @@ export { baeumeLaden, baeumeBereit } from './baeume.ts';
 export { leuteLaden, leuteBereit, leuteNamen } from './leute.ts';
 export { tiereLaden, tiereBereit } from './tiere.ts';
 export { imposterBauen } from './imposter.ts';
-export { oktBacken } from './oktimposter.ts';
+export { oktBacken, oktBild } from './oktimposter.ts';
 export { trampelNetz, bautenListe } from './trampel.ts';
 export { bodenLaden } from './boden.ts';

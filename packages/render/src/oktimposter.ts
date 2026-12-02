@@ -41,18 +41,22 @@ export function oktBacken(renderer: THREE.WebGLRenderer, zelle = 96): void {
   const liste = baumModelle(); if (!liste.length) return;
   const { NA, NE } = OKT, C = zelle, bw = NA * C, bh = NE * C, spalten = 2, zeilen = Math.ceil(liste.length / spalten), W = spalten * bw, H = zeilen * bh;
   OKT.C = C; OKT.W = W; OKT.H = H;
-  const ziel = (srgb: boolean): THREE.RenderTarget => { const rt = new THREE.RenderTarget(W, H, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); rt.texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return rt; };
+  const gpu = !!(renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer, RT = (gpu ? THREE.RenderTarget : THREE.WebGLRenderTarget) as typeof THREE.RenderTarget;
+  const ziel = (srgb: boolean): THREE.RenderTarget => { const rt = new RT(W, H, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); rt.texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return rt; };
   const rtF = ziel(true), rtN = ziel(false);
   const szene = new THREE.Scene(), kam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
   const r = renderer as unknown as { setRenderTarget(t: THREE.RenderTarget | null): void; render(s: THREE.Scene, c: THREE.Camera): void; setClearColor(c: number, a: number): void; getClearColor(t: THREE.Color): THREE.Color; getClearAlpha(): number; clear(): void; autoClear: boolean };
-  const oben = !!(renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer;
+  const oben = gpu;
   const altFarbe = r.getClearColor(new THREE.Color()), altAlpha = r.getClearAlpha(), altAuto = r.autoClear;
   r.setClearColor(0x000000, 0);
   for (const rt of [rtF, rtN]) { rt.scissorTest = false; rt.viewport.set(0, 0, W, H); r.setRenderTarget(rt); r.clear(); }
   r.autoClear = false;
   liste.forEach((m, i) => {
     const d = baumBackDaten(m.id); if (!d) return;
-    const bx = (i % spalten) * bw, by = Math.floor(i / spalten) * bh, s2 = 0.5 * Math.max(d.hoehe * 1.08, d.breite * 1.15), cy = d.hoehe * 0.5;
+    // Ausschnitt aus den echten Maßen: Kugel um die Mitte, die alle Ecken enthält (passt aus jeder Richtung)
+    let ymax = 0; for (const g of [d.holz, d.laub]) { const p = g.getAttribute('position'); for (let k = 0; k < p.count; k++) ymax = Math.max(ymax, p.getY(k)); }
+    const cy = ymax * 0.5; let r2 = 0; for (const g of [d.holz, d.laub]) { const p = g.getAttribute('position'); for (let k = 0; k < p.count; k++) r2 = Math.max(r2, p.getX(k) ** 2 + (p.getY(k) - cy) ** 2 + p.getZ(k) ** 2); }
+    const bx = (i % spalten) * bw, by = Math.floor(i / spalten) * bh, s2 = Math.sqrt(r2) * 1.02;
     const holzF = new THREE.Mesh(d.holz, new THREE.MeshBasicMaterial({ map: d.texH, color: new THREE.Color(...d.farbeH), vertexColors: true }));
     const laubF = new THREE.Mesh(d.laub, new THREE.MeshBasicMaterial({ map: d.texL, color: new THREE.Color(...d.farbeL), vertexColors: true, alphaTest: d.grenze, side: THREE.DoubleSide }));
     const aBild = alphaBild(d.texL);
@@ -74,9 +78,20 @@ export function oktBacken(renderer: THREE.WebGLRenderer, zelle = 96): void {
   });
   for (const rt of [rtF, rtN]) { rt.scissorTest = false; rt.viewport.set(0, 0, W, H); }
   r.setRenderTarget(null); r.autoClear = altAuto; r.setClearColor(altFarbe.getHex(), altAlpha);
-  OKT_FARBE = rtF.texture; OKT_NORMAL = rtN.texture;
+  OKT_FARBE = rtF.texture; OKT_NORMAL = rtN.texture; RTS = [rtF, rtN];
 }
 
+let RTS: THREE.RenderTarget[] = [];
+/** Prüfen: Atlas (0 Farbe, 1 Normalen) als Bild-URL (nur für Tests) */
+export async function oktBild(renderer: unknown, welcher = 0): Promise<string> {
+  const rt = RTS[welcher]; if (!rt) return '';
+  const r = renderer as { readRenderTargetPixelsAsync?: (t: THREE.RenderTarget, x: number, y: number, w: number, h: number) => Promise<Uint8Array>; readRenderTargetPixels?: (t: THREE.RenderTarget, x: number, y: number, w: number, h: number, b: Uint8Array) => void };
+  const W = OKT.W, H = OKT.H; let px: Uint8Array;
+  if ((renderer as { isWebGPURenderer?: boolean }).isWebGPURenderer && r.readRenderTargetPixelsAsync) px = await r.readRenderTargetPixelsAsync(rt, 0, 0, W, H); else { px = new Uint8Array(W * H * 4); r.readRenderTargetPixels!(rt, 0, 0, W, H, px); }
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d')!, d = x.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let i = 0; i < W * 4; i++) d.data[(H - 1 - y) * W * 4 + i] = px[y * W * 4 + i];
+  x.putImageData(d, 0, 0); return c.toDataURL('image/png');
+}
 /** Fläche für ein Fernbild (−1…1, uv 0…1); die Drehung zur Kamera rechnet der Shader */
 export function oktFlaeche(): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(2, 2); return g;
