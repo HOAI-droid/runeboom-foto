@@ -52,7 +52,7 @@ for art, (f, viertel) in QUELLEN.items():
 CC0 = {  # Art: Dateistamm im Ordner sys.argv[3] (…_farbe.jpg, …_hoehe.jpg)
   'sand': 'coast_sand_01', 'sandstein': 'coast_sand_rocks_02', 'schlamm': 'brown_mud_02', 'schnee': 'snow_03', 'schnee2': 'snow_field_aerial',
   'asche': 'dark_rock_02', 'kruste': 'Lava003', 'lava': 'Lava004', 'laub1': 'forest_leaves_04', 'laub2': 'dry_decay_leaves', 'laub3': 'leaves_forest_ground', 'schneedecke': 'snow_04',
-  'brand': 'burned_ground_01', 'schotter': 'rocks_ground_02', 'geroellfeld': 'aerial_rocks_02',  # Ascheflächen; geroellfeld im Spiel 35 % entsättigt und ×0,9 (Moos gedämpft)
+  'brand': 'burned_ground_01', 'schotter': 'rocks_ground_02', 'geroellfeld': 'aerial_rocks_02',  # Ascheflächen; geroellfeld im Spiel 35 % entsättigt und ×0,9 (Moos gedämpft), brand 20 % entsättigt, linear ×0,5 (dunkler, leicht warm)
 }
 FELS = {'fels1': 'rock_boulder_dry', 'fels2': 'rock_08'}  # Felsbrocken (natur.ts): Farbe und Reliefkarte (…_normal.jpg, OpenGL) als <art>n.webp
 if len(sys.argv) > 3:

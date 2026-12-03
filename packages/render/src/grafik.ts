@@ -46,7 +46,7 @@ vec4 hexT(sampler2D t, vec2 uv) {
 export const BODEN_FOTO: { tex: THREE.DataArrayTexture | null; einfach: boolean } = { tex: null, einfach: false }; // einfach: niedrige Grafikstufe (je Bodenart eine Abfrage, ohne grobe Lage)
 /** mittlere Farbe (linear) je Fotoboden, aus tools/boden_texturen.py – für die Tönung durch die Vertexfarbe */
 export const BODEN_MITTEL = [[0.1078, 0.1678, 0.0328], [0.0467, 0.0592, 0.0105], [0.1099, 0.0699, 0.0479], [0.2082, 0.1315, 0.0634], [0.2228, 0.1627, 0.1082], [0.0975, 0.0788, 0.0449], [0.2848, 0.2373, 0.1889], [0.1287, 0.1027, 0.0489], [0.2238, 0.1856, 0.0972],
-  [0.2273, 0.1739, 0.1097], [0.0752, 0.0616, 0.0301], [0.0798, 0.0629, 0.0417], [0.3642, 0.356, 0.3386], [0.0435, 0.0345, 0.0256], [0.0919, 0.0399, 0.0467], [0.4376, 0.064, 0.0291], [0.3, 0.3, 0.3], [0.1, 0.08, 0.05], [0.1, 0.08, 0.05], [0.1, 0.08, 0.05], [0.4, 0.4, 0.42], [0.1567, 0.1166, 0.0834], [0.1748, 0.1327, 0.0825], [0.1178, 0.0933, 0.0543]];
+  [0.2273, 0.1739, 0.1097], [0.0752, 0.0616, 0.0301], [0.0798, 0.0629, 0.0417], [0.3642, 0.356, 0.3386], [0.0435, 0.0345, 0.0256], [0.0919, 0.0399, 0.0467], [0.4376, 0.064, 0.0291], [0.3, 0.3, 0.3], [0.1, 0.08, 0.05], [0.1, 0.08, 0.05], [0.1, 0.08, 0.05], [0.4, 0.4, 0.42], [0.0754, 0.059, 0.0442], [0.1748, 0.1327, 0.0825], [0.1178, 0.0933, 0.0543]];
 /** Fotoboden: Meter je Texturbild, Anteil der groben Lage, Höhenmischung (Gewicht der Höhe, Breite der Fuge), Helligkeit */
 export const FOTO_W = { m: 2.0, grob: 0.3, hk: 0.5, fuge: 0.32, hell: 1.45 };
 /** Maßstab je Fotoboden (1 = FOTO_W.m Meter je Bild; Uferkies ist ein kleiner Ausschnitt, also enger) */
