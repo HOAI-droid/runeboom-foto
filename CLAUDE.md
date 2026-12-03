@@ -142,7 +142,7 @@ apps/web/      index.html (Oberfläche, Stil wie Konzeptbuch), src/main.ts (Haup
   Release-Text aus `RELEASE_NOTES.md`. Version steht in `package.json`, `src-tauri/Cargo.toml` und `src-tauri/tauri.conf.json`.
 - [x] 0.7 Flüssiger: Three.js 0.187, **WebGPU mit WebGL-Rückfall** (`neuerRenderer(canvas, einst.darstellung)` per Top-Level-await,
   Build-Ziel es2022). Alle eigenen Materialien entstehen über `FABRIK` in `grafik.ts` (WebGL-Shader); `knoten.ts` (nur bei WebGPU
-  geladen) ersetzt sie durch TSL-Fassungen und die Nachbearbeitung durch `RenderPipeline`. **Neue Shader immer in beiden Fassungen.**
+  geladen) ersetzt sie durch TSL-Fassungen und die Nachbearbeitung durch `RenderPipeline`. **Neue Shader immer in beiden Fassungen.** **WebGPU erlaubt höchstens 8 Vertex-Puffer je Netz** (Instanzattribute, instanceMatrix und instanceColor zählen mit): zusätzliche Attribute verschränkt ablegen (`bodenGewichteSetzen()` in weltansicht.ts, Morphwerte in bewuchs.ts); `knoten-webgl` prüft diese Grenze nicht.
   Leistung: Kachel = ein Netz je Material (`vereine()` in chunk.ts), grober Wald in Bereichen 256 × 256 ohne Schatten, Nebel 5/3 Schichten
   (`nebelLagen`, frühes `discard` über Erkundetem), Nachbearbeitung Szene → Bloom → Tilt waagrecht → Abschluss (Tilt senkrecht, Farbe,
   Vignette, ACES, sRGB), Schatten `autoUpdate = false` (`schattenPlanen()`), Lichtkarte mit festem Teil, Scheinwerfer nur nachts,
