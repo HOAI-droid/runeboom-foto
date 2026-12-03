@@ -5,7 +5,7 @@ import { encodeToKTX2 } from 'ktx2-encoder';
 import sharp from 'sharp';
 import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-const ARTEN = ['wiese', 'moos', 'wald', 'pfad', 'dorf', 'geroell', 'ufer', 'wegerde', 'pflaster', 'sand', 'sandstein', 'schlamm', 'schnee', 'asche', 'kruste', 'lava', 'schnee2', 'laub1', 'laub2', 'laub3', 'schneedecke'];
+const ARTEN = ['wiese', 'moos', 'wald', 'pfad', 'dorf', 'geroell', 'ufer', 'wegerde', 'pflaster', 'sand', 'sandstein', 'schlamm', 'schnee', 'asche', 'kruste', 'lava', 'schnee2', 'laub1', 'laub2', 'laub3', 'schneedecke', 'brand', 'schotter', 'geroellfeld'];
 const D = process.env.BODEN_DIR || fileURLToPath(new URL('../apps/web/public/boden/', import.meta.url)); // BODEN_DIR: wenn das Skript zum Ausführen in einen Ordner mit den Paketen kopiert wird
 const imageDecoder = async (buf) => { const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data: new Uint8Array(data), width: info.width, height: info.height }; };
 const nur = process.argv[2] ? process.argv[2].split(',') : ARTEN;

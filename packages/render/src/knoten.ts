@@ -45,12 +45,12 @@ const bhash = (p: N): N => fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec
 
 // ---------- Fotoboden wie FOTO_GLSL in grafik.ts ----------
 function fotoBoden(ft: THREE.Texture): { c: N; w: N; schnee: N; schneeW: N; glutC: N } {
-  const b1: N = attribute('aB1', 'vec4'), b2: N = attribute('aB2', 'vec4'), b3: N = attribute('aB3', 'vec4'), b4: N = attribute('aB4', 'vec4'), wg: N = attribute('aWeg', 'vec4'), vc: N = attribute('color', 'vec3'), fw: N[] = [b1.x, b1.y, b1.z, b2.x, b2.y, b2.z, b2.w, b3.x, b3.y, b3.z, b3.w, b4.x, b4.y, b4.z], Z = fw.length;
+  const b1: N = attribute('aB1', 'vec4'), b2: N = attribute('aB2', 'vec4'), b3: N = attribute('aB3', 'vec4'), b4: N = attribute('aB4', 'vec4'), b5: N = attribute('aB5', 'vec4'), wg: N = attribute('aWeg', 'vec4'), vc: N = attribute('color', 'vec3'), fw: N[] = [b1.x, b1.y, b1.z, b2.x, b2.y, b2.z, b2.w, b3.x, b3.y, b3.z, b3.w, b4.x, b4.y, b4.z, b5.x, b5.y, b5.z], Z = fw.length;
   let i1: N = float(0), v1: N = fw[0];
   for (let k = 1; k < Z; k++) { const c = fw[k].greaterThan(v1); i1 = select(c, float(k), i1); v1 = max(v1, fw[k]); }
   let i2: N = select(i1.equal(0), float(1), float(0)), v2: N = select(i1.equal(0), fw[1], fw[0]);
   for (let k = 0; k < Z; k++) { const c = fw[k].greaterThan(v2).and(i1.notEqual(k)); i2 = select(c, float(k), i2); v2 = select(c, fw[k], v2); }
-  const k1: N = i1, k2: N = i2; i1 = select(k1.lessThan(7), k1, k1.add(2)); i2 = select(k2.lessThan(7), k2, k2.add(2)); // Ebene im Texturstapel
+  const k1: N = i1, k2: N = i2; i1 = select(k1.lessThan(7), k1, select(k1.lessThan(14), k1.add(2), k1.add(7))); i2 = select(k2.lessThan(7), k2, select(k2.lessThan(14), k2.add(2), k2.add(7))); // Ebene im Texturstapel (Plätze 14–16 → 21–23)
   const nachI = (i: N, liste: number[][]): N => { let r: N = vec3(...liste[0]); for (let k = 1; k < liste.length; k++) r = select(i.equal(k), vec3(...liste[k]), r); return r; };
   const massI = (i: N): N => { let r: N = float(FOTO_MASSSTAB[0]); for (let k = 1; k < FOTO_MASSSTAB.length; k++) r = select(i.equal(k), float(FOTO_MASSSTAB[k]), r); return r; };
   let su: N = fw[0]; for (let k = 1; k < Z; k++) su = su.add(fw[k]);
