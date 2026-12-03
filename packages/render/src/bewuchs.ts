@@ -25,7 +25,7 @@ const PX_KLEIN = 2.5;
 const GROESSE: Record<number, number> = { [NAT.fels]: 1.4, [NAT.blume]: 0.45, [NAT.farn]: 0.9, [NAT.bluete]: 0.8, [NAT.schilf]: 1.3, [NAT.gras]: 0.5, [NAT.kristall]: 3, [NAT.stumpf]: 0.8, [NAT.setzling]: 1.5, [NAT.tot]: 6 };
 const KLEIN = new Set<number>([NAT.blume, NAT.farn, NAT.bluete, NAT.schilf, NAT.gras]);
 /** Anteil von SCHRUMPF_MAX je Art: Schilf und Kiesel weit sichtbar, Blumen, Farne, Gras näher (viele Dreiecke) */
-const WEITE: Record<number, number> = { [NAT.schilf]: 1, [NAT.fels]: 1 };
+const WEITE: Record<number, number> = { [NAT.schilf]: 1, [NAT.fels]: 1, [NAT.bluete]: 1, [NAT.blume]: 0.75, [NAT.farn]: 0.75 }; // Blütenkissen fallen auf, sie dürfen nicht spät „wachsen“
 const weite = (art: number): number => WEITE[art] ?? 0.45;
 
 interface Ding { id?: string; dreh?: number; sy?: number; y0?: number; x: number; y: number; z: number; h: number; m: Float32Array; c: Float32Array; nah: boolean; seit: number; baum: boolean; nebel: boolean; fern: FernNetz; slot: number; pool: string }
