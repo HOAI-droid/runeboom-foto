@@ -18,7 +18,7 @@ const RG = 256, KJR = RG / CH, ZJ = 4;
 /** Regionsschlüssel (auch für negative Indizes) */
 const rk = (rx: number, rz: number): number => (rx + 50) * 100 + (rz + 50);
 /** Bildpunkte (Höhe), ab denen die nahe Fassung gilt: Bäume, Felsen */
-const PX_BAUM = 50, PX_FELS = 13;
+const PX_BAUM = 85, PX_FELS = 13;
 /** kleinste Bildpunkte, bis zu denen Kleines sichtbar bleibt (darunter ganz geschrumpft) */
 const PX_KLEIN = 2.5;
 /** typische Größe (m) je Art bei Größe 1, für Schrumpfen und Bildgröße */
