@@ -31,12 +31,17 @@ const weite = (art: number): number => WEITE[art] ?? 0.45;
 interface Ding { id?: string; dreh?: number; sy?: number; y0?: number; x: number; y: number; z: number; h: number; m: Float32Array; c: Float32Array; nah: boolean; seit: number; baum: boolean; nebel: boolean; fern: FernNetz; slot: number; pool: string }
 interface FernNetz { mesh: THREE.InstancedMesh; ueb: THREE.InstancedBufferAttribute; dinge: Ding[]; schmutzig: boolean; x0: number; z0: number; groesst: number }
 interface Region { rx: number; rz: number; gruppe: THREE.Group; fern: FernNetz[]; klein: { mesh: THREE.InstancedMesh; groesst: number; weite: number; x0: number; z0: number }[]; dinge: Ding[]; x0: number; z0: number }
-interface Pool { meshes: THREE.InstancedMesh[]; uebs: THREE.InstancedBufferAttribute[]; kap: number; glieder: Ding[]; schatten: boolean; quellen: { geo: THREE.BufferGeometry; mat: THREE.Material }[] }
+interface Pool { meshes: THREE.InstancedMesh[]; uebs: (THREE.InstancedBufferAttribute | THREE.InterleavedBufferAttribute)[]; kap: number; glieder: Ding[]; schatten: boolean; quellen: { geo: THREE.BufferGeometry; mat: THREE.Material }[] }
 
 /** Geometrie teilen (gleiche Puffer), dazu eigene Instanz-Attribute */
+const MORPH_PUFFER = new WeakMap<THREE.BufferGeometry, THREE.InterleavedBuffer>();
 function teilGeo(src: THREE.BufferGeometry, extra: Record<string, THREE.BufferAttribute>): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(); g.index = src.index;
   for (const [n, a] of Object.entries(src.attributes)) g.setAttribute(n, a);
+  if (src.attributes.aMorphP && !(src.attributes.aMorphP as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) { // Morphziel Lage + Normale in einem Puffer (WebGPU: höchstens 8 Vertex-Puffer)
+    let ib = MORPH_PUFFER.get(src); if (!ib) { const P = src.attributes.aMorphP.array, N = src.attributes.aMorphN.array, n = P.length / 3, d = new Float32Array(n * 6); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { d[i * 6 + k] = P[i * 3 + k]; d[i * 6 + 3 + k] = N[i * 3 + k]; } ib = new THREE.InterleavedBuffer(d, 6); MORPH_PUFFER.set(src, ib); }
+    g.setAttribute('aMorphP', new THREE.InterleavedBufferAttribute(ib, 3, 0)); g.setAttribute('aMorphN', new THREE.InterleavedBufferAttribute(ib, 3, 3));
+  }
   for (const [n, a] of Object.entries(extra)) g.setAttribute(n, a);
   if (!src.boundingSphere) src.computeBoundingSphere(); g.boundingSphere = src.boundingSphere!.clone(); if (src.boundingBox) g.boundingBox = src.boundingBox.clone();
   return g;
@@ -166,17 +171,19 @@ export class Bewuchs {
       for (const m of p.meshes) { this.gruppe.remove(m); m.dispose(); }
       p.kap = Math.ceil(n * 1.5) + 16; p.meshes = []; p.uebs = [];
       for (const q of p.quellen) {
-        const morph = !!q.geo.getAttribute('aMorphP'), ueb = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 2), 2), mat = instFassung(q.mat, 1, false, morph) ?? q.mat;
-        const extra: Record<string, THREE.BufferAttribute> = { aUeb: ueb }; if (morph) { extra.aMorph = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 4), 4); extra.aDreh = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 4), 4); } // Geomorphing: Mitte/Größe, Drehung/Maßstab
+        const morph = !!q.geo.getAttribute('aMorphP'), mat = instFassung(q.mat, 1, false, morph) ?? q.mat;
+        // Geomorphing: Überblendung, Mitte/Größe, Drehung/Maßstab in EINEM Instanzpuffer (WebGPU: höchstens 8 Vertex-Puffer je Netz)
+        const ib = morph ? new THREE.InstancedInterleavedBuffer(new Float32Array(p.kap * 10), 10) : null, ueb = ib ? new THREE.InterleavedBufferAttribute(ib, 2, 0) : new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 2), 2);
+        const extra: Record<string, THREE.BufferAttribute> = { aUeb: ueb as THREE.BufferAttribute }; if (ib) { extra.aMorph = new THREE.InterleavedBufferAttribute(ib, 4, 2) as unknown as THREE.BufferAttribute; extra.aDreh = new THREE.InterleavedBufferAttribute(ib, 4, 6) as unknown as THREE.BufferAttribute; }
         const m = new THREE.InstancedMesh(teilGeo(q.geo, extra), mat, p.kap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(p.kap * 3), 3);
         m.frustumCulled = false; m.castShadow = p.schatten; m.receiveShadow = true; m.userData.geteilt = true; m.userData.teil = 'nah:' + key.split('/')[0]; this.gruppe.add(m); p.meshes.push(m); p.uebs.push(ueb);
       }
     }
     p.meshes.forEach((m, j) => {
-      const ma = m.instanceMatrix.array as Float32Array, ca = m.instanceColor!.array as Float32Array, ua = p.uebs[j].array as Float32Array;
-      const am = m.geometry.getAttribute('aMorph') as THREE.InstancedBufferAttribute | undefined, ad = m.geometry.getAttribute('aDreh') as THREE.InstancedBufferAttribute | undefined;
+      const ma = m.instanceMatrix.array as Float32Array, ca = m.instanceColor!.array as Float32Array, ue = p.uebs[j];
+      const am = m.geometry.getAttribute('aMorph') as THREE.InterleavedBufferAttribute | undefined, ad = m.geometry.getAttribute('aDreh') as THREE.InterleavedBufferAttribute | undefined;
       p.glieder.forEach((d, s) => {
-        ma.set(d.m, s * 16); ca.set(d.c, s * 3); ua[s * 2] = d.seit; ua[s * 2 + 1] = d.nah ? 1 : -1;
+        ma.set(d.m, s * 16); ca.set(d.c, s * 3); ue.setXY(s, d.seit, d.nah ? 1 : -1);
         if (am && ad) { const e = d.m; am.setXYZW(s, d.x, d.y, d.z, d.h); ad.setXYZW(s, d.dreh ?? 0, Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10])); }
       });
       if (am && ad) { am.needsUpdate = true; ad.needsUpdate = true; }

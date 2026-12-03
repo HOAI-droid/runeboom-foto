@@ -15,6 +15,14 @@ import WeltRechner from './welt.worker.ts?worker&inline';
  * Die Welt auf dem Bildschirm: Kacheln (32 × 32) werden im Hintergrund gebaut, die nächsten zuerst;
  * weiter weg zeigt eine grobe Übersicht die ganze Welt; über dem Unerkundeten liegt Bodennebel.
  */
+/** Bodengewichte aB1–aB5 und Straßenband aWeg in EINEM verschränkten Puffer: WebGPU erlaubt nur 8 Vertex-Puffer je Netz
+ *  (Lage, Normale, Farbe, UV + Gewichte); getrennte Attribute würden die Grenze sprengen und der Boden bliebe ohne Fotoböden */
+function bodenGewichteSetzen(geo: THREE.BufferGeometry, b: { b1?: Float32Array; b2?: Float32Array; b3?: Float32Array; b4?: Float32Array; b5?: Float32Array; weg?: Float32Array }): void {
+  const teile = [b.b1!, b.b2!, b.b3!, b.b4!, b.b5!, b.weg!], n = teile[0].length / 4, d = new Float32Array(n * 24);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 6; k++) { const q = teile[k], o = i * 24 + k * 4, j = i * 4; d[o] = q[j]; d[o + 1] = q[j + 1]; d[o + 2] = q[j + 2]; d[o + 3] = q[j + 3]; }
+  const ib = new THREE.InterleavedBuffer(d, 24);
+  ['aB1', 'aB2', 'aB3', 'aB4', 'aB5', 'aWeg'].forEach((name, k) => geo.setAttribute(name, new THREE.InterleavedBufferAttribute(ib, 4, k * 4)));
+}
 export class WeltAnsicht {
   readonly gruppe = new THREE.Group();
   /** Bewuchs der ganzen Welt (einmal erzeugt; bewuchs.ts) */
@@ -157,7 +165,7 @@ export class WeltAnsicht {
     const netz = zuGruppe(r.grob, 1); if (stufe < 3) netz.traverse((o) => { o.castShadow = false; }); grp.add(netz);
     if (r.boden) { // glatter Boden (Foto-Look)
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(r.boden.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.boden.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(r.boden.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(r.boden.uv, 2)); if (r.boden.b1) { geo.setAttribute('aB1', new THREE.BufferAttribute(r.boden.b1, 4)); geo.setAttribute('aB2', new THREE.BufferAttribute(r.boden.b2!, 4)); geo.setAttribute('aWeg', new THREE.BufferAttribute(r.boden.weg!, 4)); geo.setAttribute('aB3', new THREE.BufferAttribute(r.boden.b3!, 4)); geo.setAttribute('aB4', new THREE.BufferAttribute(r.boden.b4!, 4)); geo.setAttribute('aB5', new THREE.BufferAttribute(r.boden.b5!, 4)); } geo.setIndex(new THREE.BufferAttribute(r.boden.i, 1));
+      geo.setAttribute('position', new THREE.BufferAttribute(r.boden.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(r.boden.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(r.boden.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(r.boden.uv, 2)); if (r.boden.b1) bodenGewichteSetzen(geo, r.boden); geo.setIndex(new THREE.BufferAttribute(r.boden.i, 1));
       geo.computeBoundingSphere(); const m = new THREE.Mesh(geo, this.BODEN); m.castShadow = stufe >= 3; m.receiveShadow = true; grp.add(m); bodenM = m;
     }
     const gras: THREE.Object3D[] = [], lodNah: THREE.Object3D[] = [], lodFern: THREE.Object3D[] = [], lodWeit: THREE.Object3D[] = [], klein: THREE.Object3D[] = [];
@@ -244,7 +252,7 @@ export class WeltAnsicht {
   private uebersichtFertig(u: UebersichtDaten): void {
     this.uebersicht = u;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(u.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(u.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(u.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(u.uv, 2)); if (u.b1) { geo.setAttribute('aB1', new THREE.BufferAttribute(u.b1, 4)); geo.setAttribute('aB2', new THREE.BufferAttribute(u.b2!, 4)); geo.setAttribute('aWeg', new THREE.BufferAttribute(u.weg!, 4)); geo.setAttribute('aB3', new THREE.BufferAttribute(u.b3!, 4)); geo.setAttribute('aB4', new THREE.BufferAttribute(u.b4!, 4)); geo.setAttribute('aB5', new THREE.BufferAttribute(u.b5!, 4)); } geo.setIndex(new THREE.BufferAttribute(u.i, 1));
+    geo.setAttribute('position', new THREE.BufferAttribute(u.p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(u.n, 3)); geo.setAttribute('color', new THREE.BufferAttribute(u.c, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(u.uv, 2)); if (u.b1) { bodenGewichteSetzen(geo, u); } geo.setIndex(new THREE.BufferAttribute(u.i, 1));
     this.uebersichtMesh = new THREE.Mesh(geo, this.UEBER); this.uebersichtMesh.receiveShadow = true; this.gruppe.add(this.uebersichtMesh);
     void this.baueWald; // ersetzt durch den Welt-Bewuchs (bewuchs.ts)
     this.baueNebel(); this.onUebersicht();
