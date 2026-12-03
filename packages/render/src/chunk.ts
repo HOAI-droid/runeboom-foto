@@ -122,10 +122,10 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     const dc = grasBlock(x, z); // Gras: stetige Dichte nach Bodenfarbe, Weg und Wasser (siehe oben)
     // Wegrand: trockene Büschel und Kiesel
     if (pr > -0.2 && pr < 1.4) {
-      if (h3(x, 92, z) < 0.22) natur.push(6, lx, y - 0.02, lz, h3(x, 36, z) * 6.283, 0.1 + h3(x, 93, z) * 0.2, Math.floor(h3(x, 94, z) * 6), 0);
+      if (h3(x, 92, z) < 0.05) natur.push(6, lx, y - 0.02, lz, h3(x, 36, z) * 6.283, 0.1 + h3(x, 93, z) * 0.2, Math.floor(h3(x, 94, z) * 6), 0);
     }
     // Wasserkante: Steine im Gras
-    if (wd < 2.2 && wd > 0.9 && h3(x, 95, z) < 0.16) natur.push(6, lx, y - 0.04, lz, h3(x, 36, z) * 6.283, 0.2 + h3(x, 96, z) * 0.4, Math.floor(h3(x, 97, z) * 6), 0);
+    if (wd < 2.2 && wd > 0.9 && h3(x, 95, z) < 0.05) natur.push(6, lx, y - 0.04, lz, h3(x, 36, z) * 6.283, 0.2 + h3(x, 96, z) * 0.4, Math.floor(h3(x, 97, z) * 6), 0);
   }
   if (nat && GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Berge: Felsbrocken in Gruppen, damit Fels- und Gebirgsflächen (Bergwerke) gut zu erkennen sind
     if (strassenRand(x + 0.5, z + 0.5) < 0.6) continue; // Straße bleibt frei
@@ -139,7 +139,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     if (s.a !== 'fels') continue;
     // Felsflächen beleben (nur Darstellung): Geröll in Flecken, Farne und Büsche in Mulden, vereinzelt Krüppelkiefern; nicht an Gebäuden
     const fl = fbm(x, z, 0.12, seed() + 240), jx = h3(x, 241, z), jz = h3(x, 242, z), lx = x - ox + 0.1 + jx * 0.8, lz = z - oz + 0.1 + jz * 0.8, y = bodenHoehe(ox + lx, oz + lz);
-    for (let q = 0; q < 3; q++) if (h3(x, 243 + q, z) < 0.05 + 0.3 * fl) { const kx = lx + (h3(x, 246 + q, z) - 0.5) * 1.1, kz = lz + (h3(x, 249 + q, z) - 0.5) * 1.1; if (kx > 0 && kx < CH && kz > 0 && kz < CH) natur.push(6, kx, bodenHoehe(ox + kx, oz + kz) - 0.05, kz, h3(x, 252 + q, z) * 6.283, 0.1 + h3(x, 255 + q, z) * 0.32, Math.floor(h3(x, 258 + q, z) * 6), 2); }
+    for (let q = 0; q < 2; q++) if (h3(x, 243 + q, z) < 0.03 + 0.14 * fl) { const kx = lx + (h3(x, 246 + q, z) - 0.5) * 1.1, kz = lz + (h3(x, 249 + q, z) - 0.5) * 1.1; if (kx > 0 && kx < CH && kz > 0 && kz < CH) natur.push(6, kx, bodenHoehe(ox + kx, oz + kz) - 0.05, kz, h3(x, 252 + q, z) * 6.283, 0.1 + h3(x, 255 + q, z) * 0.32, Math.floor(h3(x, 258 + q, z) * 6), 2); }
     if (bauAbstand(x + 0.5, z + 0.5) < 2.5) continue;
     const gruen = 1 - fl, wahl = h3(x, 261, z);
     if (wahl < 0.05 * gruen) natur.push(9, lx, y - 0.05, lz, jx * 6.283, 0.7 + jz * 0.6, Math.floor(h3(x, 262, z) * 6), 0); // Farn
@@ -154,7 +154,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     if (!breit) continue;
     const jx = h3(x, 41, z), jz = h3(x, 42, z), lx = x - ox + 0.1 + jx * 0.8, lz = z - oz + 0.1 + jz * 0.8, y = bodenHoehe(x + 0.1 + jx * 0.8, z + 0.1 + jz * 0.8), rv = fbm(x, z, 0.25, seed() + 99);
     if (nah && h3(x, 43, z) < 0.2 + 0.55 * rv) natur.push(11, lx, y - 0.1, lz, jx * 6.283, 0.7 + jz * 0.7, Math.floor(h3(x, 44, z) * 3), 0); // Schilf nur in Gruppen
-    for (let q = 0; q < 4; q++) if (h3(x, 45 + q, z) < 0.12 + 0.5 * (1 - rv)) { const kx = lx + (h3(x, 100 + q, z) - 0.5) * 1.2, kz = lz + (h3(x, 104 + q, z) - 0.5) * 1.2; natur.push(6, kx, bodenHoehe(ox + kx, oz + kz) - 0.04, kz, h3(x, 108 + q, z) * 6.283, 0.08 + h3(x, 112 + q, z) * 0.3, Math.floor(h3(x, 116 + q, z) * 6), 0); } // Kies und Steine, mal viel, mal wenig
+    for (let q = 0; q < 2; q++) if (h3(x, 45 + q, z) < 0.03 + 0.14 * (1 - rv)) { const kx = lx + (h3(x, 100 + q, z) - 0.5) * 1.2, kz = lz + (h3(x, 104 + q, z) - 0.5) * 1.2; natur.push(6, kx, bodenHoehe(ox + kx, oz + kz) - 0.04, kz, h3(x, 108 + q, z) * 6.283, 0.08 + h3(x, 112 + q, z) * 0.3, Math.floor(h3(x, 116 + q, z) * 6), 0); } // Kies und Steine, mal viel, mal wenig
     if (h3(x, 120, z) < 0.04) natur.push(6, lx, y - 0.1, lz, jz * 6.283, 0.7 + h3(x, 121, z) * 0.7, Math.floor(h3(x, 122, z) * 6), 0); // gelegentlich ein Findling
   }
   if (nat && GLATT.an && stufe >= 3) for (let x = ox; x < ox + CH; x++) for (let z = oz; z < oz + CH; z++) { // Lavarand: Basaltbrocken und Aschesteine
@@ -163,7 +163,7 @@ function bauChunkIntern(cx: number, cz: number, aenderungen: [number, number, st
     let nah = false; for (let dx = -2; dx <= 2 && !nah; dx++) for (let dz = -2; dz <= 2; dz++) { const q = S(x + dx, z + dz); if (q && q.a === 'l') { nah = true; break; } }
     if (!nah) continue;
     const jx = h3(x, 131, z), jz = h3(x, 132, z), lx = x - ox + 0.1 + jx * 0.8, lz = z - oz + 0.1 + jz * 0.8;
-    for (let q = 0; q < 2; q++) if (h3(x, 133 + q, z) < 0.35) { const kx = lx + (h3(x, 140 + q, z) - 0.5), kz = lz + (h3(x, 144 + q, z) - 0.5); natur.push(6, kx, bodenHoehe(ox + kx, oz + kz) - 0.05, kz, h3(x, 148 + q, z) * 6.283, 0.2 + h3(x, 152 + q, z) * 0.7, Math.floor(h3(x, 156 + q, z) * 6), 1); }
+    for (let q = 0; q < 1; q++) if (h3(x, 133 + q, z) < 0.15) { const kx = lx + (h3(x, 140 + q, z) - 0.5), kz = lz + (h3(x, 144 + q, z) - 0.5); natur.push(6, kx, bodenHoehe(ox + kx, oz + kz) - 0.05, kz, h3(x, 148 + q, z) * 6.283, 0.2 + h3(x, 152 + q, z) * 0.7, Math.floor(h3(x, 156 + q, z) * 6), 1); }
   }
   for (const o of orte()) {
     if (Math.floor(o.x / CH) !== cx || Math.floor(o.z / CH) !== cz) continue;
