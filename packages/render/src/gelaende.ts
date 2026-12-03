@@ -137,13 +137,14 @@ function ascheRand(wx: number, wz: number, S: (x: number, z: number) => Spalte |
   for (let dx = -6; dx <= 6; dx++) for (let dz = -6; dz <= 6; dz++) { const e = Math.hypot(fx + dx + 0.5 - wx, fz + dz + 0.5 - wz) - 0.5; if (e >= d) continue; const q = S(fx + dx, fz + dz); if (q && q.a !== 'asche' && q.a !== 'l') d = e; }
   return Math.max(0, d);
 }
-/** Aschefläche: am Rand verbrannter Boden (ausgefranst, mit Zungen ins Innere), zur Mitte dunkler Fels (Rest), darin Flecken aus Steinboden und Geröllfeld */
+/** Aschefläche: grundsätzlich Steinboden und Geröllfeld (große, weich wechselnde Flecken), am Rand ein schmaler, ausgefranster Saum aus verbranntem Boden,
+ *  dazwischen als Ausnahme Flecken aus dunklem Fels (asche) und verbranntem Boden */
 function ascheVerteilen(gw: number[], wx: number, wz: number, rand: number, sd: number, nimm: (v: number) => number): void {
-  const dr = rand + (fbm(wx, wz, 0.15, sd + 70) - 0.5) * 3.5 + (fbm(wx, wz, 0.5, sd + 74) - 0.5) * 1.2; // ausgefranster Rand
-  const f1 = fbm(wx, wz, 0.05, sd + 71), f2 = fbm(wx, wz, 0.07, sd + 72), f3 = fbm(wx, wz, 0.09, sd + 73);
-  gw[G.schotter] += nimm(glatt(0.58, 0.68, f1 + (fbm(wx, wz, 0.4, sd + 75) - 0.5) * 0.12) * glatt(1.5, 3.5, dr));
-  gw[G.geroellfeld] += nimm(glatt(0.6, 0.7, f2 + (fbm(wx, wz, 0.35, sd + 76) - 0.5) * 0.12) * glatt(2.5, 4.5, dr));
-  gw[G.brand] += nimm(Math.max(glatt(4.8, 1.6, dr), glatt(0.6, 0.7, f3) * 0.85));
+  const dr = rand + (fbm(wx, wz, 0.15, sd + 70) - 0.5) * 3 + (fbm(wx, wz, 0.5, sd + 74) - 0.5) * 1.2; // ausgefranster Rand
+  const f1 = fbm(wx, wz, 0.04, sd + 71) + (fbm(wx, wz, 0.3, sd + 75) - 0.5) * 0.15, f2 = fbm(wx, wz, 0.07, sd + 72) + (fbm(wx, wz, 0.35, sd + 76) - 0.5) * 0.12, f3 = fbm(wx, wz, 0.09, sd + 73);
+  gw[G.brand] += nimm(Math.max(glatt(2.4, 0.6, dr), glatt(0.66, 0.74, f3) * 0.8)); // Saum + seltene Brandflecken
+  gw[G.asche] += nimm(glatt(0.63, 0.72, f2) * 0.9); // dunkler Fels nur stellenweise
+  const r = nimm(1), t = glatt(0.4, 0.6, f1); gw[G.geroellfeld] += r * t; gw[G.schotter] += r * (1 - t);
 }
 function lavaAbstand(wx: number, wz: number, S: (x: number, z: number) => Spalte | null, r = 3): number {
   let d = 99; for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) { const q = S(Math.floor(wx) + dx, Math.floor(wz) + dz); if (q && q.a === 'l') d = Math.min(d, Math.hypot(Math.floor(wx) + dx + 0.5 - wx, Math.floor(wz) + dz + 0.5 - wz) - 0.5); }
